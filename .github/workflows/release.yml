@@ -1,0 +1,23 @@
+name: Release
+on:
+  push:
+    tags: ['v*']
+permissions:
+  contents: write
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check the program file against the manifest
+        run: |
+          want=$(python3 -c "import json;print(json.load(open('latest.json'))['sha256'])")
+          echo "$want  EventHorizon.exe" | sha256sum -c -
+          ver=$(python3 -c "import json;print(json.load(open('latest.json'))['version'])")
+          test "v$ver" = "$GITHUB_REF_NAME"
+      - name: Create the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python3 -c "import json;m=json.load(open('latest.json'));print(m['notes']);print();print('SHA256: '+m['sha256'])" > notes.md
+          gh release create "$GITHUB_REF_NAME" EventHorizon.exe README.txt --title "Event Horizon ${GITHUB_REF_NAME#v}" --notes-file notes.md
