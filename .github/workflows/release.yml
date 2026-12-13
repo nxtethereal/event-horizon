@@ -1,7 +1,9 @@
 name: Release
 on:
   push:
-    tags: ['v*']
+    branches: [main]
+    paths: [latest.json]
+  workflow_dispatch:
 permissions:
   contents: write
 jobs:
@@ -13,11 +15,11 @@ jobs:
         run: |
           want=$(python3 -c "import json;print(json.load(open('latest.json'))['sha256'])")
           echo "$want  EventHorizon.exe" | sha256sum -c -
-          ver=$(python3 -c "import json;print(json.load(open('latest.json'))['version'])")
-          test "v$ver" = "$GITHUB_REF_NAME"
-      - name: Create the release
+      - name: Create the release if this version has none
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
+          tag="v$(python3 -c "import json;print(json.load(open('latest.json'))['version'])")"
+          if gh release view "$tag" >/dev/null 2>&1; then echo "$tag already released"; exit 0; fi
           python3 -c "import json;m=json.load(open('latest.json'));print(m['notes']);print();print('SHA256: '+m['sha256'])" > notes.md
-          gh release create "$GITHUB_REF_NAME" EventHorizon.exe README.txt --title "Event Horizon ${GITHUB_REF_NAME#v}" --notes-file notes.md
+          gh release create "$tag" EventHorizon.exe README.txt --target "$GITHUB_SHA" --title "Event Horizon ${tag#v}" --notes-file notes.md
