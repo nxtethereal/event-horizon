@@ -2,7 +2,7 @@
 
 Windows 11 debloat and latency tuning. Anti-cheat safe.
 
-**[Download EventHorizon.exe](https://github.com/nxtethereal/event-horizon/raw/main/EventHorizon.exe)**
+**[Download EventHorizon.exe](https://github.com/nxtethereal/event-horizon/releases/latest/download/EventHorizon.exe)**
 
 ![Event Horizon](screenshot.png)
 
