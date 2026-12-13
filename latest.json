@@ -1,7 +1,7 @@
 {
-  "version": "3.9",
-  "notes": "First public release.\n\n- Self-update: the app checks GitHub for a newer version when it starts and shows it bottom-left. Nothing downloads until you press Update now.\n- Tidier look: one text line across every page, a single-hue palette, pop-ups dim the whole window.\n- Xbox Game Bar off is its own switch on the Performance page.\n- After every Apply, each tweak is read back from Windows and anything that did not hold is listed.\n- Always runs in 64-bit PowerShell, so system-wide settings land where Windows reads them.",
-  "sha256": "e50a1e22fd59b6b5d0adb20ccffc95bcf785ecacb907b6f751538c2c7511b5bf",
-  "size": 850432,
-  "url": "https://raw.githubusercontent.com/nxtethereal/event-horizon/a66bbe964a0a47d00383eeb3db51059de8051aeb097f1aa6513f19df55d2fe0a/EventHorizon.exe"
+  "version": "4.0",
+  "notes": "- Stability details (PC check): decodes crashes and hardware errors from the last 30 days. CPU errors per core with what to change, memory and PCIe errors, each blue-screen code in plain words, hard resets, graphics driver resets.\n- Background load (PC check): a 10-second measurement of what uses the CPU at idle and how busy drivers are.\n- Mouse polling rate test (Input & latency): live report rate, steadiness and longest gap.\n- New tweaks: Wi-Fi power saving off, Don't lower game volume during calls, End task on the taskbar.\n- New versions also appear on the GitHub Releases page.",
+  "sha256": "10af944457d085b9e2b05861c0323582b8931df7ccceb30a196972c9567afee0",
+  "size": 874496,
+  "url": "https://raw.githubusercontent.com/nxtethereal/event-horizon/1f954dc1018f90e7ec24d287f26ce0cf770032c9bc5659da7549b47a82b3ea4a/EventHorizon.exe"
 }
