@@ -66,6 +66,20 @@ Buttons live where they belong
 - Copy / Paste share code ............... Profile menu (bottom bar)
 - Profile, Revert selected, Preview, Apply: the bar at the bottom.
 
+New in 1.2
+- My PC: a new page listing this PC's hardware in detail: Windows,
+  motherboard and BIOS, processor, memory, graphics, displays, storage,
+  network and audio. "Copy all" puts it on the clipboard. Read-only.
+- Live CPU clock: the clock of every logical processor once a second,
+  with the fastest core, the average and the highest seen. It only runs
+  while the My PC page is open.
+- Memory as tuned in the BIOS: the speed and voltage the BIOS has set,
+  the kit's rated speed and CAS latency decoded from its part number,
+  and a note when the kit runs below its rating (XMP / EXPO off).
+- Not shown, on purpose: memory timings (CL, tRCD, tRP, tRAS), live
+  voltages and Curve Optimizer values. Windows does not expose them
+  without a kernel driver, and this app does not load one.
+
 New in 1.1
 - Services page (Tools). Lists every running service, says what it is for
   and gives a switch to the ones that can go:
