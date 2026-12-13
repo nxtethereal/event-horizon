@@ -66,6 +66,20 @@ Buttons live where they belong
 - Copy / Paste share code ............... Profile menu (bottom bar)
 - Profile, Revert selected, Preview, Apply: the bar at the bottom.
 
+New in 1.1
+- Services page (Tools). Lists every running service, says what it is for
+  and gives a switch to the ones that can go:
+    Not needed ... nothing on a gaming PC uses it. One button turns all of
+                   these off.
+    Optional ..... you lose the feature it names (VPN, file sharing,
+                   printing, Bluetooth, clipboard history and so on).
+    Third-party .. installed by a program; asks before turning off.
+    Needed ....... Windows, the Store, Xbox, security and anti-cheat
+                   services: listed under "Show: all running", no switch.
+  Anything turned off there can be turned back on from the same page, with
+  its original start type. Fewer services means fewer processes after a
+  restart.
+
 New in 1.0 (first full release; version numbers start again here)
 - Shorter cards: each setting shows what it does in one paragraph.
   "Details" opens the reasoning, the cost and the exact changes.
