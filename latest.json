@@ -1,7 +1,7 @@
 {
-  "version": "4.0",
-  "notes": "- Stability details (PC check): decodes crashes and hardware errors from the last 30 days. CPU errors per core with what to change, memory and PCIe errors, each blue-screen code in plain words, hard resets, graphics driver resets.\n- Background load (PC check): a 10-second measurement of what uses the CPU at idle and how busy drivers are.\n- Mouse polling rate test (Input & latency): live report rate, steadiness and longest gap.\n- New tweaks: Wi-Fi power saving off, Don't lower game volume during calls, End task on the taskbar.\n- New versions also appear on the GitHub Releases page.",
-  "sha256": "10af944457d085b9e2b05861c0323582b8931df7ccceb30a196972c9567afee0",
-  "size": 874496,
-  "url": "https://raw.githubusercontent.com/nxtethereal/event-horizon/1f954dc1018f90e7ec24d287f26ce0cf770032c9bc5659da7549b47a82b3ea4a/EventHorizon.exe"
+  "version": "1.0",
+  "notes": "First full release.\n\n- Shorter cards: each setting shows what it does in one paragraph; Details opens the reasoning, the cost and the exact changes.\n- Fewer pages and a regrouped sidebar: Tweaks, Debloat, Tools.\n- Stability details and Background load on PC check, and a mouse polling rate test.\n- Xbox Game Bar off as its own switch; every Apply is read back from Windows.\n- Updates itself from this page.",
+  "sha256": "7fd63aeb8f02cff0f0204acd7c3c9923414c7fb6ce2338e3f87c247ca153b22d",
+  "size": 871424,
+  "url": "https://raw.githubusercontent.com/nxtethereal/event-horizon/237f87d1dc4186cf33a80a7c1d8617f1262e19adafe31452528150446c0b9d22/EventHorizon.exe"
 }
