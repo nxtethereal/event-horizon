@@ -1,20 +1,13 @@
-![Event Horizon](preview.png)
-
 # Event Horizon
 
-Windows 11 debloat and latency tuning for competitive shooters, by EtherealAim.
-VALORANT / Vanguard safe by default. Apply once and close: nothing stays running.
+Windows 11 debloat and latency tuning. Anti-cheat safe.
 
-## Download
 **[Download EventHorizon.exe](https://github.com/nxtethereal/event-horizon/raw/main/EventHorizon.exe)**
 
-Needs Windows 11 and administrator rights. No installer: run the file. `README.txt` lists what each version changed.
+![Event Horizon](screenshot.png)
 
-## Updates
-The app checks this page for a newer version when it starts and tells you; nothing
-downloads until you press **Update now**. A download only replaces the app if it
-matches the SHA-256 published here in `latest.json`. The start-up check can be
-switched off on the Restore & logs page.
+Run it as administrator, pick what you want, apply, close it. Nothing stays running afterwards, and anything it changes can be undone from the Restore page.
 
-## Source
-Closed source. This repository holds releases only.
+It tells you when a new version is out and updates itself when you say so.
+
+Windows 11 only. No installer. Closed source.
