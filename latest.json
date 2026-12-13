@@ -1,7 +1,7 @@
 {
-  "version": "1.1",
-  "notes": "- Services page (Tools): every running service, what it is for, and a switch for the ones that can go. One button turns off everything a gaming PC does not need; optional ones name the feature you lose.\n- Windows, Store, Xbox, security and anti-cheat services have no switch.\n- Anything turned off there can be turned back on from the same page.",
-  "sha256": "d7360873078337ba15ead08a7e74c524a48497cb3912572b310b36dc199460a1",
-  "size": 893440,
-  "url": "https://raw.githubusercontent.com/nxtethereal/event-horizon/5dec2a4dfdaa43124bbe97725bdada3313fdf4b5db3ffba0117d10967c13d534/EventHorizon.exe"
+  "version": "1.2",
+  "notes": "- My PC: a new page listing this PC's hardware in detail, with Copy all.\n- Live CPU clock: every logical processor once a second, with the fastest core, the average and the highest seen.\n- Memory as tuned in the BIOS: speed and voltage, the kit's rating from its part number, and a note when it runs below that rating.\n- Memory timings, live voltages and Curve Optimizer values need a kernel driver, which this app does not load, so they are not shown.",
+  "sha256": "1b45e2c8d7e798a94c254e7484ef3a88a4b316d323a887e6f793a006a8f4e098",
+  "size": 912384,
+  "url": "https://raw.githubusercontent.com/nxtethereal/event-horizon/a6039144d6e6abf72f641df62cc090758b66b9afe4ed5a091b112aabd01c304a/EventHorizon.exe"
 }
