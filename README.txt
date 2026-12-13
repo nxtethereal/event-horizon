@@ -66,6 +66,27 @@ Buttons live where they belong
 - Copy / Paste share code ............... Profile menu (bottom bar)
 - Profile, Revert selected, Preview, Apply: the bar at the bottom.
 
+New in 1.0 (first full release; version numbers start again here)
+- Shorter cards: each setting shows what it does in one paragraph.
+  "Details" opens the reasoning, the cost and the exact changes.
+- Fewer pages: Privacy and Apps are one page, Disk and Hardware are one
+  page, Install is now Browsers. The Registry page was dissolved earlier.
+- Less on screen: the header shows CPU, GPU and memory; the sidebar shows
+  a number only where something is ticked or a filter is on; per-page
+  presets are Select all and Clear (full presets are under Profile).
+- With Not applied, Applied or Ticked selected, the sidebar numbers show
+  how many settings each page is listing.
+- The scan lists installed Store apps once instead of twice.
+Earlier builds were numbered 2.x to 4.1; their notes follow.
+
+New in 4.1
+- Sidebar regrouped into Tweaks, Debloat and Tools. The Registry page is
+  gone: its settings moved to the pages they relate to (Performance,
+  Desktop, Services & memory, Updates & drivers, Privacy).
+- With Not applied, Applied or Ticked selected, or while searching, the
+  number beside each page is how many settings that page is showing.
+- Wording tightened throughout.
+
 New in 4.0
 - PC check > Stability details: decodes the crash and hardware-error logs
   of the last 30 days. CPU errors per core (with what to change in Curve
