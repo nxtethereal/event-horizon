@@ -1,0 +1,375 @@
+Event Horizon v3.4 - by EtherealAim (@EtherealAim)
+===================================================
+Windows 11 debloat and latency tuning built for competitive shooters.
+Anti-cheat safe by default (VALORANT / Vanguard is the bar).
+Formerly "Ethereal Tweaks": your old undo journals, logs and saved choices
+are carried over automatically.
+
+1. Extract EventHorizon.exe anywhere.
+2. Double-click it and allow the admin prompt.
+   If Windows shows "Windows protected your PC": More info > Run anyway
+   (the app is not code-signed).
+3. The app scans this PC by itself when it opens and marks every option
+   already set as APPLIED. Read-only. "Scan this PC" runs it again.
+4. "Recommend for my PC" then ticks only what is left and suits this
+   hardware (laptop, X3D / dual-CCD Ryzen, RAM, SSD/HDD, wired/Wi-Fi),
+   and shows a summary: what it ticked, what was already applied, and
+   what it held back on this PC and why. Apply straight from there.
+5. Preview shows every change without making it. Apply makes them.
+6. When a run finishes, the default button closes the app (or restarts
+   the PC if a change needs it). Event Horizon leaves nothing running:
+   no service, no tray icon, no startup entry.
+
+Window
+- No Windows title bar: drag the header to move, double-click it to
+  maximise, drag the window edges to resize, and use the three buttons
+  top right to minimise / maximise / close.
+
+Shortcuts
+- Ctrl+F search   F5 scan again   Ctrl+Enter apply   Esc clear search
+
+Unattended
+- EventHorizon.exe --apply my-profile.ehp
+  scans, ticks what the file lists (minus anything already applied and
+  anything that carries a warning), applies, and closes. For fresh
+  installs. Make the file with Profile > Export my selection.
+
+Finding things
+- Search box (top left) searches every tweak on every page.
+- "Show: All / Not applied / Applied / Ticked" on each page.
+- Cards say NEEDS RESTART where that's true, and an applied card has a
+  "Revert to default" link of its own.
+- Every option has "Show changes": the exact registry values, services
+  and apps it touches.
+
+Pages
+- PERFORMANCE: Performance, GPU & display, Games, CPU & X3D, Input & latency,
+  Network, Registry.
+- DEBLOAT: Privacy, Apps, Install (browsers), Services & memory,
+  Startup apps, Disk, Cleanup.
+- SYSTEM: Desktop, Updates & drivers, Hardware, Advanced, Restore & logs.
+
+Buttons live where they belong
+- Scan / Recommend / Check my PC / Copy specs . Overview
+- Run check, Copy results, hand checklist  PC check
+- Get the latest BIOS, Restart into BIOS,
+  Save / Copy my list ................... BIOS
+- GPU vendor switch, Clear shader caches . GPU & display
+- Run TRIM .............................. Disk
+- Scan for leftovers, Clean selected .... Cleanup
+- Flush DNS, Test my connection, Test DNS speed, Reset network . Network
+- Per-game switches, Add a game ......... Games
+- Find the biggest files ................ Cleanup
+- Restart Explorer ...................... Desktop
+- Vanguard check ........................ Advanced
+- Undo last run, Create restore point, System Restore, logs,
+  Repair Windows system files ........... Restore & logs
+- Copy / Paste share code ............... Profile menu (bottom bar)
+- Profile, Revert selected, Preview, Apply: the bar at the bottom.
+
+New in 3.9 (look only, no behaviour changes)
+- One text line: page titles, captions and card text all start at the
+  same x; cards and buttons stick out past it. Same in the sidebar.
+- One hue: every background, border, text shade and the accent is a
+  shade of the same blue.
+- Pop-ups dim the whole window behind them as a single layer.
+- Smoother glow around the black hole; button labels stay on one line.
+
+New in 3.8
+- Updates. The app looks for a newer version when it starts (one request
+  to GitHub, nothing else) and says so at the bottom left. Nothing
+  downloads until you press Update now. A download replaces the app only
+  if it came from the app's own GitHub releases, matches the SHA-256
+  published with it, and really is a newer Event Horizon build. The old
+  file is kept until the new one has started.
+  Restore & logs page: Check for updates, and a switch to stop the
+  start-up check.
+- Always runs its engine in 64-bit PowerShell, by full path. If a PC's
+  PATH led to the 32-bit one, system-wide settings were written to a
+  place Windows never reads, restore points failed with "Provider load
+  failure", and a "problem starting fthsvc.dll" box appeared. The engine
+  also restarts itself in 64-bit if it is ever started in 32-bit, and
+  logs which one it is running in.
+- The "fthsvc.dll" pop-up is gone: that file is only called where it
+  exists.
+- Remove bloat apps no longer tries to remove Edge's Game Assist (it is
+  part of Edge and Windows refuses), and the scan ignores apps Windows
+  marks as non-removable, so the card can read as applied.
+- Memory compression: where the Windows command for it is missing, the
+  log says to use SysMain off instead of failing with a script error.
+
+New in 3.7
+- "Keep Xbox Game Bar" is replaced by a normal switch, Xbox Game Bar off
+  (Performance page). It no longer depends on Remove bloat apps. It removes
+  the app, blocks capture by policy and stops Win+G and the controller
+  button opening it, so it stays off even if Windows keeps the app.
+  Skipped on dual-CCD Ryzen, which needs Game Bar. Remove bloat apps now
+  leaves Game Bar to this switch.
+- After every Apply the engine reads each tweak back from Windows and
+  prints VERIFY lines: how many held, and which did not.
+- Tweaks that could never show as applied:
+    NVIDIA telemetry .... a driver with no telemetry tasks now reads as done
+    Hide Widgets ........ Windows blocks scripts from the old value, so the
+                          Widgets policy is used instead
+    Remove bloat apps ... judged on the whole app list, not a sample of 7
+    Updater tasks ....... none on the PC now reads as done
+- Two registry writes Windows never allowed are gone (no more warnings).
+  Services Windows protects (DPS and the two diagnostic hosts) are tried
+  through the service manager and otherwise reported as protected.
+- Resizable BAR check reads the card's real memory allocation, including
+  windows over 4 GB. It no longer says "off" when the BIOS has it on.
+- A failed restore point now says why (a disabled shadow-copy service, a
+  policy, or Windows' own restore component failing to load).
+
+New in 3.6
+- Uninstaller finds more leftovers:
+    services ........ background services whose program file was inside the
+                      removed folder. Registry backup first, then removed.
+                      Windows, Xbox and anti-cheat services are never offered.
+    tasks ........... scheduled tasks that run something from the removed
+                      folder (never Microsoft's own). Exported first.
+- Dead entries: a program whose uninstaller file no longer exists shows
+  "Remove entry" instead of "Uninstall". The list entry is backed up and
+  removed, then the normal leftover search runs.
+- Sort the program list by size, name or newest install.
+- "Restore last removal" walks back one removal per press, newest first.
+- Fix: a program that registered a shared folder (for example all of
+  Program Files) as its install location could make unrelated start-up
+  entries look like its leftovers, or hide another program's real ones.
+  Shared folders no longer count as anyone's install folder, and matches
+  are made on whole folder names only.
+- Faster: one scan asked Windows for the graphics card three or four times
+  and for the installed-app list once per app. Each is now asked once per
+  run. PC check makes 13 hardware queries instead of 22.
+- Source tidy-up: the main window code is split into one file per page.
+
+New in 3.5
+- Uninstaller page (DEBLOAT group). Lists installed desktop programs with
+  size and install date. Uninstall runs the program's OWN uninstaller, then
+  looks for what it left behind:
+    folders ......... the install folder, plus folders named after the
+                      program in Program Files, ProgramData and AppData
+    registry ........ HKCU / HKLM Software keys named after the program
+    shortcuts ....... Start menu and Desktop
+    start-up ........ Run entries pointing into its old folder
+  You get the list and tick what goes. Your own settings and saves (AppData
+  and your part of the registry) start unticked.
+- Nothing is deleted outright. Leftovers move to a quarantine folder under
+  C:\ProgramData\EventHorizon\removed, registry keys are exported to .reg
+  first (no backup = the key is left alone). "Restore last removal" puts it
+  all back; "Empty quarantine" is the only thing that deletes for good.
+- Strict matching, on purpose. Only things named exactly after the program.
+  Never a folder another installed program lives in, never a shared name
+  (Steam, Microsoft, NVIDIA...), never Documents / Desktop / Downloads,
+  never Windows. If a folder is still there but not safe to offer, the log
+  says so and leaves it to you.
+- Protected: Riot Vanguard, Visual C++ redistributables, .NET runtimes,
+  WebView2, Edge and Windows components show up in the list but have no
+  Uninstall button.
+- Store apps are not in this list (those are on the Apps page).
+- BIOS page and the hand-check list on PC check: the switches are gone.
+  They never changed a setting, so they are plain suggestions now.
+
+New in 3.4
+- Header: the graphics card sits next to the CPU, with its video memory
+  (read from the driver's own 64-bit figure, not the Windows one that stops
+  at 4 GB).
+- Copy specs copies PC specs only: Windows, CPU, the actual GPU and its
+  memory, RAM kit, motherboard, display. No process count, no app line.
+- PC check, new rows:
+    Resizable BAR / Above 4G Decoding ... read from the card's memory map
+                                          (Windows cannot read the BIOS
+                                          switch itself); links to the BIOS
+                                          page when off
+    Monitor cable ....................... warns when the screen is driven by
+                                          the motherboard port, not the card
+    GPU slot ............................ x16 / x8 / x4 and PCIe generation
+    Power plan .......................... now a proper row with a fix link
+    Game Bar ............................ says whether it is really gone
+  Save report writes specs + results to a text file.
+- Sync advice is your call: the G-SYNC / FreeSync tips give both setups
+  (uncapped for least input delay, or VRR with a cap about 3 under refresh
+  for tear-free pacing) instead of recommending one. Reflex 2 games: NVIDIA
+  says run uncapped.
+- BIOS page: C-states advice depends on the CPU. Single-CCD Ryzen and Intel
+  get a "your call" card with the trade; two-CCD Ryzen keeps the warning.
+- Fixed: app removal claimed success without checking. It now stops Game
+  Bar's helper processes first, retries per user, and says so plainly when
+  Windows refuses.
+- Fixed: a startup entry with nothing recorded to run showed a blank line.
+
+New in 3.3
+- Get the latest BIOS (BIOS page): reads the motherboard and the installed
+  BIOS version and date, and one button opens the maker's own download page
+  for that exact board. The newest version is at the top of that page.
+    ASUS, MSI, ASRock ...... straight to the board's BIOS page
+    Gigabyte ............... a search of gigabyte.com for the board (their
+                             addresses include a board revision Windows
+                             does not report reliably)
+    Dell, HP, Lenovo ....... their support page, with the service tag /
+                             serial copied to the clipboard to paste in
+    ASUS laptops ........... straight to the model's BIOS page
+    everyone else .......... a search limited to the maker's own website;
+                             unknown makers get a plain web search and a
+                             warning to download only from the maker
+  "Wrong page?" underneath always offers the search instead.
+  The app downloads nothing and flashes nothing, and makes no web requests
+  of its own: it opens your browser.
+- The what-to-set list is split by platform; you only see your own side.
+    AMD ONLY: CPPC Dynamic Preferred Cores and Global C-state Control on
+      two-CCD Ryzen, Memory Context Restore on AM5 (start-up time), optional
+      PBO + Curve Optimizer.
+    INTEL ONLY: Intel Default Settings on 13th/14th gen, Application
+      Optimization (Dynamic Tuning / DTT) on P+E-core chips, optional
+      Intel 200S Boost on Core Ultra 200S K-series.
+  The leave-alone list gained E-cores and Intel VMD/RST.
+- Fixed: a desktop PC on a USB UPS was treated as a laptop (it reports a
+  battery). Laptop detection now goes by chassis type first. That affected
+  the power-plan recommendation, not just this page.
+
+New in 3.2: BIOS page (SYSTEM group)
+- What it does NOT do: write BIOS settings. Windows has no supported way to
+  change them on consumer motherboards; the unofficial tools write raw
+  firmware memory and can leave a PC that won't start. Not shipping that.
+- Read from this PC (read-only): board and BIOS version/age, UEFI or legacy
+  install, Secure Boot, TPM (and the old AMD fTPM stutter BIOSes), whether a
+  memory profile is active, cores hidden by a vendor "turbo" mode, and on
+  Intel 13th/14th-gen desktop chips whether the microcode has Intel's
+  instability fix (0x12B / 0x12F).
+- Set these: a list built for this CPU and board, with where each setting
+  usually lives on ASUS / MSI / Gigabyte / ASRock. Memory profile, BIOS
+  update (with the BitLocker and settings-reset warnings), Resizable BAR,
+  Intel Default Settings on 13th/14th gen, CPPC on two-CCD Ryzen, optional
+  PBO + Curve Optimizer on AMD. Ticks are remembered.
+- Leave these alone: Secure Boot, TPM, IOMMU, virtualization, CSM, C-states,
+  SMT, vendor X3D turbo modes, and why.
+- Restart into BIOS: one button, same request as Settings > Recovery >
+  Advanced startup > UEFI Firmware Settings. No boot setting is edited.
+- Save my list / Copy my list: you can't see the app from inside the BIOS,
+  so put the list on your phone first.
+- PC check's RAM row now links here.
+
+New in 3.1
+- PC check page (under Overview): "Check my PC" now shows its results as a
+  list, worst first, each marked OK / LOOK / NOTE with a link to the page
+  that fixes it. Copy results puts the lot on the clipboard. Read-only.
+- Three new checks: blue screens and hardware (WHEA) errors in the last 30
+  days, the CPU being throttled by firmware (heat or a power limit), and
+  control suites / overlay apps running in the background (Armoury Crate,
+  iCUE, Synapse, G HUB, Overwolf and friends).
+- Only-you-can-check list on the same page: XMP/EXPO, monitor cable and
+  menu, Reflex, mouse polling, wireless receiver placement, chipset driver,
+  in-game FPS cap. Ticks are remembered.
+- Overview keeps a baseline: processes, services and RAM from before your
+  first Apply.
+- What's new box once after each update; click the version number in the
+  bottom-left corner to see it again.
+- Keyboard: Ctrl+Tab / Ctrl+Shift+Tab step through pages, Alt+Left goes back.
+- Fixed: opening straight onto Cleanup could block the startup scan.
+
+New in 3.0
+- Games page: finds VALORANT, Steam shooters and aim trainers, Epic games
+  and osu!, plus anything you add with "Add a game...". Two switches per
+  game, both instant and both the same values Windows' own settings write:
+    High-performance GPU ........ pins the game to the dedicated card. Only
+                                  matters with two GPUs (laptops, monitor in
+                                  the motherboard port).
+    Fullscreen optimizations off  true exclusive fullscreen. Contested: on
+                                  Windows 11 it usually makes no difference.
+                                  Try per game, keep what feels better.
+  Switch off = value removed. HKCU only; not Image File Execution Options.
+- Share codes: Profile > Copy share code puts your ticked setup on the
+  clipboard as one line (EH1-...). Profile > Paste share code loads one.
+  Risky options never arrive ticked, same rule as importing a file.
+- Test my connection: 25 pings to your router, Cloudflare and Google with
+  jitter and loss, and a verdict on whether the problem is your Wi-Fi/cable,
+  your provider, or nothing.
+- Biggest files: lists the 30 largest files on the Windows drive outside
+  Windows and Program Files with "Show in folder". Lists only, never deletes.
+- Repair Windows system files: DISM /RestoreHealth then SFC /scannow.
+- Reset the network stack: Winsock + TCP/IP reset for a broken connection.
+  Wipes manual IP/DNS and the Network tweaks; needs a restart.
+- Check my PC now also reports: last boot time, uptime, wired link speed
+  (a 100 Mbps link usually means a bad cable) and a restart Windows is
+  waiting for.
+- Opens on the page you were last on.
+
+Cleanup (new in 2.9)
+- Opens with a read-only scan: 17 kinds of leftovers, each with its size,
+  item count and where it lives. Nothing is deleted until you press Clean
+  selected and confirm.
+- Ticked for you: temp files (anything under an hour old is left alone),
+  Windows Update downloads, Delivery Optimization cache, error reports and
+  crash dumps, servicing logs, C:\AMD / C:\NVIDIA installer leftovers,
+  thumbnail cache.
+- Your call (off until ticked): Prefetch, shader caches, browser caches
+  (cookies, logins, history untouched), Discord/Steam/Spotify/Epic caches,
+  Recycle Bin, empty leftover folders in Program Files/ProgramData/AppData,
+  loose junk files in the root of C:, and Windows.old (no rollback after).
+- Never touched: Documents, Desktop, Downloads, pictures, any program's own
+  files. Links/junctions are removed as links, never followed. Files in use
+  are skipped. Cleanup is not undoable; that's what the confirm box is for.
+
+Also new in 2.9
+- Overview shows "Recommended setup for this PC: N of M in place".
+- Green dot in the sidebar on pages where everything reads as applied.
+- Search also matches registry value and service names (try "HwSchMode").
+- Copy specs: CPU, GPU, RAM, display, process count to the clipboard.
+- Fixed: search box lost the keyboard after the first letter when the
+  result was on another page.
+
+Startup apps
+- Lists everything that launches at sign-in with an on/off switch each.
+  Same switch Task Manager uses: instant, nothing uninstalled, switch it
+  back on to undo. Takes effect at your next sign-in.
+- The header shows the live process count and RAM use; after an Apply
+  you get before/after numbers for processes, services and RAM.
+
+Also
+- GPU & display: if your main monitor is running below its top refresh
+  rate, one button switches it (12 s to confirm, else it switches back).
+- Overview: if Windows has put back tweaks you applied before, it says
+  which ones and re-ticks them for you.
+- Profile menu: export your selection to a file and import one someone
+  shared. Options that carry a warning are never switched on by an import.
+- Disk: Run TRIM. Network: Test DNS speed. Output panel: Copy.
+- Startup apps also lists programs that start from a scheduled task.
+- Restore & logs: Revert everything that's applied, and recent runs.
+- The window reopens where you left it.
+
+GPU
+- NVIDIA vs AMD is auto-detected; only your vendor's tweaks and control
+  panel tips are shown, the other vendor's are never applied. Wrong
+  guess? Switch it at the top of the GPU page.
+
+CPU / X3D
+- Dual-CCD Ryzen (7900X3D, 7950X3D, 9900X3D, 9950X3D, 9900X, 9950X):
+  the Ultimate Performance plan is blocked and Game Bar is kept, because
+  AMD's driver needs Balanced + Game Mode + Game Bar to put games on the
+  right cores. "Ryzen game steering" repairs those three if another
+  tweaker broke them. It only appears on these chips.
+- Single-CCD X3D (5800X3D, 7800X3D, 9800X3D...) and everything else:
+  treated normally; X3D-only options are hidden.
+
+Safety
+- Most options are one click. You are only asked to confirm the few that
+  are irreversible, can black-screen, or are large.
+- You are only prompted to restart when something you changed needs one.
+- The Advanced page holds the risky toggles (CPU mitigations off, Memory
+  Integrity off, IPv6 tunnels off, Defender antivirus off). All off by
+  default, all reversible, each asks first, and no profile or
+  recommendation ever ticks them.
+- A restore point is created before every Apply.
+- Revert selected: resets just the ticked tweaks to what Windows ships
+  (real stock values, not just deleted keys). Works for registry tweaks,
+  the power plan, DNS, MSI mode, and the service toggles (printing,
+  Bluetooth, Wi-Fi, indexing, SysMain, touch keyboard, hibernate).
+- Undo last run: puts back everything the last run changed. Removed apps
+  come back from the Store.
+- Logs and undo journals: C:\ProgramData\EventHorizon
+- Never touched: Secure Boot, TPM, IOMMU, Exploit Protection, boot
+  settings (bcdedit), Riot Vanguard, Windows Update, Store, Xbox app.
+  Timer resolution is deliberately left alone.
+
+Tested against a simulated Windows registry, not yet on a real install.
+Try it in a VM, or make your own restore point first.
