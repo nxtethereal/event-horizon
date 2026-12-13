@@ -1,0 +1,7 @@
+{
+  "version": "3.9",
+  "notes": "First public release.\n\n- Self-update: the app checks GitHub for a newer version when it starts and shows it bottom-left. Nothing downloads until you press Update now.\n- Tidier look: one text line across every page, a single-hue palette, pop-ups dim the whole window.\n- Xbox Game Bar off is its own switch on the Performance page.\n- After every Apply, each tweak is read back from Windows and anything that did not hold is listed.\n- Always runs in 64-bit PowerShell, so system-wide settings land where Windows reads them.",
+  "sha256": "e50a1e22fd59b6b5d0adb20ccffc95bcf785ecacb907b6f751538c2c7511b5bf",
+  "size": 850432,
+  "url": "https://raw.githubusercontent.com/nxtethereal/event-horizon/a66bbe964a0a47d00383eeb3db51059de8051aeb097f1aa6513f19df55d2fe0a/EventHorizon.exe"
+}
