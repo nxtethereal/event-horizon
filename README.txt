@@ -1,7 +1,6 @@
-Event Horizon v3.4 - by EtherealAim (@EtherealAim)
+Event Horizon - by EtherealAim (@EtherealAim)
 ===================================================
-Windows 11 debloat and latency tuning built for competitive shooters.
-Anti-cheat safe by default (VALORANT / Vanguard is the bar).
+Windows 11 debloat and latency tuning. Anti-cheat safe by default.
 Formerly "Ethereal Tweaks": your old undo journals, logs and saved choices
 are carried over automatically.
 
