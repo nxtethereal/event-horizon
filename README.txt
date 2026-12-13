@@ -66,6 +66,23 @@ Buttons live where they belong
 - Copy / Paste share code ............... Profile menu (bottom bar)
 - Profile, Revert selected, Preview, Apply: the bar at the bottom.
 
+New in 4.0
+- PC check > Stability details: decodes the crash and hardware-error logs
+  of the last 30 days. CPU errors per core (with what to change in Curve
+  Optimizer / the undervolt), memory errors, PCIe link errors, each
+  blue-screen code in plain words, hard resets, graphics driver resets and
+  the programs that crashed most.
+- PC check > Background load: a 10-second measurement of what uses the CPU
+  while the PC idles, and how much time drivers spend handling hardware
+  (high driver load is stutter no tweak fixes).
+- Input & latency > Test mouse polling rate: live report rate, steadiness
+  and longest gap. Reads mouse movement only while its window is open.
+- New tweaks:
+    Wi-Fi power saving off .............. Network page, Wi-Fi PCs only
+    Don't lower game volume during calls  Registry page
+    End task on the taskbar ............. Registry page
+- New versions also appear on the GitHub Releases page.
+
 New in 3.9 (look only, no behaviour changes)
 - One text line: page titles, captions and card text all start at the
   same x; cards and buttons stick out past it. Same in the sidebar.
