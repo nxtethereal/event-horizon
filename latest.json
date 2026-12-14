@@ -1,7 +1,7 @@
 {
-  "version": "1.3",
-  "notes": "- NVIDIA driver settings (GPU & display): reads the global NVIDIA Control Panel settings and sets power management mode, Low Latency Mode and shader cache size in one go. Previous values are kept and can be put back.\n- Sidebar: PC check, My PC and BIOS grouped under This PC; Restore & logs at the bottom.\n- Navigation: Alt+Left / Alt+Right and the mouse back / forward buttons, Ctrl+1 to 9, Page Up / Page Down, F1 for the full list.\n- Search: type a page name and press Enter to open it.\n- My PC: click a value to copy it; the graphics card's slot link is listed.",
-  "sha256": "e3497f02c45fd7eeafd3fc95e9f1d4d7531dc7b27dcc87de2b6e8922f2eb236f",
-  "size": 933888,
-  "url": "https://raw.githubusercontent.com/nxtethereal/event-horizon/b4defc8f0d0943a933b8a8f7f2fa37a7afe886d8370899b6e3e0578a25e2c86b/EventHorizon.exe"
+  "version": "1.3.1",
+  "notes": "- NVIDIA driver settings: V-Sync off is now the fourth suggested setting, so games run uncapped. Put back restores the previous value.\n- Everything from 1.3: NVIDIA driver settings window, regrouped sidebar, mouse back / forward and keyboard navigation, page search, click-to-copy on My PC.",
+  "sha256": "e3483e1e649f901a8e067b9da9855f1a602291d738d6bf3e423c3153b4b93138",
+  "size": 934400,
+  "url": "https://raw.githubusercontent.com/nxtethereal/event-horizon/99c47f1ed669fd9b7f95f6a4ee2883e1ce65c1195a0716e5155df3ebfba2a292/EventHorizon.exe"
 }
