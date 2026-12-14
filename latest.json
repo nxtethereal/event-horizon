@@ -1,7 +1,7 @@
 {
-  "version": "1.2",
-  "notes": "- My PC: a new page listing this PC's hardware in detail, with Copy all.\n- Live CPU clock: every logical processor once a second, with the fastest core, the average and the highest seen.\n- Memory as tuned in the BIOS: speed and voltage, the kit's rating from its part number, and a note when it runs below that rating.\n- Memory timings, live voltages and Curve Optimizer values need a kernel driver, which this app does not load, so they are not shown.",
-  "sha256": "1b45e2c8d7e798a94c254e7484ef3a88a4b316d323a887e6f793a006a8f4e098",
-  "size": 912384,
-  "url": "https://raw.githubusercontent.com/nxtethereal/event-horizon/a6039144d6e6abf72f641df62cc090758b66b9afe4ed5a091b112aabd01c304a/EventHorizon.exe"
+  "version": "1.3",
+  "notes": "- NVIDIA driver settings (GPU & display): reads the global NVIDIA Control Panel settings and sets power management mode, Low Latency Mode and shader cache size in one go. Previous values are kept and can be put back.\n- Sidebar: PC check, My PC and BIOS grouped under This PC; Restore & logs at the bottom.\n- Navigation: Alt+Left / Alt+Right and the mouse back / forward buttons, Ctrl+1 to 9, Page Up / Page Down, F1 for the full list.\n- Search: type a page name and press Enter to open it.\n- My PC: click a value to copy it; the graphics card's slot link is listed.",
+  "sha256": "e3497f02c45fd7eeafd3fc95e9f1d4d7531dc7b27dcc87de2b6e8922f2eb236f",
+  "size": 933888,
+  "url": "https://raw.githubusercontent.com/nxtethereal/event-horizon/b4defc8f0d0943a933b8a8f7f2fa37a7afe886d8370899b6e3e0578a25e2c86b/EventHorizon.exe"
 }
