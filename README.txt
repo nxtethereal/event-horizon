@@ -66,13 +66,15 @@ Buttons live where they belong
 - Copy / Paste share code ............... Profile menu (bottom bar)
 - Profile, Revert selected, Preview, Apply: the bar at the bottom.
 
-New in 1.3
+New in 1.3 / 1.3.1
 - NVIDIA driver settings (GPU & display > Open). Reads the global
-  settings from NVIDIA Control Panel and sets three of them in one go:
+  settings from NVIDIA Control Panel and sets four of them in one go:
     Power management mode ... Prefer maximum performance
     Low Latency Mode ........ On
     Shader cache size ....... Unlimited
-  V-Sync and the driver frame cap are shown but not changed. Each write
+    Vertical sync ........... Off (1.3.1: lowest latency, games run
+                              uncapped; expect tearing without VRR)
+  The driver frame cap is shown but not changed. Each write
   is read back from the driver. The values that were there before are
   kept, and "Put back" restores them. It uses NVAPI, the interface that
   ships with the NVIDIA driver: nothing is installed, no kernel driver.
