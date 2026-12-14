@@ -66,6 +66,27 @@ Buttons live where they belong
 - Copy / Paste share code ............... Profile menu (bottom bar)
 - Profile, Revert selected, Preview, Apply: the bar at the bottom.
 
+New in 1.3
+- NVIDIA driver settings (GPU & display > Open). Reads the global
+  settings from NVIDIA Control Panel and sets three of them in one go:
+    Power management mode ... Prefer maximum performance
+    Low Latency Mode ........ On
+    Shader cache size ....... Unlimited
+  V-Sync and the driver frame cap are shown but not changed. Each write
+  is read back from the driver. The values that were there before are
+  kept, and "Put back" restores them. It uses NVAPI, the interface that
+  ships with the NVIDIA driver: nothing is installed, no kernel driver.
+  A game with its own profile in NVIDIA Control Panel keeps its values.
+- Sidebar: PC check, My PC and BIOS sit together under THIS PC.
+  Restore & logs has its own place at the bottom.
+- Getting around: Alt+Left / Alt+Right or the back and forward buttons
+  on a mouse move between the pages you opened. Ctrl+1 to Ctrl+9 opens
+  a page. Page Up / Page Down / Ctrl+Home / Ctrl+End scroll it. Clicking
+  the page that is already open returns to the top. F1 lists it all.
+- Search: type a page name and press Enter to open that page.
+- My PC: click any value to copy it. The graphics card's slot link
+  (lanes and PCIe generation) is listed.
+
 New in 1.2
 - My PC: a new page listing this PC's hardware in detail: Windows,
   motherboard and BIOS, processor, memory, graphics, displays, storage,
