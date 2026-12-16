@@ -1,7 +1,7 @@
 {
-  "version": "1.3.1",
-  "notes": "- NVIDIA driver settings: V-Sync off is now the fourth suggested setting, so games run uncapped. Put back restores the previous value.\n- Everything from 1.3: NVIDIA driver settings window, regrouped sidebar, mouse back / forward and keyboard navigation, page search, click-to-copy on My PC.",
-  "sha256": "e3483e1e649f901a8e067b9da9855f1a602291d738d6bf3e423c3153b4b93138",
-  "size": 934400,
-  "url": "https://raw.githubusercontent.com/nxtethereal/event-horizon/99c47f1ed669fd9b7f95f6a4ee2883e1ce65c1195a0716e5155df3ebfba2a292/EventHorizon.exe"
+  "version": "1.4",
+  "notes": "- Processes: a new page that shows where the process count comes from and lets you close a background program for the session.\n- Unused services off: one option that works out which services this PC has no use for and turns them all off.\n- After a restart: every run forecasts where the process and service counts will land, and the Overview shows the real figures afterwards.\n- My PC: live temperature, load, memory, power, fan and clock for NVIDIA cards.\n- Pause Windows updates for up to 35 days, and resume them.\n- Cleanup: old graphics driver packages (1 to 2 GB each).\n- Support report: logs, settings and hardware read-out as one zip on the desktop.\n- Fixes: 359.97 Hz shown as 360 Hz, drive encryption read, log pile-up, search and back history.",
+  "sha256": "58b515a7d836cefa5daae9b08da05bafd8c66c708c9e5e735ef82eb503a6ac5d",
+  "size": 994816,
+  "url": "https://raw.githubusercontent.com/nxtethereal/event-horizon/c503320d210e13b583560a5765f3f636a0ac2509bc8830a9d43c149c420cef45/EventHorizon.exe"
 }
