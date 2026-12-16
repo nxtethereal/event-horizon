@@ -66,6 +66,75 @@ Buttons live where they belong
 - Copy / Paste share code ............... Profile menu (bottom bar)
 - Profile, Revert selected, Preview, Apply: the bar at the bottom.
 
+New in 1.4
+- Processes (new page under Tools). Shows where the process count comes
+  from: Windows itself, service hosts, and each program with its helper
+  processes and memory. Any program can be closed for the session from
+  there: its windows are asked to close first, anything left after three
+  seconds is ended. Anti-cheat, security software and services have no
+  button. It comes back when you start the program again.
+- After a restart. A run now ends with a forecast of where the process
+  and service counts will land after the restart. Once you have
+  restarted, the Overview shows the real figures against that forecast.
+- Unused services off (Services & memory). See below.
+- Live graphics card (My PC). Temperature, load, memory in use, power,
+  fan and core clock for NVIDIA cards, read from nvidia-smi, the tool
+  that ships with the driver. It runs only while that page is open.
+  The processor's temperature cannot be read without a kernel driver.
+- Pause Windows updates (Updates & drivers). Pauses updates for the
+  35-day maximum and resumes them: the same switch as Settings >
+  Windows Update. For match days and LANs. The service is not touched.
+- Old graphics driver packages (Cleanup). Removes the earlier graphics
+  driver packages Windows keeps in its driver store after an update,
+  1 to 2 GB each. Only ones no device uses; Windows itself refuses
+  otherwise. Device Manager can then no longer roll back to them.
+- Support report (Restore & logs). One zip on the desktop with the
+  recent logs, this app's settings, the scan result and the hardware
+  read-out. Nothing from your documents or other folders.
+- Fixes found on a real PC:
+    * a 359.97 Hz mode was shown as 359 Hz; it now reads 360 Hz
+    * drive encryption is read a second way when the first one fails
+    * every scan left a log file behind; old ones are now cleared out
+    * a file from the app's old name was left in its data folder
+    * PC check sent you to Task Scheduler for sign-in tasks that the
+      Startup apps page already lists
+    * typing in the search box filled the back / forward history
+    * "Unused services off" no longer touches the telemetry services,
+      which belong to the telemetry option and its Xbox achievements
+      setting
+    * a Cleanup scan now writes each category's size to the log, and
+      the NVIDIA settings window keeps a log of what the driver said
+
+Also in 1.4 (built as 1.3.2, never released on its own)
+- Unused services off (Services & memory). One option that works out
+  which services THIS PC has no use for and turns them all off:
+    * every service on the Services page's "not needed" list
+    * Bluetooth, when there is no adapter or nothing is paired
+    * Wi-Fi, when there is no adapter, or on a wired desktop with no
+      saved network
+    * fingerprint / face sign-in and smart cards without a reader
+    * VPN and dial-up when no connection is set up
+    * folder sharing when nothing is shared
+    * remote management when the PC is not on a company domain
+    * mail sync and Game Bar recording when those apps are gone
+  A check that cannot be made counts as "in use", so it leans towards
+  leaving things on. Preview lists each service with its reason first.
+  Every one it turns off shows on the Services page with a Turn on
+  button, and one you turn back on is not turned off again. Revert and
+  Undo put all of them back. Windows Update, Store, Xbox, audio,
+  security and anti-cheat services are never touched.
+- Services page: the IPsec keying service is now marked as needed, as
+  Xbox networking (party chat, multiplayer) depends on it.
+- After-restart forecast. The summary at the end of a run used to show
+  the counts before and straight after, which barely move until Windows
+  restarts. It now shows where they will land:
+    Processes ......... 131 now -> about 118 after a restart
+    Running services .. 84 now  -> about 71 after a restart
+  The forecast counts services that are switched off but still running,
+  and the processes that only exist to host them. Services set to
+  manual are counted as staying, so it leans towards the higher number.
+- The Services page shows the same forecast next to the live counts.
+
 New in 1.3 / 1.3.1
 - NVIDIA driver settings (GPU & display > Open). Reads the global
   settings from NVIDIA Control Panel and sets four of them in one go:
