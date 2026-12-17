@@ -1,0 +1,752 @@
+[GamingTweaks]
+HKCU\Control Panel\Accessibility\StickyKeys  Flags = 506
+HKCU\Control Panel\Accessibility\Keyboard Response  Flags = 122
+HKCU\Control Panel\Accessibility\ToggleKeys  Flags = 58
+HKCU\Software\Microsoft\GameBar  AutoGameModeEnabled = 1
+HKCU\Software\Microsoft\GameBar  AllowAutoGameMode = 1
+HKLM\SYSTEM\CurrentControlSet\Control\Session Manager\Power  HiberbootEnabled = 0
+HKLM\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Multimedia\SystemProfile  SystemResponsiveness = 10
+HKLM\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Multimedia\SystemProfile  NetworkThrottlingIndex = -1
+HKCU\Software\Microsoft\DirectX\UserGpuPreferences  DirectXUserGlobalSettings = VRROptimizeEnable=0;SwapEffectUpgradeEnable=1;
+HKCU\Software\Microsoft\Windows\CurrentVersion\GameDVR  HistoricalCaptureEnabled = 0
+HKCU\Software\Microsoft\Multimedia\Audio  UserDuckingPreference = 3
+turn off USB selective suspend + PCIe link power saving
+
+[KeepPowerPlan]
+activate the Ultimate Performance plan
+
+[KeepMouseAccel]
+HKCU\Control Panel\Mouse  MouseSpeed = 0
+HKCU\Control Panel\Mouse  MouseThreshold1 = 0
+HKCU\Control Panel\Mouse  MouseThreshold2 = 0
+
+[NicTweaks]
+NIC  Ethernet  *EEE 1 -> 0
+NIC  Ethernet  *InterruptModeration 1 -> 0
+NIC  Ethernet  EnableGreenEthernet 1 -> 0
+
+[InputTweaks]
+DEV  would stop Windows powering off USB\VID_046D&PID_C547\5&1
+DEV  would stop Windows powering off HID\VID_046D&PID_C547&MI_00\7&2
+HKCU\Control Panel\Keyboard  KeyboardDelay = 0
+HKCU\Control Panel\Keyboard  KeyboardSpeed = 31
+
+[HagsOn]
+HKLM\SYSTEM\CurrentControlSet\Control\GraphicsDrivers  HwSchMode = 2
+
+[WindowedVRR]
+HKCU\Software\Microsoft\DirectX\UserGpuPreferences  DirectXUserGlobalSettings = VRROptimizeEnable=1;
+
+[NoMPO]
+HKLM\SOFTWARE\Microsoft\Windows\Dwm  OverlayTestMode = 5
+
+[MsiMode]
+HKLM\SYSTEM\CurrentControlSet\Enum\<your GPU>\Device Parameters\Interrupt Management\MessageSignaledInterruptProperties  MSISupported = 1
+
+[NvTelemetry]
+disable NvTmRep_{B2FE1952}
+disable NvTmMon_{B2FE1952}
+
+[AmdUlps]
+HKLM\SYSTEM\CurrentControlSet\Control\Class\{4d36e968-e325-11ce-bfc1-08002be10318}\0000  EnableUlps = 0
+
+[Reg_autohdr]
+HKCU\Software\Microsoft\DirectX\UserGpuPreferences  DirectXUserGlobalSettings = VRROptimizeEnable=0;AutoHDREnable=0;
+
+[NvPstate]
+HKLM\SYSTEM\CurrentControlSet\Control\Class\{4d36e968-e325-11ce-bfc1-08002be10318}\0000  DisableDynamicPstate = 1
+
+[X3dSteering]
+switch the power plan back to Balanced
+HKCU\Software\Microsoft\GameBar  AutoGameModeEnabled = 1
+HKCU\Software\Microsoft\GameBar  AllowAutoGameMode = 1
+
+[UsbLpm]
+turn off USB 3 link power management on the active plan
+
+[Reg_mouse611]
+HKCU\Control Panel\Mouse  MouseSensitivity = 10
+
+[Reg_langhotkey]
+HKCU\Keyboard Layout\Toggle  Hotkey = 3
+HKCU\Keyboard Layout\Toggle  Language Hotkey = 3
+HKCU\Keyboard Layout\Toggle  Layout Hotkey = 3
+
+[Reg_gamebartips]
+HKCU\Software\Microsoft\GameBar  ShowStartupPanel = 0
+
+[NoNagle]
+HKLM\SYSTEM\CurrentControlSet\Services\Tcpip\Parameters\Interfaces\{AAAA}  TcpAckFrequency = 1
+HKLM\SYSTEM\CurrentControlSet\Services\Tcpip\Parameters\Interfaces\{AAAA}  TCPNoDelay = 1
+
+[NoGameBar]
+uninstall app Microsoft.XboxGamingOverlay
+uninstall app Microsoft.XboxGameOverlay
+HKLM\SOFTWARE\Classes\ms-gamebar  (Default) = URL:ms-gamebar
+HKLM\SOFTWARE\Classes\ms-gamebar  URL Protocol =
+HKLM\SOFTWARE\Classes\ms-gamebar  NoOpenWith =
+HKLM\SOFTWARE\Classes\ms-gamebar\shell\open\command  (Default) = "C:\Windows\System32\systray.exe"
+HKLM\SOFTWARE\Classes\ms-gamebarservices  (Default) = URL:ms-gamebarservices
+HKLM\SOFTWARE\Classes\ms-gamebarservices  URL Protocol =
+HKLM\SOFTWARE\Classes\ms-gamebarservices  NoOpenWith =
+HKLM\SOFTWARE\Classes\ms-gamebarservices\shell\open\command  (Default) = "C:\Windows\System32\systray.exe"
+HKLM\SOFTWARE\Classes\ms-gamingoverlay  (Default) = URL:ms-gamingoverlay
+HKLM\SOFTWARE\Classes\ms-gamingoverlay  URL Protocol =
+HKLM\SOFTWARE\Classes\ms-gamingoverlay  NoOpenWith =
+HKLM\SOFTWARE\Classes\ms-gamingoverlay\shell\open\command  (Default) = "C:\Windows\System32\systray.exe"
+HKCU\Software\Microsoft\Windows\CurrentVersion\GameDVR  AppCaptureEnabled = 0
+HKCU\System\GameConfigStore  GameDVR_Enabled = 0
+HKCU\Software\Microsoft\GameBar  UseNexusForGameBarEnabled = 0
+HKCU\Software\Microsoft\GameBar  ShowStartupPanel = 0
+HKLM\SOFTWARE\Policies\Microsoft\Windows\GameDVR  AllowGameDVR = 0
+service BcastDVRUserService -> disabled
+
+[KeepTelemetry]
+HKLM\SOFTWARE\Policies\Microsoft\Windows\DataCollection  AllowTelemetry = 0
+HKLM\SOFTWARE\Policies\Microsoft\Windows\DataCollection  AllowCommercialDataPipeline = 0
+HKLM\SOFTWARE\Policies\Microsoft\Windows\DataCollection  AllowDeviceNameInTelemetry = 0
+HKLM\SOFTWARE\Policies\Microsoft\Windows\DataCollection  DoNotShowFeedbackNotifications = 1
+HKLM\SOFTWARE\Policies\Microsoft\Windows\DataCollection  LimitDiagnosticLogCollection = 1
+HKLM\SOFTWARE\Policies\Microsoft\Windows\DataCollection  LimitDumpCollection = 1
+HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\DataCollection  AllowTelemetry = 0
+HKLM\SOFTWARE\Policies\Microsoft\Windows\AdvertisingInfo  DisabledByGroupPolicy = 1
+HKCU\Software\Microsoft\Windows\CurrentVersion\AdvertisingInfo  Enabled = 0
+HKLM\SOFTWARE\Policies\Microsoft\SQMClient\Windows  CEIPEnable = 0
+HKLM\SOFTWARE\Policies\Microsoft\Windows\AppCompat  AITEnable = 0
+HKLM\SOFTWARE\Policies\Microsoft\Windows\AppCompat  DisableInventory = 1
+HKLM\SOFTWARE\Policies\Microsoft\Windows\AppCompat  DisableUAR = 1
+HKLM\SOFTWARE\Policies\Microsoft\Windows\Windows Error Reporting  Disabled = 1
+HKLM\SOFTWARE\Microsoft\Windows\Windows Error Reporting  Disabled = 1
+HKLM\SOFTWARE\Policies\Microsoft\Windows\System  EnableActivityFeed = 0
+HKLM\SOFTWARE\Policies\Microsoft\Windows\System  PublishUserActivities = 0
+HKLM\SOFTWARE\Policies\Microsoft\Windows\System  UploadUserActivities = 0
+HKCU\Software\Policies\Microsoft\Windows\CloudContent  DisableTailoredExperiencesWithDiagnosticData = 1
+HKCU\Software\Microsoft\Windows\CurrentVersion\Privacy  TailoredExperiencesWithDiagnosticDataEnabled = 0
+HKCU\Software\Microsoft\InputPersonalization  RestrictImplicitInkCollection = 1
+HKCU\Software\Microsoft\InputPersonalization  RestrictImplicitTextCollection = 1
+HKCU\Software\Microsoft\InputPersonalization\TrainedDataStore  HarvestContacts = 0
+HKLM\SOFTWARE\Policies\Microsoft\Windows\TextInput  AllowLinguisticDataCollection = 0
+HKCU\Software\Microsoft\Speech_OneCore\Settings\OnlineSpeechPrivacy  HasAccepted = 0
+HKCU\Software\Microsoft\Siuf\Rules  NumberOfSIUFInPeriod = 0
+HKLM\SOFTWARE\Policies\Microsoft\Windows\CloudContent  DisableWindowsConsumerFeatures = 1
+HKLM\SOFTWARE\Policies\Microsoft\Windows\CloudContent  DisableSoftLanding = 1
+HKLM\SOFTWARE\Policies\Microsoft\Windows\CloudContent  DisableCloudOptimizedContent = 1
+HKLM\SOFTWARE\Policies\Microsoft\Windows\CloudContent  DisableConsumerAccountStateContent = 1
+HKCU\Software\Microsoft\Windows\CurrentVersion\ContentDeliveryManager  ContentDeliveryAllowed = 0
+HKCU\Software\Microsoft\Windows\CurrentVersion\ContentDeliveryManager  FeatureManagementEnabled = 0
+HKCU\Software\Microsoft\Windows\CurrentVersion\ContentDeliveryManager  OemPreInstalledAppsEnabled = 0
+HKCU\Software\Microsoft\Windows\CurrentVersion\ContentDeliveryManager  PreInstalledAppsEnabled = 0
+HKCU\Software\Microsoft\Windows\CurrentVersion\ContentDeliveryManager  PreInstalledAppsEverEnabled = 0
+HKCU\Software\Microsoft\Windows\CurrentVersion\ContentDeliveryManager  SilentInstalledAppsEnabled = 0
+HKCU\Software\Microsoft\Windows\CurrentVersion\ContentDeliveryManager  SoftLandingEnabled = 0
+HKCU\Software\Microsoft\Windows\CurrentVersion\ContentDeliveryManager  SystemPaneSuggestionsEnabled = 0
+HKCU\Software\Microsoft\Windows\CurrentVersion\ContentDeliveryManager  RotatingLockScreenOverlayEnabled = 0
+HKCU\Software\Microsoft\Windows\CurrentVersion\ContentDeliveryManager  SubscribedContent-310093Enabled = 0
+HKCU\Software\Microsoft\Windows\CurrentVersion\ContentDeliveryManager  SubscribedContent-338388Enabled = 0
+HKCU\Software\Microsoft\Windows\CurrentVersion\ContentDeliveryManager  SubscribedContent-338389Enabled = 0
+HKCU\Software\Microsoft\Windows\CurrentVersion\ContentDeliveryManager  SubscribedContent-338393Enabled = 0
+HKCU\Software\Microsoft\Windows\CurrentVersion\ContentDeliveryManager  SubscribedContent-353694Enabled = 0
+HKCU\Software\Microsoft\Windows\CurrentVersion\ContentDeliveryManager  SubscribedContent-353696Enabled = 0
+HKCU\Software\Microsoft\Windows\CurrentVersion\ContentDeliveryManager  SubscribedContent-353698Enabled = 0
+HKLM\SOFTWARE\Policies\Microsoft\Windows\Windows Search  AllowCortana = 0
+HKLM\SOFTWARE\Policies\Microsoft\Windows\Windows Search  DisableWebSearch = 1
+HKLM\SOFTWARE\Policies\Microsoft\Windows\Windows Search  ConnectedSearchUseWeb = 0
+HKLM\SOFTWARE\Policies\Microsoft\Windows\Windows Search  AllowCloudSearch = 0
+HKLM\SOFTWARE\Policies\Microsoft\Windows\Windows Search  EnableDynamicContentInWSB = 0
+HKCU\Software\Policies\Microsoft\Windows\Explorer  DisableSearchBoxSuggestions = 1
+HKCU\Software\Microsoft\Windows\CurrentVersion\Search  BingSearchEnabled = 0
+HKLM\SOFTWARE\Policies\Microsoft\Dsh  AllowNewsAndInterests = 0
+HKLM\SOFTWARE\Policies\Microsoft\Windows\DeliveryOptimization  DODownloadMode = 0
+HKLM\SYSTEM\CurrentControlSet\Control\Remote Assistance  fAllowToGetHelp = 0
+HKCU\Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced  Start_TrackProgs = 0
+HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\Explorer  NoInstrumentation = 1
+HKLM\SOFTWARE\Policies\Microsoft\Windows\WDI\{9c5a40da-b965-4fc3-8781-88dd50a6299d}  ScenarioExecutionEnabled = 0
+HKLM\SOFTWARE\Policies\Microsoft\Windows\SettingSync  DisableSettingSync = 2
+HKLM\SOFTWARE\Policies\Microsoft\Windows\SettingSync  DisableSettingSyncUserOverride = 1
+HKLM\SOFTWARE\Policies\Microsoft\Windows\SettingSync  DisableWindowsSettingSync = 2
+HKLM\SOFTWARE\Policies\Microsoft\Windows\System  AllowCrossDeviceClipboard = 0
+HKCU\Software\Microsoft\Windows\CurrentVersion\CrossDeviceResume\Configuration  IsResumeAllowed = 0
+HKLM\SOFTWARE\Policies\Microsoft\Windows\Messaging  AllowMessageSync = 0
+HKCU\Software\Microsoft\Input\Settings  InsightsEnabled = 0
+HKCU\Software\Microsoft\Input\TIPC  Enabled = 0
+HKLM\SOFTWARE\Microsoft\Input\TIPC  Enabled = 0
+HKLM\SOFTWARE\Policies\Microsoft\Windows\TabletPC  PreventHandwritingDataSharing = 1
+HKLM\SOFTWARE\Policies\Microsoft\Windows\HandwritingErrorReports  PreventHandwritingErrorReports = 1
+HKLM\SOFTWARE\Policies\Microsoft\Speech  AllowSpeechModelUpdate = 0
+HKLM\SOFTWARE\Policies\Microsoft\MRT  DontReportInfectionInformation = 1
+HKCU\Software\NVIDIA Corporation\NVControlPanel2\Client  OptInOrOutPreference = 0
+HKCU\Software\Policies\Microsoft\office\16.0\common  sendcustomerdata = 0
+HKCU\Software\Policies\Microsoft\office\16.0\common  qmenable = 0
+HKCU\Software\Policies\Microsoft\office\common\clienttelemetry  sendtelemetry = 3
+HKLM\SYSTEM\CurrentControlSet\Control\Session Manager\Environment  DOTNET_CLI_TELEMETRY_OPTOUT = 1
+HKLM\SYSTEM\CurrentControlSet\Control\Session Manager\Environment  POWERSHELL_TELEMETRY_OPTOUT = 1
+HKLM\SOFTWARE\Policies\Microsoft\FindMyDevice  AllowFindMyDevice = 0
+HKLM\SOFTWARE\Policies\Microsoft\Windows\WindowsAI  DisableSettingsAgent = 1
+HKCU\Control Panel\International\User Profile  HttpAcceptLanguageOptOut = 1
+HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\CapabilityAccessManager\ConsentStore\appDiagnostics  Value = Deny
+HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\CapabilityAccessManager\ConsentStore\generativeAI  Value = Deny
+HKLM\SOFTWARE\Policies\Microsoft\Windows\CloudContent  DisableWindowsSpotlightFeatures = 1
+HKLM\SOFTWARE\Policies\Microsoft\Windows\CloudContent  DisableWindowsSpotlightWindowsWelcomeExperience = 1
+HKLM\SOFTWARE\Policies\Microsoft\Windows\CloudContent  DisableWindowsSpotlightOnActionCenter = 1
+HKLM\SOFTWARE\Policies\Microsoft\Windows\CloudContent  DisableWindowsSpotlightOnSettings = 1
+HKLM\SOFTWARE\Policies\Microsoft\Windows\CloudContent  DisableThirdPartySuggestions = 1
+HKCU\Software\Microsoft\Windows\CurrentVersion\ContentDeliveryManager  RotatingLockScreenEnabled = 0
+HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\Explorer  AllowOnlineTips = 0
+HKCU\Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced  ShowSyncProviderNotifications = 0
+HKLM\SOFTWARE\Policies\Microsoft\Windows\OOBE  DisablePrivacyExperience = 1
+HKLM\SOFTWARE\Policies\Microsoft\Windows\PreviewBuilds  AllowBuildPreview = 0
+HKLM\SOFTWARE\Policies\Microsoft\Windows\PreviewBuilds  EnableExperimentation = 0
+HKLM\SOFTWARE\Policies\Microsoft\Windows\WindowsUpdate\AU  NoAutoRebootWithLoggedOnUsers = 1
+HKLM\SOFTWARE\Policies\Microsoft\Windows\WindowsUpdate\AU  AUPowerManagement = 0
+HKLM\SOFTWARE\Policies\Microsoft\Windows\Task Scheduler\Maintenance  WakeUp = 0
+TASK disable \Microsoft\Windows\Application Experience\Microsoft Compatibility Appraiser
+TASK disable \Microsoft\Windows\Application Experience\Microsoft Compatibility Appraiser Exp
+TASK disable \Microsoft\Windows\Application Experience\ProgramDataUpdater
+TASK disable \Microsoft\Windows\Application Experience\StartupAppTask
+TASK disable \Microsoft\Windows\Application Experience\PcaPatchDbTask
+TASK disable \Microsoft\Windows\Application Experience\MareBackup
+TASK disable \Microsoft\Windows\Customer Experience Improvement Program\Consolidator
+TASK disable \Microsoft\Windows\Customer Experience Improvement Program\UsbCeip
+TASK disable \Microsoft\Windows\Autochk\Proxy
+TASK disable \Microsoft\Windows\Feedback\Siuf\DmClient
+TASK disable \Microsoft\Windows\Feedback\Siuf\DmClientOnScenarioDownload
+TASK disable \Microsoft\Windows\DiskDiagnostic\Microsoft-Windows-DiskDiagnosticDataCollector
+TASK disable \Microsoft\Windows\DiskFootprint\Diagnostics
+TASK disable \Microsoft\Windows\Windows Error Reporting\QueueReporting
+TASK disable \Microsoft\Windows\Power Efficiency Diagnostics\AnalyzeSystem
+TASK disable \Microsoft\Windows\PI\Sqm-Tasks
+TASK disable \Microsoft\Windows\NetTrace\GatherNetworkInfo
+TASK disable \Microsoft\Windows\Device Information\Device
+TASK disable \Microsoft\Windows\Device Information\Device User
+TASK disable \Microsoft\Windows\Maps\MapsUpdateTask
+TASK disable \Microsoft\Windows\Maps\MapsToastTask
+TASK disable \Microsoft\Windows\Shell\FamilySafetyMonitor
+TASK disable \Microsoft\Windows\Shell\FamilySafetyRefreshTask
+
+[KeepAI]
+HKLM\SOFTWARE\Policies\Microsoft\Windows\WindowsAI  AllowRecallEnablement = 0
+HKLM\SOFTWARE\Policies\Microsoft\Windows\WindowsAI  DisableAIDataAnalysis = 1
+HKLM\SOFTWARE\Policies\Microsoft\Windows\WindowsAI  DisableClickToDo = 1
+HKCU\Software\Policies\Microsoft\Windows\WindowsAI  DisableAIDataAnalysis = 1
+HKLM\SOFTWARE\Policies\Microsoft\Windows\WindowsCopilot  TurnOffWindowsCopilot = 1
+HKCU\Software\Policies\Microsoft\Windows\WindowsCopilot  TurnOffWindowsCopilot = 1
+HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\Paint  DisableCocreator = 1
+HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\Paint  DisableGenerativeFill = 1
+HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\Paint  DisableImageCreator = 1
+HKLM\SOFTWARE\Policies\WindowsNotepad  DisableAIFeatures = 1
+
+[KeepApps]
+uninstall app Microsoft.XboxSpeechToTextOverlay
+uninstall app Microsoft.549981C3F5F10
+uninstall app Microsoft.Windows.Copilot
+uninstall app Microsoft.Copilot
+uninstall app Microsoft.Windows.Ai.Copilot.Provider
+uninstall app Microsoft.MicrosoftOfficeHub
+uninstall app Microsoft.MicrosoftSolitaireCollection
+uninstall app Microsoft.BingNews
+uninstall app Microsoft.BingWeather
+uninstall app Microsoft.BingSearch
+uninstall app Microsoft.GetHelp
+uninstall app Microsoft.Getstarted
+uninstall app Microsoft.WindowsFeedbackHub
+uninstall app Microsoft.WindowsMaps
+uninstall app Microsoft.WindowsAlarms
+uninstall app Microsoft.WindowsSoundRecorder
+uninstall app Microsoft.WindowsCamera
+uninstall app Microsoft.People
+uninstall app Microsoft.Todos
+uninstall app Microsoft.PowerAutomateDesktop
+uninstall app Microsoft.MicrosoftStickyNotes
+uninstall app Microsoft.ZuneMusic
+uninstall app Microsoft.ZuneVideo
+uninstall app Microsoft.MixedReality.Portal
+uninstall app Microsoft.Microsoft3DViewer
+uninstall app Microsoft.Office.OneNote
+uninstall app Microsoft.MicrosoftJournal
+uninstall app Microsoft.Whiteboard
+uninstall app Microsoft.Clipchamp
+uninstall app Clipchamp.Clipchamp
+uninstall app MicrosoftCorporationII.QuickAssist
+uninstall app MicrosoftCorporationII.MicrosoftFamily
+uninstall app Microsoft.Windows.DevHome
+uninstall app Microsoft.OutlookForWindows
+uninstall app Microsoft.windowscommunicationsapps
+uninstall app Microsoft.Windows.Teams
+uninstall app MicrosoftTeams
+uninstall app MSTeams
+uninstall app Microsoft.YourPhone
+uninstall app MicrosoftWindows.CrossDevice
+uninstall app Microsoft.StartExperiencesApp
+uninstall app Microsoft.WidgetsPlatformRuntime
+uninstall app MicrosoftWindows.Client.WebExperience
+
+[KeepOneDrive]
+HKLM\SOFTWARE\Policies\Microsoft\Windows\OneDrive  DisableFileSyncNGSC = 1
+
+[KeepEdge]
+HKLM\SOFTWARE\Policies\Microsoft\Edge  StartupBoostEnabled = 0
+HKLM\SOFTWARE\Policies\Microsoft\Edge  BackgroundModeEnabled = 0
+HKLM\SOFTWARE\Policies\Microsoft\Edge  HideFirstRunExperience = 1
+HKLM\SOFTWARE\Policies\Microsoft\Edge  MetricsReportingEnabled = 0
+HKLM\SOFTWARE\Policies\Microsoft\Edge  DiagnosticData = 0
+HKLM\SOFTWARE\Policies\Microsoft\Edge  PersonalizationReportingEnabled = 0
+HKLM\SOFTWARE\Policies\Microsoft\Edge  UserFeedbackAllowed = 0
+HKLM\SOFTWARE\Policies\Microsoft\Edge  ShowRecommendationsEnabled = 0
+HKLM\SOFTWARE\Policies\Microsoft\Edge  SpotlightExperiencesAndRecommendationsEnabled = 0
+HKLM\SOFTWARE\Policies\Microsoft\Edge  EdgeShoppingAssistantEnabled = 0
+HKLM\SOFTWARE\Policies\Microsoft\Edge  HubsSidebarEnabled = 0
+HKLM\SOFTWARE\Policies\Microsoft\Edge  DefaultBrowserSettingEnabled = 0
+
+[InstallBrave]
+install Brave via winget Brave.Brave (fallback: official standalone exe)
+
+[DebloatBrave]
+HKLM\SOFTWARE\Policies\BraveSoftware\Brave  BraveRewardsDisabled = 1
+HKLM\SOFTWARE\Policies\BraveSoftware\Brave  BraveWalletDisabled = 1
+HKLM\SOFTWARE\Policies\BraveSoftware\Brave  BraveVPNDisabled = 1
+HKLM\SOFTWARE\Policies\BraveSoftware\Brave  BraveAIChatEnabled = 0
+HKLM\SOFTWARE\Policies\BraveSoftware\Brave  TorDisabled = 1
+HKLM\SOFTWARE\Policies\BraveSoftware\Brave  BraveNewsDisabled = 1
+HKLM\SOFTWARE\Policies\BraveSoftware\Brave  BraveTalkDisabled = 1
+HKLM\SOFTWARE\Policies\BraveSoftware\Brave  BravePlaylistEnabled = 0
+HKLM\SOFTWARE\Policies\BraveSoftware\Brave  BraveP3AEnabled = 0
+HKLM\SOFTWARE\Policies\BraveSoftware\Brave  BraveStatsPingEnabled = 0
+HKLM\SOFTWARE\Policies\BraveSoftware\Brave  BraveWebDiscoveryEnabled = 0
+HKLM\SOFTWARE\Policies\BraveSoftware\Brave  MetricsReportingEnabled = 0
+HKLM\SOFTWARE\Policies\BraveSoftware\Brave  BackgroundModeEnabled = 0
+HKLM\SOFTWARE\Policies\BraveSoftware\Brave  HighEfficiencyModeEnabled = 1
+HKLM\SOFTWARE\Policies\BraveSoftware\Brave  MemorySaverModeSavings = 1
+HKLM\SOFTWARE\Policies\BraveSoftware\Brave  DnsOverHttpsMode = automatic
+
+[DebloatChrome]
+HKLM\SOFTWARE\Policies\Google\Chrome  BackgroundModeEnabled = 0
+HKLM\SOFTWARE\Policies\Google\Chrome  MetricsReportingEnabled = 0
+
+[InstallFirefox]
+run: winget install --id Mozilla.Firefox -e --silent
+
+[InstallChrome]
+run: winget install --id Google.Chrome -e --silent
+
+[InstallOperaGX]
+run: winget install --id Opera.OperaGX -e --silent
+
+[InstallVivaldi]
+run: winget install --id Vivaldi.Vivaldi -e --silent
+
+[RemoveEdge]
+allow Edge's own uninstaller and run: Edge setup.exe --uninstall --system-level --force-uninstall
+block Edge Update reinstalling the browser (WebView2 updates keep working)
+
+[KeepServices]
+service DiagTrack -> disabled
+service dmwappushservice -> disabled
+service diagnosticshub.standardcollector.service -> disabled
+service diagsvc -> disabled
+service WerSvc -> disabled
+service wercplsupport -> disabled
+service TroubleshootingSvc -> disabled
+service PcaSvc -> disabled
+service wisvc -> disabled
+service RetailDemo -> disabled
+service MapsBroker -> disabled
+service Fax -> disabled
+service WMPNetworkSvc -> disabled
+service TrkWks -> disabled
+service AJRouter -> disabled
+service RemoteRegistry -> disabled
+service PhoneSvc -> disabled
+service SmsRouter -> disabled
+service MessagingService -> disabled
+service WalletService -> disabled
+service SEMgrSvc -> disabled
+service WpcMonSvc -> disabled
+service SharedRealitySvc -> disabled
+service MixedRealityOpenXRSvc -> disabled
+service perceptionsimulation -> disabled
+service spectrum -> disabled
+service VacSvc -> disabled
+service AssignedAccessManagerSvc -> disabled
+service NaturalAuthentication -> disabled
+service WSAIFabricSvc -> disabled
+
+[KeepFeatures]
+CAP  would remove App.StepsRecorder~~~~0.0.1.0
+FEAT would disable WorkFolders-Client
+FEAT would disable MSRDC-Infrastructure
+
+[LeanServices]
+HKLM\SOFTWARE\Microsoft\FTH  Enabled = 0
+fsutil disablelastaccess = 1
+fsutil 8dot3name = 1
+service DPS -> disabled
+service WdiServiceHost -> disabled
+service WdiSystemHost -> disabled
+service ShellHWDetection -> disabled
+service LanmanServer -> disabled
+service icssvc -> disabled
+
+[NoSysMain]
+service SysMain -> disabled
+
+[NoMemoryCompression]
+MEM  would run Disable-MMAgent -MemoryCompression
+MEM  would run Disable-MMAgent -PageCombining
+
+[NoIndexing]
+service WSearch -> disabled
+
+[NoBackgroundApps]
+HKLM\SOFTWARE\Policies\Microsoft\Windows\AppPrivacy  LetAppsRunInBackground = 2
+
+[GroupServices]
+
+[Aggressive]
+service lfsvc -> disabled
+HKLM\SOFTWARE\Policies\Microsoft\Windows\LocationAndSensors  DisableLocation = 1
+
+[NoSyncServices]
+service OneSyncSvc -> disabled
+service PimIndexMaintenanceSvc -> disabled
+service UnistoreSvc -> disabled
+service UserDataSvc -> disabled
+
+[NoNetDiscovery]
+service FDResPub -> disabled
+service fdPHost -> disabled
+service SSDPSRV -> disabled
+service upnphost -> disabled
+
+[NoTouchKeyboard]
+service TabletInputService -> disabled
+
+[NoConnectedDevices]
+service CDPSvc -> disabled
+service CDPUserSvc -> disabled
+service NcbService -> disabled
+service DevicesFlowUserSvc -> disabled
+
+[NoPushNotifications]
+HKCU\Software\Microsoft\Windows\CurrentVersion\PushNotifications  ToastEnabled = 0
+HKCU\Software\Policies\Microsoft\Windows\Explorer  DisableNotificationCenter = 1
+
+[NoHibernate]
+run: powercfg /hibernate off
+
+[NoDiskSleep]
+set 'turn off hard disk after' to Never on the active plan
+
+[NoAutoEncrypt]
+HKLM\SYSTEM\CurrentControlSet\Control\BitLocker  PreventDeviceEncryption = 1
+
+[ReclaimDisk]
+disable reserved storage, run component cleanup /ResetBase, purge temp + DO cache
+
+[Reg_gamedvr]
+HKCU\System\GameConfigStore  GameDVR_Enabled = 0
+HKCU\Software\Microsoft\Windows\CurrentVersion\GameDVR  AppCaptureEnabled = 0
+HKLM\SOFTWARE\Policies\Microsoft\Windows\GameDVR  AllowGameDVR = 0
+
+[Reg_flipmodel]
+HKCU\Software\Microsoft\DirectX\UserGpuPreferences  DirectXUserGlobalSettings = VRROptimizeEnable=0;SwapEffectUpgradeEnable=1;
+
+[Reg_mmcss]
+HKLM\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Multimedia\SystemProfile  SystemResponsiveness = 10
+
+[Reg_netthrottle]
+HKLM\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Multimedia\SystemProfile  NetworkThrottlingIndex = -1
+
+[Reg_powerthrottle]
+HKLM\SYSTEM\CurrentControlSet\Control\Power\PowerThrottling  PowerThrottlingOff = 1
+
+[Reg_gamemode]
+HKCU\Software\Microsoft\GameBar  AutoGameModeEnabled = 1
+HKCU\Software\Microsoft\GameBar  AllowAutoGameMode = 1
+
+[Reg_fseoff]
+HKCU\System\GameConfigStore  GameDVR_FSEBehaviorMode = 2
+HKCU\System\GameConfigStore  GameDVR_FSEBehavior = 2
+HKCU\System\GameConfigStore  GameDVR_HonorUserFSEBehaviorMode = 1
+HKCU\System\GameConfigStore  GameDVR_DXGIHonorFSEWindowsCompatible = 1
+
+[Reg_mousecurve]
+HKCU\Control Panel\Mouse  MouseSpeed = 0
+HKCU\Control Panel\Mouse  MouseThreshold1 = 0
+HKCU\Control Panel\Mouse  MouseThreshold2 = 0
+
+[Reg_keyrepeat]
+HKCU\Control Panel\Keyboard  KeyboardDelay = 0
+HKCU\Control Panel\Keyboard  KeyboardSpeed = 31
+
+[Reg_accesskeys]
+HKCU\Control Panel\Accessibility\StickyKeys  Flags = 506
+HKCU\Control Panel\Accessibility\Keyboard Response  Flags = 122
+HKCU\Control Panel\Accessibility\ToggleKeys  Flags = 58
+
+[Reg_deliveryopt]
+HKLM\SOFTWARE\Policies\Microsoft\Windows\DeliveryOptimization  DODownloadMode = 0
+
+[Reg_autorestart]
+HKLM\SOFTWARE\Policies\Microsoft\Windows\WindowsUpdate\AU  NoAutoRebootWithLoggedOnUsers = 1
+
+[Reg_startupdelay]
+HKCU\Software\Microsoft\Windows\CurrentVersion\Explorer\Serialize  StartupDelayInMSec = 0
+HKCU\Software\Microsoft\Windows\CurrentVersion\Explorer\Serialize  WaitForIdleState = 0
+
+[Reg_menudelay]
+HKCU\Control Panel\Desktop  MenuShowDelay = 0
+HKCU\Control Panel\Mouse  MouseHoverTime = 10
+
+[Reg_startweb]
+HKCU\Software\Microsoft\Windows\CurrentVersion\Search  BingSearchEnabled = 0
+HKCU\Software\Policies\Microsoft\Windows\Explorer  DisableSearchBoxSuggestions = 1
+
+[Reg_transparency]
+HKCU\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize  EnableTransparency = 0
+
+[Reg_prefetch]
+HKLM\SYSTEM\CurrentControlSet\Control\Session Manager\Memory Management\PrefetchParameters  EnablePrefetcher = 0
+HKLM\SYSTEM\CurrentControlSet\Control\Session Manager\Memory Management\PrefetchParameters  EnableSuperfetch = 0
+
+[Reg_fastshutdown]
+HKCU\Control Panel\Desktop  AutoEndTasks = 1
+HKCU\Control Panel\Desktop  HungAppTimeout = 4000
+HKLM\SYSTEM\CurrentControlSet\Control  WaitToKillServiceTimeout = 5000
+
+[Reg_taskbarclean]
+HKLM\SOFTWARE\Policies\Microsoft\Dsh  AllowNewsAndInterests = 0
+HKCU\Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced  TaskbarMn = 0
+HKCU\Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced  ShowCopilotButton = 0
+
+[Reg_pagingexec]
+HKLM\SYSTEM\CurrentControlSet\Control\Session Manager\Memory Management  DisablePagingExecutive = 1
+
+[Reg_automaint]
+HKLM\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Schedule\Maintenance  MaintenanceDisabled = 1
+
+[Reg_nolockscreen]
+HKLM\SOFTWARE\Policies\Microsoft\Windows\Personalization  NoLockScreen = 1
+
+[Reg_aeroshake]
+HKCU\Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced  DisallowShaking = 1
+
+[Reg_lowdisknag]
+HKCU\Software\Microsoft\Windows\CurrentVersion\Policies\Explorer  NoLowDiskSpaceChecks = 1
+
+[SnappyUI]
+HKCU\Control Panel\Desktop  MenuShowDelay = 0
+HKCU\Software\Microsoft\Windows\CurrentVersion\Explorer\Serialize  StartupDelayInMSec = 0
+HKCU\Software\Classes\Local Settings\Software\Microsoft\Windows\Shell\Bags\AllFolders\Shell  FolderType = NotSpecified
+HKCU\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize  EnableTransparency = 0
+HKCU\Control Panel\Desktop\WindowMetrics  MinAnimate = 0
+HKCU\Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced  TaskbarAnimations = 0
+HKCU\Control Panel\Mouse  MouseHoverTime = 20
+HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\Explorer  NoInternetOpenWith = 1
+HKCU\Software\Microsoft\Windows\CurrentVersion\Policies\Explorer  NoResolveSearch = 1
+HKCU\Software\Microsoft\Windows\CurrentVersion\Policies\Explorer  NoResolveTrack = 1
+HKCU\Software\Microsoft\Windows\CurrentVersion\Explorer  MultipleInvokePromptMinimum = 100
+HKCU\Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced\TaskbarDeveloperSettings  TaskbarEndTask = 1
+HKCU\Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced  HideFileExt = 0
+HKCU\Software\Microsoft\Shell\USB  NotifyOnUsbErrors = 0
+HKCU\Software\Microsoft\Windows\CurrentVersion\Explorer\NamingTemplates  ShortcutNameTemplate = "%s.lnk"
+HKCU\Software\Classes\CLSID\{86ca1aa0-34aa-4e8b-a509-50c905bae2a2}\InprocServer32  (Default) =
+
+[DarkMode]
+HKCU\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize  AppsUseLightTheme = 0
+HKCU\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize  SystemUsesLightTheme = 0
+
+[TaskbarLeft]
+HKCU\Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced  TaskbarAl = 0
+
+[CleanTaskbar]
+HKCU\Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced  ShowTaskViewButton = 0
+HKCU\Software\Microsoft\Windows\CurrentVersion\Search  SearchboxTaskbarMode = 1
+
+[StartNoRecommended]
+HKCU\Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced  Start_IrisRecommendations = 0
+HKCU\Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced  Start_AccountNotifications = 0
+
+[HideHomeGallery]
+HKCU\Software\Classes\CLSID\{f874310e-b6b7-47dc-bc84-b9e6b38f5903}  System.IsPinnedToNameSpaceTree = 0
+HKCU\Software\Classes\CLSID\{e88865ea-0e1c-4e20-9aa6-edcd0212c87c}  System.IsPinnedToNameSpaceTree = 0
+
+[OpenToThisPC]
+HKCU\Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced  LaunchTo = 1
+
+[CompactExplorer]
+HKCU\Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced  UseCompactMode = 1
+
+[ShowSeconds]
+HKCU\Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced  ShowSecondsInSystemClock = 1
+
+[ShowHiddenFiles]
+HKCU\Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced  Hidden = 1
+
+[NoRecentItems]
+HKCU\Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced  Start_TrackDocs = 0
+HKCU\Software\Microsoft\Windows\CurrentVersion\Explorer  ShowRecent = 0
+HKCU\Software\Microsoft\Windows\CurrentVersion\Explorer  ShowFrequent = 0
+
+[LongPaths]
+HKLM\SYSTEM\CurrentControlSet\Control\FileSystem  LongPathsEnabled = 1
+
+[NoVendorBloat]
+HKLM\SOFTWARE\Policies\Microsoft\Windows\Device Metadata  PreventDeviceMetadataFromNetwork = 1
+HKLM\SYSTEM\CurrentControlSet\Control\Session Manager  DisableWpbtExecution = 1
+
+[PinWindowsVersion]
+HKLM\SOFTWARE\Policies\Microsoft\Windows\WindowsUpdate  TargetReleaseVersion = 1
+HKLM\SOFTWARE\Policies\Microsoft\Windows\WindowsUpdate  ProductVersion = Windows 11
+HKLM\SOFTWARE\Policies\Microsoft\Windows\WindowsUpdate  TargetReleaseVersionInfo = 25H2
+
+[NoUpdaterTasks]
+disable GoogleUpdateTaskMachineCore
+disable Adobe Acrobat Update Task
+
+[NoStoreAutoUpdates]
+HKLM\SOFTWARE\Policies\Microsoft\WindowsStore  AutoDownload = 2
+
+[NoDriverUpdates]
+HKLM\SOFTWARE\Policies\Microsoft\Windows\WindowsUpdate  ExcludeWUDriversInQualityUpdate = 1
+HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\DriverSearching  SearchOrderConfig = 0
+
+[NoWakeTimers]
+turn off wake timers on the active plan
+
+[DnsCloudflare]
+set Ethernet to 1.1.1.1, 1.0.0.1 (was: automatic)
+
+[DnsGoogle]
+set Ethernet to 8.8.8.8, 8.8.4.4 (was: automatic)
+
+[DnsQuad9]
+set Ethernet to 9.9.9.9, 149.112.112.112 (was: automatic)
+
+[DnsAdguard]
+set Ethernet to 94.140.14.14, 94.140.15.15 (was: automatic)
+
+[MsiNic]
+HKLM\SYSTEM\CurrentControlSet\Enum\<your GPU>\Device Parameters\Interrupt Management\MessageSignaledInterruptProperties  MSISupported = 1
+
+[AllDevicePower]
+DEV  would stop Windows powering off USB\VID_046D&PID_C547\5&1
+DEV  would stop Windows powering off HID\VID_046D&PID_C547&MI_00\7&2
+DEV  would stop Windows powering off PCI\VEN_8086&DEV_15F3\3&1
+
+[NoPrinting]
+service Spooler -> disabled
+service PrintNotify -> disabled
+service PrintWorkflowUserSvc -> disabled
+service StiSvc -> disabled
+service WiaRpc -> disabled
+
+[NoBluetooth]
+service bthserv -> disabled
+service BTAGService -> disabled
+service BthAvctpSvc -> disabled
+service BluetoothUserService -> disabled
+
+[NoWifi]
+service WlanSvc -> disabled
+service WwanSvc -> disabled
+
+[NoMitigations]
+HKLM\SYSTEM\CurrentControlSet\Control\Session Manager\Memory Management  FeatureSettingsOverride = 1
+HKLM\SYSTEM\CurrentControlSet\Control\Session Manager\Memory Management  FeatureSettingsOverrideMask = 3
+
+[NoHVCI]
+HKLM\SYSTEM\CurrentControlSet\Control\DeviceGuard\Scenarios\HypervisorEnforcedCodeIntegrity  Enabled = 0
+
+[NoTeredo]
+HKLM\SYSTEM\CurrentControlSet\Services\Tcpip6\Parameters  DisabledComponents = 1
+
+[RemoveDefender]
+HKLM\SOFTWARE\Policies\Microsoft\Windows Defender  DisableAntiSpyware = 1
+HKLM\SOFTWARE\Policies\Microsoft\Windows Defender\Real-Time Protection  DisableRealtimeMonitoring = 1
+HKLM\SOFTWARE\Policies\Microsoft\Windows Defender\Real-Time Protection  DisableBehaviorMonitoring = 1
+
+[WifiMaxPerf]
+set the Wi-Fi adapter to Maximum Performance on the active plan (plugged in)
+
+[Reg_ducking]
+HKCU\Software\Microsoft\Multimedia\Audio  UserDuckingPreference = 3
+
+[Reg_endtask]
+HKCU\Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced\TaskbarDeveloperSettings  TaskbarEndTask = 1
+
+[SvcTrim]
+SVC  would turn off AJRouter (AllJoyn smart-home device routing)
+SVC  would turn off ALG (Legacy connection-sharing helper)
+SVC  would turn off AssignedAccessManagerSvc (Kiosk mode)
+SVC  would turn off autotimesvc (Clock setting from a mobile network)
+SVC  would turn off AxInstSV (ActiveX installer for Internet Explorer)
+SVC  would turn off CscService (Offline Files)
+SVC  would turn off diagnosticshub.standardcollector.service (Diagnostics Hub collector (developer profiling))
+SVC  would turn off diagsvc (Diagnostic execution for troubleshooters)
+SVC  would turn off DsSvc (Data sharing between apps)
+SVC  would turn off DusmSvc (Data-usage figures in Settings)
+SVC  would turn off EntAppSvc (Enterprise app management)
+SVC  would turn off Fax (Fax)
+SVC  would turn off GraphicsPerfSvc (Graphics performance monitor)
+SVC  would turn off lltdsvc (Draws the old network map)
+SVC  would turn off MapsBroker (Offline maps downloads)
+SVC  would turn off MessagingService (Text messaging for old Store apps)
+SVC  would turn off MixedRealityOpenXRSvc (Mixed reality)
+SVC  would turn off NaturalAuthentication (Dynamic lock from a paired phone)
+SVC  would turn off NcaSvc (DirectAccess status for company networks)
+SVC  would turn off NcdAutoSetup (Auto-installs printers and devices it finds on the network)
+SVC  would turn off PcaSvc (Program Compatibility Assistant: the "did this install correctly?" prompts)
+SVC  would turn off PeerDistSvc (BranchCache for company networks)
+SVC  would turn off perceptionsimulation (Mixed reality simulation)
+SVC  would turn off PhoneSvc (Phone call state for phone-linking apps)
+SVC  would turn off RetailDemo (Shop demo mode)
+SVC  would turn off RpcLocator (Legacy RPC name service)
+SVC  would turn off SEMgrSvc (Payments and NFC)
+SVC  would turn off SensorDataService (Sensor data)
+SVC  would turn off SensorService (Rotation and light sensors)
+SVC  would turn off SensrSvc (Sensor monitoring)
+SVC  would turn off SharedRealitySvc (Mixed reality)
+SVC  would turn off SmsRouter (SMS routing)
+SVC  would turn off SNMPTrap (SNMP trap messages for network monitoring)
+SVC  would turn off spectrum (Mixed reality)
+SVC  would turn off TapiSrv (Telephony for dial-up modems)
+SVC  would turn off TrkWks (Keeps shortcuts pointing at files moved between network drives)
+SVC  would turn off TroubleshootingSvc (Recommended troubleshooting)
+SVC  would turn off tzautoupdate (Automatic time zone)
+SVC  would turn off VacSvc (Mixed reality audio)
+SVC  would turn off WalletService (Wallet)
+SVC  would turn off wercplsupport (Problem reports control panel)
+SVC  would turn off WerSvc (Sends crash reports to Microsoft)
+SVC  would turn off wisvc (Windows Insider programme (only matters on Insider builds))
+SVC  would turn off wlpasvc (eSIM profiles)
+SVC  would turn off WMPNetworkSvc (Windows Media Player library sharing)
+SVC  would turn off workfolderssvc (Work Folders sync for company file servers)
+SVC  would turn off WpcMonSvc (Parental controls)
+SVC  only when unused on this PC: Bluetooth (bthserv, BTAGService, BthAvctpSvc, BluetoothUserService), when there is no adapter or nothing is paired
+SVC  only when unused on this PC: Wi-Fi (WlanSvc, wcncsvc), when there is no adapter, or on a wired desktop with no saved network
+SVC  only when unused on this PC: mobile broadband (WwanSvc), when there is no modem
+SVC  only when unused on this PC: airplane-mode switch (RmSvc), when Bluetooth and Wi-Fi are both off
+SVC  only when unused on this PC: fingerprint and face sign-in (WbioSrvc), when there is no reader or camera
+SVC  only when unused on this PC: smart cards (SCardSvr, ScDeviceEnum, CertPropSvc, SCPolicySvc), when there is no reader
+SVC  only when unused on this PC: remote management (WinRM, Wecsvc, RemoteRegistry), when the PC is not on a company domain
+SVC  only when unused on this PC: VPN and dial-up (RasMan, SstpSvc), when no connection is set up and no VPN program is installed
+SVC  only when unused on this PC: folder and printer sharing (LanmanServer), when nothing is shared
+SVC  only when unused on this PC: mail and contact sync (OneSyncSvc, UnistoreSvc, UserDataSvc, PimIndexMaintenanceSvc), when Mail, Calendar, People and Phone Link are not installed
+SVC  only when unused on this PC: Game Bar recording (BcastDVRUserService), when Xbox Game Bar is not installed
+
+[NvLean]
+SVC  would disable NvContainerLocalSystem (NVIDIA LocalSystem Container), if installed
+SVC  would disable NvContainerNetworkService (NVIDIA NetworkService Container), if installed
+SVC  would disable FvSvc (NVIDIA FrameView SDK service), if installed
+SVC  left alone: NVDisplay.ContainerLocalSystem (NVIDIA Control Panel needs it)
+
+[NoWindowsUpdate]
+HKLM\SOFTWARE\Policies\Microsoft\Windows\WindowsUpdate\AU  NoAutoUpdate = 1
+HKLM\SOFTWARE\Policies\Microsoft\Windows\WindowsUpdate\AU  UseWUServer = 1
+HKLM\SOFTWARE\Policies\Microsoft\Windows\WindowsUpdate  WUServer = http://127.0.0.1:9
+HKLM\SOFTWARE\Policies\Microsoft\Windows\WindowsUpdate  WUStatusServer = http://127.0.0.1:9
+HKLM\SOFTWARE\Policies\Microsoft\Windows\WindowsUpdate  DoNotConnectToWindowsUpdateInternetLocations = 1
+SVC  would disable UsoSvc
+SVC  would disable wuauserv
+SVC  would disable DoSvc
+

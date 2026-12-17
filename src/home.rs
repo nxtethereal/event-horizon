@@ -1,0 +1,495 @@
+//! Home: what happened across runs. Run history and drift, the restart that is still owed, the counts over time,
+//! the summary after a run, the support report, updates, and what is new.
+use crate::app::{App, Dialog, APP_NAME, VERSION};
+use crate::catalog::{self, FEATURES};
+use crate::pages::action_card;
+use crate::theme::*;
+use crate::{native, sys, updater};
+use eframe::egui::{self, Align2, Pos2, Sense, Stroke, StrokeKind, Ui, Vec2};
+use std::collections::BTreeSet;
+use std::path::PathBuf;
+
+fn file(name: &str) -> PathBuf { sys::data_dir().join(name) }
+fn read_set(name: &str) -> BTreeSet<String> {
+    std::fs::read_to_string(file(name)).map(|t| t.lines().map(|l| l.trim().trim_start_matches('\u{feff}').to_owned()).filter(|l| !l.is_empty()).collect()).unwrap_or_default()
+}
+fn write_set<'a>(name: &str, items: impl Iterator<Item = &'a String>) {
+    let _ = std::fs::create_dir_all(sys::data_dir());
+    let _ = std::fs::write(file(name), items.map(|s| format!("{s}\r\n")).collect::<String>());
+}
+
+/// "BEFORE  processes: 142   running services: 96   RAM in use: 5123 MB" -> the three numbers after `word`.
+pub fn numbers_after(text: &str, word: &str, labels: &[&str]) -> Option<Vec<u32>> {
+    let mut rest = &text[text.find(word)? + word.len()..];
+    let mut out = Vec::new();
+    for label in labels {
+        rest = &rest[rest.find(label)? + label.len()..];
+        let t = rest.trim_start();
+        let digits = t.bytes().take_while(|b| b.is_ascii_digit()).count();
+        if digits == 0 { return None; }
+        out.push(t[..digits].parse().ok()?);
+        rest = &t[digits..];
+    }
+    Some(out)
+}
+
+/// The newest 120 readings of the counts: (stamp, processes, services).
+pub fn read_counts() -> Vec<(u64, u32, u32)> {
+    let mut out = Vec::new();
+    if let Ok(t) = std::fs::read_to_string(file("counts.txt")) {
+        for l in t.lines() {
+            let f: Vec<&str> = l.trim().split('|').collect();
+            if f.len() >= 3 { if let (Ok(t), Ok(p), Ok(s)) = (f[0].parse::<u64>(), f[1].parse::<u32>(), f[2].parse::<i64>()) { if p > 0 { out.push((t, p, s.max(0) as u32)); } } }
+        }
+    }
+    out
+}
+
+fn add_counts(processes: u32, services: u32) {
+    if processes == 0 { return; }
+    let mut lines: Vec<String> = std::fs::read_to_string(file("counts.txt")).map(|t| t.lines().map(|l| l.trim().to_owned()).filter(|l| !l.is_empty()).collect()).unwrap_or_default();
+    lines.push(format!("{}|{processes}|{}", sys::dotnet_ticks_now(), if services > 0 { services as i64 } else { -1 }));
+    if lines.len() > 120 { lines.drain(..lines.len() - 120); }
+    let _ = std::fs::create_dir_all(sys::data_dir());
+    let _ = std::fs::write(file("counts.txt"), lines.join("\r\n") + "\r\n");
+}
+
+/// Every engine call writes a log, including the read-only ones, so they pile up fast. Keep the newest and every log
+/// of a run that changed something (those are few and go with an undo journal).
+pub fn prune_logs(keep: usize) {
+    let Ok(dir) = std::fs::read_dir(sys::data_dir()) else { return };
+    let mut logs: Vec<(String, u64)> = dir.flatten().filter_map(|e| { let n = e.file_name().to_string_lossy().into_owned(); if n.starts_with("run-") && n.ends_with(".log") { Some((n, e.metadata().map(|m| m.len()).unwrap_or(0))) } else { None } }).collect();
+    logs.sort_by(|a, b| b.0.cmp(&a.0));
+    for (name, size) in logs.into_iter().skip(keep) { if size <= 6000 { let _ = std::fs::remove_file(file(&name)); } }   // bigger = an apply or a full report: worth keeping
+}
+
+/// Undo takes back the last Apply: it needs a restart when that Apply did.
+pub fn last_run_needs_restart() -> bool { read_set("last-run.txt").iter().any(|s| catalog::RESTART.contains(&s.as_str())) }
+
+/// "undo-20261217-075951-414-4649.json" -> "17 Dec 2026, 07:59"
+fn journal_when(name: &str) -> Option<String> {
+    let b = name.strip_prefix("undo-")?;
+    if !b.is_ascii() || b.len() < 15 || !b[..8].bytes().all(|c| c.is_ascii_digit()) || b.as_bytes()[8] != b'-' || !b[9..13].bytes().all(|c| c.is_ascii_digit()) { return None; }
+    let (y, m, d, h, mi) = (&b[0..4], b[4..6].parse::<usize>().ok()?, b[6..8].parse::<u32>().ok()?, &b[9..11], &b[11..13]);
+    if !(1..=12).contains(&m) { return None; }
+    Some(format!("{d} {} {y}, {h}:{mi}", sys::MONTHS[m - 1]))
+}
+
+/// The last few runs that left an undo journal: when, and how many individual changes. Newest first.
+pub fn recent_runs(max: usize) -> Vec<String> {
+    let Ok(dir) = std::fs::read_dir(sys::data_dir()) else { return Vec::new() };
+    let mut names: Vec<String> = dir.flatten().map(|e| e.file_name().to_string_lossy().into_owned()).filter(|n| n.starts_with("undo-") && n.ends_with(".json")).collect();
+    names.sort_by(|a, b| b.cmp(a));
+    names.into_iter().filter_map(|n| { let when = journal_when(&n)?; let c = std::fs::read_to_string(file(&n)).map(|t| t.matches("\"kind\"").count()).unwrap_or(0); Some(format!("{when}   \u{b7}   {c} change{}", if c == 1 { "" } else { "s" })) }).take(max).collect()
+}
+
+pub const WHATS_NEW: &[(&str, &str)] = &[
+    ("Rebuilt", "Event Horizon is now a native program written in Rust, with the same tweak engine underneath. Settings, logs and undo journals carry over from 1.6."),
+    ("Six sections", "Home, Tweaks, Debloat, Mouse, Tools and Diagnose, each with its tabs across the top, instead of one long list of pages."),
+    ("OpenMouse", "The Mouse section carries OpenMouse's control panel for DPI, polling rate, buttons and lift-off distance on supported mice. The link to the mouse runs only while that tab is open: nothing sits in the tray."),
+    ("Leftover tweaks, one by one", "The Lab lists what other tweak tools left behind item by item, with a Put back switch and Keep mine, so a value you set on purpose stays where it is."),
+    ("Start-up list", "Programs that start from a scheduled task at sign-in are listed with the rest and switch off the same way."),
+    ("Memory slots", "Boards that give every slot the same name now show the channel too, so two modules no longer appear under one label."),
+    ("Licence", "Event Horizon is now licensed under the AGPL-3.0, the licence OpenMouse's panel comes under. Credits are under Home > Restore."),
+];
+
+pub const SHORTCUTS: &[(&str, &str)] = &[
+    ("Ctrl+F", "Search every tweak. Esc clears the search."),
+    ("Ctrl+1 to Ctrl+6", "The six sections. Ctrl+Tab and Ctrl+Shift+Tab step through the tabs."),
+    ("F5", "Scan this PC again."),
+    ("Ctrl+Enter", "Apply what is ticked."),
+];
+
+pub const CREDITS: &[(&str, &str)] = &[
+    ("OpenMouse", "The control panel on Mouse > OpenMouse is OpenMouse 2.0.0, copyright the OpenMouse Project, AGPL-3.0-or-later. github.com/OpenMouse-Project/openmouse"),
+    ("OpenMouse Bridge", "The link between the panel and the mouse uses the HID code of OpenMouse Bridge 1.0.5, MIT. github.com/OpenMouse-Project/OpenMouse-Bridge"),
+    ("egui and eframe", "The window is drawn with egui, by Emil Ernerfeldt and contributors, MIT or Apache-2.0."),
+    ("wry and WebView2", "The panel is shown with wry (the Tauri project, MIT or Apache-2.0) in Microsoft's WebView2, which ships with Windows 11."),
+    ("axum, tokio, hidapi and others", "The full list of the open-source code compiled into this program, with licences, is in THIRD-PARTY-NOTICES.txt next to the program."),
+    ("Event Horizon", "Copyright EtherealAim. AGPL-3.0-or-later: you may use, study, change and share it, and anything built from it has to stay open in the same way. The licence text is in LICENSE.txt next to the program."),
+];
+
+impl App {
+    // ---------------------------------------------------------------- run history and drift
+
+    /// What was applied in earlier sessions, so a later scan can tell when Windows has put something back.
+    pub fn record_run(&mut self, mode: &str) {
+        let mut history = read_set("applied-history.txt");
+        match mode {
+            "Apply" => { for s in &self.run_switches { history.insert(s.clone()); } write_set("last-run.txt", self.run_switches.iter()); }
+            "Revert" => { for s in &self.run_switches { history.remove(s); } }
+            "Undo" => { for s in read_set("last-run.txt") { history.remove(&s); } write_set("last-run.txt", std::iter::empty()); }
+            _ => return,
+        }
+        write_set("applied-history.txt", history.iter());
+    }
+
+    /// First scan of a session: anything applied earlier that now reads as not applied.
+    pub fn check_drift(&mut self) {
+        self.drift_checked = true;
+        let history = read_set("applied-history.txt");
+        self.drift = FEATURES.iter().filter(|f| history.contains(f.sw) && !self.hidden(f) && self.detected.get(f.sw).map(|d| d == "0").unwrap_or(false) && !(self.restart_pending && catalog::RESTART.contains(&f.sw))).map(|f| f.sw).collect();
+    }
+
+    fn retick_drift(&mut self) {
+        let mut n = 0;
+        for sw in self.drift.clone() {
+            let Some(f) = catalog::feature(sw) else { continue };
+            if self.hidden(f) || f.danger || !f.confirm.is_empty() { continue; }   // anything with a warning is yours to re-tick by hand
+            self.sel.insert(f.sw, true); n += 1;
+            if !f.parent.is_empty() { if let Some(p) = catalog::feature(f.parent) { self.sel.insert(p.sw, true); } }
+        }
+        self.save_settings();
+        self.status = format!("{n} re-ticked{}. Press Apply to put them back.", if n < self.drift.len() { format!(" ({} with a warning left for you to tick by hand)", self.drift.len() - n) } else { String::new() });
+        self.drift.clear();
+    }
+
+    // ---------------------------------------------------------------- the restart that is still owed
+
+    /// At start: was the PC restarted since the last run that needed it?
+    pub fn read_restart_pending(&mut self) {
+        let Ok(text) = std::fs::read_to_string(file("pending-restart.txt")) else { return };
+        let parts: Vec<&str> = text.trim().split('|').collect();
+        let Some(stamp) = parts.first().and_then(|p| p.parse::<u64>().ok()) else { return };
+        let boot = sys::dotnet_ticks_now().saturating_sub(native::uptime_ms() * 10_000);
+        if boot > stamp {
+            // restarted since: keep the counts from that run so the forecast can be checked against what happened
+            let n: Vec<u32> = parts.iter().skip(1).take(6).filter_map(|p| p.parse().ok()).collect();
+            if n.len() == 6 { self.restart_result = Some([n[0], n[1], n[2], n[3], n[4], n[5]]); }
+            let _ = std::fs::remove_file(file("pending-restart.txt"));
+        } else { self.restart_pending = true; }
+    }
+
+    // ---------------------------------------------------------------- counts over time
+
+    pub fn record_counts(&mut self) {
+        if self.counts_recorded { return; }
+        self.counts_recorded = true;
+        let (p, s) = (native::process_count(), native::services_running());
+        add_counts(p, s);
+        self.counts = read_counts();
+    }
+
+    /// What is kept on disk about earlier runs, read when it can have changed rather than on every frame.
+    pub fn refresh_records(&mut self) {
+        self.runs = recent_runs(6);
+        self.baseline = std::fs::read_to_string(file("baseline.txt")).ok().and_then(|t| { let n: Vec<u32> = t.trim().split('|').skip(1).filter_map(|x| x.parse().ok()).collect(); if n.len() >= 3 { Some([n[0], n[1], n[2]]) } else { None } });
+    }
+
+    /// Processes and running services right now, counted every few seconds.
+    pub fn live(&mut self) -> (u32, u32) {
+        if self.live_read.map(|t| t.elapsed().as_secs() >= 3).unwrap_or(true) { self.live_counts = (native::process_count(), native::services_running()); self.live_read = Some(std::time::Instant::now()); }
+        self.live_counts
+    }
+
+    pub fn baseline_text(&self) -> String {
+        match self.baseline { Some(b) => format!("{} processes, {} services, {:.1} GB in use", b[0], b[1], b[2] as f64 / 1024.0), None => "recorded on your first Apply".into() }
+    }
+
+    /// The counts now, the lowest seen, and how they have moved over the last readings.
+    pub fn trend_panel(&mut self, ui: &mut Ui) {
+        let (procs, svcs) = self.live();
+        if procs == 0 { return; }
+        let pts = &self.counts;
+        let head = format!("{procs} processes{}", if svcs > 0 { format!("  \u{b7}  {svcs} services") } else { String::new() });
+        let mut parts: Vec<String> = Vec::new();
+        if pts.len() >= 2 { if let Some(low) = pts.iter().min_by_key(|p| p.1) { parts.push(format!("Lowest seen: {}{} on {}", low.1, if low.2 > 0 { format!(" and {}", low.2) } else { String::new() }, sys::ticks_day(low.0))); } }
+        if let Some(b) = self.baseline { parts.push(format!("before the first run: {} and {}", b[0], b[1])); }
+        if self.hw_text("session").parse::<u32>().unwrap_or(0) > 0 { parts.push("match mode is on".into()); }
+        let detail = if parts.is_empty() { "The Processes tab shows where these come from.".to_owned() } else { parts.join("  \u{b7}  ") };
+        let (rect, _) = ui.allocate_exact_size(Vec2::new(ui.available_width(), 106.0), Sense::hover());
+        let p = ui.painter().clone();
+        p.rect_filled(rect, 10.0, fade(CARD, 0.92));
+        p.rect_stroke(rect, 10.0, Stroke::new(1.0_f32, BORDER), StrokeKind::Inside);
+        p.text(Pos2::new(rect.left() + 18.0, rect.top() + 19.0), Align2::LEFT_CENTER, "RUNNING NOW", semi(10.0), FAINT);
+        p.text(Pos2::new(rect.left() + 18.0, rect.top() + 44.0), Align2::LEFT_CENTER, head, semi(18.0), TEXT);
+        p.with_clip_rect(rect.shrink(8.0)).text(Pos2::new(rect.left() + 18.0, rect.top() + 82.0), Align2::LEFT_CENTER, detail, ui_font(12.0), MUTED);
+        let recent: Vec<&(u64, u32, u32)> = pts.iter().skip(pts.len().saturating_sub(40)).collect();
+        if recent.len() < 2 { return; }
+        // processes in the accent colour, services fainter, each scaled to its own range so both show their shape
+        let area = egui::Rect::from_min_max(Pos2::new(rect.right() - 180.0, rect.top() + 18.0), Pos2::new(rect.right() - 20.0, rect.top() + 62.0));
+        for k in [1usize, 0] {
+            let vals: Vec<u32> = recent.iter().map(|r| if k == 0 { r.1 } else { r.2 }).filter(|v| *v > 0).collect();
+            if vals.len() < 2 { continue; }
+            let (min, max) = (*vals.iter().min().unwrap() as f32, (*vals.iter().max().unwrap() as f32).max(*vals.iter().min().unwrap() as f32 + 1.0));
+            let line: Vec<Pos2> = vals.iter().enumerate().map(|(i, v)| Pos2::new(area.left() + area.width() * i as f32 / (vals.len() - 1) as f32, area.bottom() - area.height() * (*v as f32 - min) / (max - min))).collect();
+            let col = if k == 0 { ACCENT_TEXT } else { FAINT };
+            p.add(egui::Shape::line(line.clone(), Stroke::new(if k == 0 { 2.0_f32 } else { 1.4_f32 }, col)));
+            p.circle_filled(*line.last().unwrap(), 3.0, col);
+        }
+    }
+
+    /// Cards that only appear when there is something to say: a restart still owed, how the last forecast held up, drift.
+    pub fn overview_cards(&mut self, ui: &mut Ui) {
+        if self.restart_pending && action_card(ui, "pending", "Restart pending", "Some of what you applied last time only takes effect after a restart, and Windows hasn't been restarted since. Until then those options can read as not applied.", "Restart now", true) {
+            self.dialog = Some(Dialog::Confirm { title: "Restart pending".into(), text: "Restart Windows now?\n\nSave your work first: Windows restarts five seconds after you press Restart.".into(), yes: "Restart".into(), no: "Cancel".into(), danger: false, then: crate::app::Pending::RestartWindows });
+        }
+        if let Some(r) = self.restart_result {
+            let (procs, svcs) = self.live();
+            if procs > 0 && action_card(ui, "since", &format!("Since the restart: {procs} processes{}", if svcs > 0 { format!(", {svcs} running services") } else { String::new() }),
+                &format!("The last run forecast about {} processes and {} services for after the restart. Before that run it was {} and {}. The number moves by a few as programs start and stop; the Processes tab shows where it comes from.", r[2], r[3], r[4], r[5]), "OK", true) { self.restart_result = None; }
+        }
+        if !self.drift.is_empty() {
+            let names: Vec<&str> = self.drift.iter().filter_map(|s| catalog::feature(s).map(|f| f.title)).collect();
+            let list = format!("{}{}", names.iter().take(8).cloned().collect::<Vec<_>>().join(", "), if names.len() > 8 { format!(" and {} more", names.len() - 8) } else { String::new() });
+            let n = self.drift.len();
+            if action_card(ui, "drift", &format!("{n} tweak{} you applied {} been put back", if n == 1 { "" } else { "s" }, if n == 1 { "has" } else { "have" }),
+                &format!("{list}.  Windows updates and driver installs can reset things; so can a restart you haven't done yet after the last Apply. Re-tick them, then press Apply."), "Re-tick them", !self.busy()) { self.retick_drift(); }
+        }
+    }
+
+    // ---------------------------------------------------------------- after a run that changed something
+
+    /// Apply, Revert or Undo has ended: history, baseline, the restart note, and the summary with what to do next.
+    pub fn after_change_run(&mut self, mode: &str) {
+        self.record_run(mode);
+        self.drift.clear();
+        let restart = self.needs_restart;
+        let mut delta: Vec<(String, String)> = Vec::new();
+        let mut note = String::new();
+        if mode == "Apply" {
+            if let Some(b) = self.snap_before { if !file("baseline.txt").exists() { let (y, m, d, ..) = native::local_now(); let _ = std::fs::write(file("baseline.txt"), format!("{y:04}-{m:02}-{d:02}|{}|{}|{}", b[0], b[1], b[2])); } }
+            if let (Some(b), Some(a)) = (self.snap_before, self.snap_after) {
+                if let Some(f) = self.snap_forecast {
+                    // what matters is where the counts land after the restart, not the one process that happened to close during the run
+                    let (p_now, s_now) = (a[0], a[1]);
+                    let (p_then, s_then) = (p_now.min(f[0]), s_now.min(f[1]));
+                    let pending = p_then < p_now || s_then < s_now;
+                    delta.push(("Processes".into(), if p_then < p_now { format!("{p_now} now  \u{2192}  about {p_then} after a restart") } else { format!("{p_now}, no change expected after a restart") }));
+                    delta.push(("Running services".into(), if s_then < s_now { format!("{s_now} now  \u{2192}  about {s_then} after a restart") } else { format!("{s_now}, no change expected after a restart") }));
+                    note = if pending { "Predicted from services that are switched off but keep running until Windows restarts.".into() } else { "Nothing that is switched off is still running, so a restart will not lower these further.".into() };
+                    self.status = if pending { format!("After a restart: about {p_then} processes ({p_now} now) and {s_then} running services ({s_now} now).") } else { format!("{p_now} processes and {s_now} running services. A restart will not lower these further.") };
+                    if restart { let _ = std::fs::write(file("pending-restart.txt"), format!("{}|{p_now}|{s_now}|{p_then}|{s_then}|{}|{}", sys::dotnet_ticks_now(), b[0], b[1])); }
+                } else {
+                    delta.push(("Processes".into(), format!("{}  \u{2192}  {}", b[0], a[0])));
+                    delta.push(("Running services".into(), format!("{}  \u{2192}  {}", b[1], a[1])));
+                    note = "Measured straight after the run. Whatever was only switched off for next time drops out after a restart.".into();
+                    self.status = format!("Processes {} \u{2192} {}     Running services {} \u{2192} {}     Restart for the settled figure.", b[0], a[0], b[1], a[1]);
+                }
+            }
+        }
+        if restart && !file("pending-restart.txt").exists() { let _ = std::fs::write(file("pending-restart.txt"), sys::dotnet_ticks_now().to_string()); }
+        if restart { self.restart_pending = true; }
+        self.refresh_records();
+        if self.auto_close { return; }   // --apply: no summary, the window closes
+        self.dialog = Some(Dialog::Finish { mode: mode.to_owned(), errors: self.errors, notes: self.warnings, delta, note, restart });
+    }
+
+    // ---------------------------------------------------------------- support report
+
+    /// What this build reads from Windows by itself, as text: the part of the app that cannot be tried on the test rig.
+    pub fn native_report() -> String {
+        let d = native::display();
+        let (y, mo, da, h, mi, _) = native::local_now();
+        let mut s = format!("{APP_NAME} {VERSION} native read-out, {y:04}-{mo:02}-{da:02} {h:02}:{mi:02}\r\n");
+        s.push_str(&format!("windows: {}\r\ncpu: {}\r\nram: {:?}\r\ngpu vendor: {}\r\n", sys::windows_name(), sys::cpu_name(), sys::ram(), sys::gpu_vendor()));
+        s.push_str(&format!("display: ok={} {}x{} at {} Hz, highest {} Hz\r\n", d.ok, d.width, d.height, d.hz, d.max_hz));
+        s.push_str(&format!("fixed drives: {}\r\n", native::fixed_drives().join(" ")));
+        s.push_str(&format!("processes: {}   running services: {}\r\n", native::process_count(), native::services_running()));
+        s.push_str(&format!("threads per core: {}   logical CPUs: {}\r\n", native::threads_per_core(), std::thread::available_parallelism().map(|n| n.get()).unwrap_or(0)));
+        s.push_str(&format!("uptime: {} min\r\ndesktop: {}\r\ndata: {}\r\n", native::uptime_ms() / 60000, native::desktop_dir().display(), sys::data_dir().display()));
+        let su = crate::startup::read();
+        s.push_str(&format!("start-up entries (registry and folders): {}, {} switched off\r\n", su.len(), su.iter().filter(|e| !e.enabled).count()));
+        for e in su.iter().take(40) { s.push_str(&format!("  [{}] {}  ({})\r\n", if e.enabled { "on " } else { "off" }, e.display(), e.source)); }
+        let g = crate::games::read();
+        s.push_str(&format!("games found: {}\r\n", g.len()));
+        for x in &g { s.push_str(&format!("  {}  [{}]  gpu={} fso={}  {}\r\n", x.name, x.source, x.high_gpu, x.no_fso, x.exe)); }
+        s.push_str("\r\nself-test\r\n");
+        s.push_str(&crate::selftest().replace('\n', "\r\n"));
+        s.push_str("\r\n");
+        s
+    }
+
+    /// Everything needed to look into a problem, in one zip on the desktop. Logs and settings only, no personal files.
+    pub fn save_support_report(&mut self) {
+        let (y, mo, da, h, mi, se) = native::local_now();
+        let mut about = format!("{APP_NAME} {VERSION}\r\nSaved {y:04}-{mo:02}-{da:02} {h:02}:{mi:02}\r\n{}\r\nProcessor: {}\r\nGraphics: {}\r\n", sys::windows_name(), self.cpu, self.gpu_vendor);
+        let mut keys: Vec<(&String, &String)> = self.hw.iter().collect();
+        keys.sort();
+        for (k, v) in keys { about.push_str(&format!("  {k} = {v}\r\n")); }
+        let mut files: Vec<(String, Vec<u8>)> = vec![("about.txt".into(), about.into_bytes())];
+        if !self.rows("SPEC").is_empty() {
+            let mut out = String::new(); let mut last = String::new();
+            for r in self.rows("SPEC") { if r.len() < 3 { continue; } if r[0] != last { if !out.is_empty() { out.push_str("\r\n"); } out.push_str(&format!("{}\r\n", r[0])); last = r[0].clone(); } out.push_str(&format!("  {}: {}\r\n", r[1], r[2..].join("|"))); }
+            files.push(("my-pc.txt".into(), out.into_bytes()));
+        }
+        let mut scan: Vec<&catalog::Feature> = FEATURES.iter().collect();
+        scan.sort_by_key(|f| (f.page, f.sw));
+        files.push(("scan.txt".into(), scan.iter().map(|f| format!("{:<24}{}{}\r\n", f.sw, match self.detected.get(f.sw).map(|s| s.as_str()) { Some("1") => "applied", Some("0") => "not applied", _ => "unknown" }, if self.on(f.sw) { "   ticked" } else { "" })).collect::<String>().into_bytes()));
+        files.push(("native.txt".into(), Self::native_report().into_bytes()));
+        for f in ["app-settings.txt", "applied-history.txt", "last-run.txt", "baseline.txt", "counts.txt", "nvidia.log", "nvidia-before.txt", "rust-crash.txt", "games.txt"] { if let Ok(b) = std::fs::read(file(f)) { files.push((f.into(), b)); } }
+        // the newest logs, plus the most recent long ones (an apply, a full PC check) even when they are older
+        let mut logs: Vec<(String, u64)> = std::fs::read_dir(sys::data_dir()).map(|d| d.flatten().filter_map(|e| { let n = e.file_name().to_string_lossy().into_owned(); if n.starts_with("run-") && n.ends_with(".log") { Some((n, e.metadata().map(|m| m.len()).unwrap_or(0))) } else { None } }).collect()).unwrap_or_default();
+        logs.sort_by(|a, b| b.0.cmp(&a.0));
+        let picked: Vec<&(String, u64)> = logs.iter().take(12).chain(logs.iter().skip(12).filter(|l| l.1 > 3000).take(6)).collect();
+        for (name, _) in picked { if let Ok(b) = std::fs::read(file(name)) { files.push((format!("logs/{name}"), b)); } }
+        let zip = native::desktop_dir().join(format!("Event Horizon report {y:04}-{mo:02}-{da:02} {h:02}{mi:02}.zip"));
+        match std::fs::write(&zip, zip_stored(&files, (y, mo, da, h, mi, se))) {
+            Ok(()) => { self.status = format!("Saved to the desktop: {} ({} files: logs, settings and the hardware read-out).", zip.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default(), files.len()); sys::show_in_folder(&zip.to_string_lossy()); }
+            Err(e) => self.status = format!("The report could not be saved ({e})."),
+        }
+    }
+
+    // ---------------------------------------------------------------- EventHorizon.exe --apply <file>
+
+    /// Started with --apply: once the first scan is in, tick what the file lists, apply it without questions, close.
+    pub fn auto_apply(&mut self, ctx: &egui::Context, path: &str) {
+        let name = path.rsplit(['\\', '/']).next().unwrap_or(path).to_owned();
+        let want: Vec<String> = match std::fs::read_to_string(path) {
+            Ok(t) => t.lines().map(|l| l.trim().trim_start_matches('\u{feff}').to_owned()).filter(|l| !l.is_empty() && !l.starts_with('#')).collect(),
+            Err(e) => { self.status = format!("Could not read the file: {e}"); self.console_open = true; return; }
+        };
+        if self.import_list(&want) == 0 { self.status = format!("Nothing in {name} applies to this PC. Nothing was changed."); self.console_open = true; return; }
+        // skip what the scan says is already in place (a bundle stays if one of its sub-options is still to do)
+        let applied = |app: &App, sw: &str| app.detected.get(sw).map(|d| d == "1").unwrap_or(false);
+        for f in FEATURES.iter() {
+            if self.on(f.sw) && applied(self, f.sw) && f.parent.is_empty() && !FEATURES.iter().any(|k| k.parent == f.sw && self.on(k.sw) && !applied(self, k.sw)) { self.sel.insert(f.sw, false); }
+        }
+        if self.ticked().is_empty() { self.status = format!("Everything in {name} is already applied. Nothing to do."); ctx.send_viewport_cmd(egui::ViewportCommand::Close); return; }
+        self.auto_close = true;
+        self.confirmed(ctx, crate::app::Pending::Apply);
+    }
+
+    // ---------------------------------------------------------------- sharing a selection
+
+    fn shareable(&self) -> Vec<&'static str> { FEATURES.iter().filter(|f| self.on(f.sw) && !self.hidden(f)).map(|f| f.sw).collect() }
+
+    /// Ticks what the list names and nothing else. A shared list never arms an option that carries a warning.
+    pub fn import_list(&mut self, want: &[String]) -> usize {
+        let (mut ticked, mut unknown, mut not_here, mut risky) = (0, 0, 0, 0);
+        for s in want { match catalog::feature(s) { None => unknown += 1, Some(f) if self.hidden(f) => not_here += 1, _ => {} } }
+        for f in FEATURES.iter() {
+            let mut v = want.iter().any(|w| w == f.sw) && !self.hidden(f);
+            if v && (f.danger || !f.confirm.is_empty()) { v = false; risky += 1; }
+            if f.sw == "NoWifi" && self.network() == "wifi" { v = false; }
+            if v { ticked += 1; }
+            self.sel.insert(f.sw, v);
+        }
+        self.save_settings();
+        self.status = format!("Imported: {ticked} ticked{}{}{}. Nothing has changed yet: Preview or Apply.",
+            if risky > 0 { format!(", {risky} with a warning left off (tick those yourself)") } else { String::new() },
+            if not_here > 0 { format!(", {not_here} not for this PC's hardware") } else { String::new() },
+            if unknown > 0 { format!(", {unknown} not recognised") } else { String::new() });
+        ticked
+    }
+
+    pub fn copy_share_code(&mut self, ctx: &egui::Context) {
+        let on = self.shareable();
+        if on.is_empty() { self.status = "Nothing is ticked, so there is nothing to share. Tick a setup first (Profile, or Recommend for my PC).".into(); return; }
+        ctx.copy_text(crate::share::encode(&on));
+        self.status = format!("Share code for {} options copied. Anyone can use Profile > Paste share code; risky options never arrive ticked.", on.len());
+    }
+
+    pub fn paste_share_code(&mut self) {
+        match native::clipboard_text().and_then(|t| crate::share::decode(&t)) {
+            Some(list) => { self.import_list(&list); }
+            None => self.status = "No share code on the clipboard. Copy the whole code (it starts with EH1-) and try again.".into(),
+        }
+    }
+
+    pub fn export_selection(&mut self) {
+        let on = self.shareable();
+        if on.is_empty() { self.status = "Nothing is ticked, so there is nothing to export.".into(); return; }
+        let Some(path) = native::save_file(self.hwnd, "Export selection", "Event Horizon profile (*.ehp)", "*.ehp", "my-profile.ehp") else { return };
+        let (y, m, d, ..) = native::local_now();
+        let text = format!("# Event Horizon profile\r\n# {} options, exported {d} {} {y}\r\n# One option per line. Risky options are never switched on by an import.\r\n{}\r\n", on.len(), sys::MONTHS[(m as usize).clamp(1, 12) - 1], on.join("\r\n"));
+        self.status = match std::fs::write(&path, text) { Ok(()) => format!("{} options exported to {path}", on.len()), Err(e) => format!("Could not write the file: {e}") };
+    }
+
+    pub fn import_selection(&mut self) {
+        let Some(path) = native::pick_file(self.hwnd, "Import selection", "Event Horizon profile (*.ehp;*.txt)", "*.ehp;*.txt") else { return };
+        match std::fs::read_to_string(&path) {
+            Ok(t) => { let want: Vec<String> = t.lines().map(|l| l.trim().trim_start_matches('\u{feff}').to_owned()).filter(|l| !l.is_empty() && !l.starts_with('#')).collect(); self.import_list(&want); }
+            Err(e) => self.status = format!("Could not read the file: {e}"),
+        }
+    }
+
+    // ---------------------------------------------------------------- updates
+
+    /// One HTTPS request to this app's page on GitHub. manual = the button was pressed, so always say what happened.
+    pub fn check_updates(&mut self, manual: bool) {
+        if self.update_rx.is_some() { return; }
+        if manual { self.status = "Checking GitHub for a newer version...".into(); }
+        let (tx, rx) = std::sync::mpsc::channel();
+        self.update_rx = Some((manual, rx));
+        std::thread::spawn(move || { let _ = tx.send(Fetched::Checked(updater::check())); });
+    }
+
+    pub fn install_update(&mut self) {
+        let Some(info) = self.update.clone() else { return };
+        if self.update_rx.is_some() { return; }
+        if self.busy() { self.status = "Busy: wait for the current run to finish, then update.".into(); return; }
+        self.status = format!("Downloading version {}...", info.version);
+        let (tx, rx) = std::sync::mpsc::channel();
+        self.update_rx = Some((true, rx));
+        std::thread::spawn(move || { let _ = tx.send(Fetched::Downloaded(updater::fetch(&info, VERSION))); });
+    }
+
+    pub fn update_pump(&mut self, ctx: &egui::Context) {
+        let Some((manual, rx)) = &self.update_rx else { return };
+        let Ok(got) = rx.try_recv() else { return };
+        let manual = *manual;
+        self.update_rx = None;
+        match got {
+            Fetched::Checked(Err(e)) => { if manual { self.status = e; } }
+            Fetched::Checked(Ok(None)) => { if manual { self.status = format!("You're on the newest version ({VERSION})."); } }
+            Fetched::Checked(Ok(Some(info))) => {
+                if !updater::is_newer(VERSION, &info.version) { if manual { self.status = format!("You're on the newest version ({VERSION})."); } return; }
+                if !manual { self.status = format!("Version {} is out. Click \"Update {} available\" at the bottom left to see what changed.", info.version, info.version); }
+                self.update = Some(info);
+                if manual { self.dialog = Some(Dialog::Update); }
+            }
+            Fetched::Downloaded(Err(e)) => self.status = e,
+            Fetched::Downloaded(Ok(path)) => {
+                self.save_settings();
+                match updater::run_installer(&path) {
+                    Ok(()) => { self.status = "The installer is starting. Event Horizon closes so it can be replaced.".into(); ctx.send_viewport_cmd(egui::ViewportCommand::Close); }
+                    Err(e) => self.status = e,
+                }
+            }
+        }
+    }
+}
+
+pub enum Fetched { Checked(Result<Option<updater::Info>, String>), Downloaded(Result<PathBuf, String>) }
+
+fn crc32(data: &[u8]) -> u32 {
+    let mut c = 0xFFFF_FFFFu32;
+    for &b in data { c ^= b as u32; for _ in 0..8 { c = if c & 1 != 0 { (c >> 1) ^ 0xEDB8_8320 } else { c >> 1 }; } }
+    !c
+}
+
+/// A zip written by hand, stored and not compressed: it is a few hundred KB of text.
+pub fn zip_stored(files: &[(String, Vec<u8>)], now: (u32, u32, u32, u32, u32, u32)) -> Vec<u8> {
+    let time = ((now.3 << 11) | (now.4 << 5) | (now.5 / 2)) as u16;
+    let date = ((now.0.saturating_sub(1980) << 9) | (now.1 << 5) | now.2) as u16;
+    let (mut out, mut central): (Vec<u8>, Vec<u8>) = (Vec::new(), Vec::new());
+    let w16 = |v: &mut Vec<u8>, x: u16| v.extend_from_slice(&x.to_le_bytes());
+    let w32 = |v: &mut Vec<u8>, x: u32| v.extend_from_slice(&x.to_le_bytes());
+    for (name, data) in files {
+        let (crc, offset, n) = (crc32(data), out.len() as u32, name.as_bytes());
+        w32(&mut out, 0x0403_4b50); w16(&mut out, 20); w16(&mut out, 0x0800); w16(&mut out, 0); w16(&mut out, time); w16(&mut out, date);
+        w32(&mut out, crc); w32(&mut out, data.len() as u32); w32(&mut out, data.len() as u32); w16(&mut out, n.len() as u16); w16(&mut out, 0);
+        out.extend_from_slice(n); out.extend_from_slice(data);
+        w32(&mut central, 0x0201_4b50); w16(&mut central, 20); w16(&mut central, 20); w16(&mut central, 0x0800); w16(&mut central, 0); w16(&mut central, time); w16(&mut central, date);
+        w32(&mut central, crc); w32(&mut central, data.len() as u32); w32(&mut central, data.len() as u32); w16(&mut central, n.len() as u16); w16(&mut central, 0); w16(&mut central, 0);
+        w16(&mut central, 0); w16(&mut central, 0); w32(&mut central, 0); w32(&mut central, offset); central.extend_from_slice(n);
+    }
+    let cd_offset = out.len() as u32;
+    out.extend_from_slice(&central);
+    w32(&mut out, 0x0605_4b50); w16(&mut out, 0); w16(&mut out, 0); w16(&mut out, files.len() as u16); w16(&mut out, files.len() as u16); w32(&mut out, central.len() as u32); w32(&mut out, cd_offset); w16(&mut out, 0);
+    out
+}
+
+pub fn self_test() -> String {
+    let mut bad: Vec<&str> = Vec::new();
+    if numbers_after("[10:00:01] BEFORE  processes: 142   running services: 96   RAM in use: 5123 MB", "BEFORE", &["processes:", "running services:", "RAM in use:"]) != Some(vec![142, 96, 5123]) { bad.push("snapshot line"); }
+    if numbers_after("FORECAST processes: 118 running services: 74", "FORECAST", &["processes:", "running services:"]) != Some(vec![118, 74]) { bad.push("forecast line"); }
+    if numbers_after("nothing here", "BEFORE", &["processes:"]).is_some() { bad.push("no match"); }
+    if crc32(b"123456789") != 0xCBF4_3926 { bad.push("crc32"); }
+    let z = zip_stored(&[("a.txt".into(), b"hello".to_vec()), ("logs/b.log".into(), b"world!".to_vec())], (2026, 12, 17, 9, 30, 0));
+    if &z[0..4] != b"PK\x03\x04" || &z[z.len() - 22..z.len() - 18] != b"PK\x05\x06" || z[z.len() - 12] != 2 { bad.push("zip layout"); }
+    if sys::ticks_day(639_330_624_000_000_000) != "17 Dec" { bad.push("stamp to day"); }
+    if journal_when("undo-20261217-075951-414-4649.json").as_deref() != Some("17 Dec 2026, 07:59") || journal_when("undo-latest.json").is_some() { bad.push("journal name"); }
+    if bad.is_empty() { "run records, zip: 7 of 7 ok".into() } else { format!("run records FAILED: {}", bad.join(", ")) }
+}
