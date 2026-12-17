@@ -6,7 +6,7 @@ Windows 11 debloat and latency tuning. Anti-cheat safe.
 
 ![Event Horizon](screenshot.png)
 
-Run it as administrator, pick what you want, apply, close it. Nothing stays running afterwards, and anything it changes can be undone from the Restore page.
+Run it as administrator, pick what you want, apply, close it. Nothing stays running afterwards, and anything it changes can be undone from the Overview page.
 
 It tells you when a new version is out and updates itself when you say so.
 

@@ -42,29 +42,93 @@ Finding things
   and apps it touches.
 
 Pages
-- PERFORMANCE: Performance, GPU & display, Games, CPU & X3D, Input & latency,
-  Network, Registry.
-- DEBLOAT: Privacy, Apps, Install (browsers), Services & memory,
-  Startup apps, Disk, Cleanup.
-- SYSTEM: Desktop, Updates & drivers, Hardware, Advanced, Restore & logs.
+- THIS PC: PC check, My PC, BIOS, Lab.
+- TWEAKS: Performance, GPU & display, CPU & X3D, Input & latency, Network.
+- DEBLOAT: Privacy & apps, Services & memory, Desktop, Updates & drivers,
+  Hardware & storage, Advanced.
+- TOOLS: Games, Mouse, Startup apps, Processes, Services, Uninstaller,
+  Cleanup, Browsers.
+
+How to read a card
+- The title is the tweak. The line under it says what it does, in plain
+  words. "Used for" on the right says what you get out of it: lower input
+  delay, steadier frame times, fewer processes, privacy and so on. Type
+  one of those into the search box to list every tweak with that use.
+- "Details and changes" gives the reasoning, the cost, and the exact
+  registry values, services and apps it touches.
+- Tool cards (Lab, Mouse, Cleanup...) start with "Use it when/if/to" and
+  then say what the button does and whether anything is changed.
 
 Buttons live where they belong
-- Scan / Recommend / Check my PC / Copy specs . Overview
+- Scan, Recommend, Check my PC, Copy specs, Undo last run, restore
+  point, System Restore, support report, logs, Repair Windows system
+  files, Check for updates ............... Overview
 - Run check, Copy results, hand checklist  PC check
 - Get the latest BIOS, Restart into BIOS,
   Save / Copy my list ................... BIOS
-- GPU vendor switch, Clear shader caches . GPU & display
-- Run TRIM .............................. Disk
-- Scan for leftovers, Clean selected .... Cleanup
+- Leftover tweaks, CPU sleep, core check,
+  memory, interrupts, unused hardware .... Lab
+- GPU vendor switch, NVIDIA driver settings,
+  Clear shader caches ................... GPU & display
 - Flush DNS, Test my connection, Test DNS speed, Reset network . Network
-- Per-game switches, Add a game ......... Games
-- Find the biggest files ................ Cleanup
-- Restart Explorer ...................... Desktop
+- Pause updates, An update broke my games  Updates & drivers
+- Optimise SSDs (TRIM) .................. Hardware & storage
 - Vanguard check ........................ Advanced
-- Undo last run, Create restore point, System Restore, logs,
-  Repair Windows system files ........... Restore & logs
+- Per-game switches, Add a game ......... Games
+- Polling test, live polling rate, latency
+  budget, USB wiring ..................... Mouse
+- Match mode, close a program ........... Processes
+- Turn a service off or on .............. Services
+- Scan for leftovers, biggest files ..... Cleanup
+- Restart Explorer ...................... Desktop
 - Copy / Paste share code ............... Profile menu (bottom bar)
 - Profile, Revert selected, Preview, Apply: the bar at the bottom.
+
+New in 1.6
+- Lab (new page, under This PC). Checks and measurements, in three
+  groups. Find what is holding this PC back: settings left behind by
+  other tweak tools (with a button that puts them back to the Windows
+  default), what is busy right now, memory speed against what the kit is
+  sold as, shared interrupts, and a per-core check for unstable Curve
+  Optimizer or undervolt values. CPU and drive sleep: how deeply the CPU
+  sleeps and where driver work lands, a drive wake test, "NVMe drives
+  stay awake", and "Shallow CPU sleep", which measures, applies, measures
+  again and keeps the setting only if deep-sleep time at least halves on
+  this PC. Hardware you are not using: unused integrated graphics, Wi-Fi
+  or Bluetooth off at device level (desktops), and background programs
+  moved to the integrated graphics. Everything runs in user mode: no
+  driver, nothing that touches a game. Each setting has a Put back
+  button on its own card.
+- Mouse (new page, under Tools). A latency budget from hand to screen
+  for your polling rate, frame rate and refresh rate; a five-second
+  polling test that shows late and missing reports; the live polling
+  read-out (moved here from Input & latency); which CPU takes the
+  mouse's interrupts; and which USB controller the mouse shares with
+  what. For DPI, polling rate, lift-off and debounce, a card opens
+  OpenMouse, the free open-source configurator by the OpenMouse Project
+  (AGPL-3.0). None of its code is in this app.
+- Match mode. Programs that draw overlays, poll sensors or drive
+  lighting are marked. Helper services of other programs (lighting,
+  peripheral and updater services) can be stopped for the session, one
+  tick each, nothing ticked until you choose. Optionally Windows' own
+  counter logger notes what happened in the background while you played;
+  "Bring services back" shows what stood out (a program taking a core,
+  driver work, paging, a slow disk, the CPU clock dropping, a background
+  program on the graphics card). The logger is Windows' own (logman),
+  stops when the services come back, and is not a program of ours left
+  running.
+- An update broke my games (Updates & drivers). Shows the newest quality
+  update, and can remove it and pause updates for two weeks. It removes
+  that update's security fixes too: for real regressions only.
+- Clearer cards. Every tweak says what it is used for, and every card
+  leads with what it does in plain words; the registry notation moved
+  into the details.
+- Honest defaults. "Power throttling (EcoQoS) off" is no longer
+  recommended: it is an option for people who stream or record, and
+  leaving it alone keeps background work off the fast cores. "Keep the
+  kernel in RAM" is retired (it changes nothing measurable with 16 GB or
+  more); it stays listed so a PC that has it can revert it. "Group
+  services" now states its cost.
 
 New in 1.5
 - Match mode (Processes page). The lowest counts for one session. Tick
@@ -257,7 +321,7 @@ New in 4.0
 - PC check > Background load: a 10-second measurement of what uses the CPU
   while the PC idles, and how much time drivers spend handling hardware
   (high driver load is stutter no tweak fixes).
-- Input & latency > Test mouse polling rate: live report rate, steadiness
+- Test mouse polling rate (now on the Mouse page): live report rate, steadiness
   and longest gap. Reads mouse movement only while its window is open.
 - New tweaks:
     Wi-Fi power saving off .............. Network page, Wi-Fi PCs only
