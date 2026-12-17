@@ -66,6 +66,47 @@ Buttons live where they belong
 - Copy / Paste share code ............... Profile menu (bottom bar)
 - Profile, Revert selected, Preview, Apply: the bar at the bottom.
 
+New in 1.5
+- Match mode (Processes page). The lowest counts for one session. Tick
+  the background programs to close, and it also stops the services a
+  match does not need (printing, search indexing, sharing, diagnostics
+  and the like) until the next restart. Nothing is switched off for
+  good: start types are not changed, a restart puts every service back,
+  and "Bring services back" does it without one. Nothing is ticked the
+  first time; your ticks are remembered. Services that are in use, that
+  something else running depends on, or that Windows, the Store, Xbox,
+  audio, security or anti-cheat need are never in the list.
+- Counts over time (Overview). The process and service counts now, the
+  lowest reached, the counts before the first run, and a small chart.
+  One line is recorded each time the app opens: nothing runs in the
+  background to collect it.
+- Lowest process count (Profile menu). The Competitive profile plus
+  every option that brings the counts down. Never ticks anything from
+  the Advanced page.
+- Turn off all optional (Services page). One button for every optional
+  service that is running. It lists the features that stop working
+  before it does anything, and each service keeps its Turn on button.
+- NVIDIA app background off (GPU & display, NVIDIA only). Switches off
+  the NVIDIA app / GeForce Experience background services. The overlay,
+  recording and the driver-update check stop until you revert it. The
+  driver, NVIDIA Control Panel and G-SYNC keep working.
+- Windows Update off (Advanced). Stops Windows Update completely. Off
+  by default, asks first, reversible, and no profile ticks it. Costs:
+  no security patches arrive, Microsoft Store and Xbox app installs
+  stop working, and an anti-cheat can refuse a Windows build it
+  considers out of date (Riot Vanguard shows VAN: RESTRICTION). Revert
+  it, update, and switch it off again when that happens. "Pause Windows
+  updates" on Updates & drivers is the milder choice.
+- Processes: programs that start with Windows are marked.
+- More services recognised on the Services page (Windows Health and
+  Optimized Experiences, Shell Hardware Detection, the diagnostic
+  hosts, MIDI).
+- The retired Microsoft 365 companion apps (People, Files, Calendar)
+  are on the app removal list.
+- The process and service lists are written to the log, so a support
+  report shows what was running.
+- Fix: the Services page buttons no longer run off the right edge.
+
 New in 1.4
 - Processes (new page under Tools). Shows where the process count comes
   from: Windows itself, service hosts, and each program with its helper
@@ -513,7 +554,8 @@ Safety
   are irreversible, can black-screen, or are large.
 - You are only prompted to restart when something you changed needs one.
 - The Advanced page holds the risky toggles (CPU mitigations off, Memory
-  Integrity off, IPv6 tunnels off, Defender antivirus off). All off by
+  Integrity off, IPv6 tunnels off, Windows Update off, Defender
+  antivirus off). All off by
   default, all reversible, each asks first, and no profile or
   recommendation ever ticks them.
 - A restore point is created before every Apply.
@@ -525,7 +567,8 @@ Safety
   come back from the Store.
 - Logs and undo journals: C:\ProgramData\EventHorizon
 - Never touched: Secure Boot, TPM, IOMMU, Exploit Protection, boot
-  settings (bcdedit), Riot Vanguard, Windows Update, Store, Xbox app.
+  settings (bcdedit), Riot Vanguard, Store, Xbox app. Windows Update
+  stays on unless you switch it off yourself on the Advanced page.
   Timer resolution is deliberately left alone.
 
 Tested against a simulated Windows registry, not yet on a real install.
