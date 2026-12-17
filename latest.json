@@ -1,7 +1,7 @@
 {
-  "version": "1.4",
-  "notes": "- Processes: a new page that shows where the process count comes from and lets you close a background program for the session.\n- Unused services off: one option that works out which services this PC has no use for and turns them all off.\n- After a restart: every run forecasts where the process and service counts will land, and the Overview shows the real figures afterwards.\n- My PC: live temperature, load, memory, power, fan and clock for NVIDIA cards.\n- Pause Windows updates for up to 35 days, and resume them.\n- Cleanup: old graphics driver packages (1 to 2 GB each).\n- Support report: logs, settings and hardware read-out as one zip on the desktop.\n- Fixes: 359.97 Hz shown as 360 Hz, drive encryption read, log pile-up, search and back history.",
-  "sha256": "58b515a7d836cefa5daae9b08da05bafd8c66c708c9e5e735ef82eb503a6ac5d",
-  "size": 994816,
-  "url": "https://raw.githubusercontent.com/nxtethereal/event-horizon/c503320d210e13b583560a5765f3f636a0ac2509bc8830a9d43c149c420cef45/EventHorizon.exe"
+  "version": "1.5",
+  "notes": "- Match mode: closes the background programs you tick and stops the services a match does not need, until the next restart. Nothing is switched off for good.\n- Counts over time: the Overview shows the process and service counts, the lowest reached, and a small chart.\n- Lowest process count: a new profile that ticks every option that brings the counts down.\n- Services: one button turns off every optional service, after listing what stops working.\n- NVIDIA app background off: stops the NVIDIA app's background services on a driver-only setup.\n- Windows Update off: an opt-in on the Advanced page. No security patches arrive and Store installs stop while it is on.\n- Processes: programs that start with Windows are marked. More services recognised. Microsoft 365 companion apps on the removal list.\n- Fix: Services page buttons no longer run off the edge.",
+  "sha256": "ec4533d9c3de56543b7612cf1bccd156d0a7f7598683ed64fd6c83cc49716e90",
+  "size": 1027584,
+  "url": "https://raw.githubusercontent.com/nxtethereal/event-horizon/355cebb716e5146350ff0ec1c3260b9f49846bd94d7bde5cce834cae9347c95b/EventHorizon.exe"
 }
