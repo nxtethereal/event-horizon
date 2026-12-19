@@ -1,4 +1,4 @@
-Event Horizon 2.0 - by EtherealAim (@EtherealAim)
+Event Horizon 2.1 - by EtherealAim (@EtherealAim)
 ===================================================
 Windows 11 debloat and latency tuning. Anti-cheat safe by default.
 
@@ -33,6 +33,25 @@ Sections
 - Tools:    Games, Startup, Processes, Services, Uninstaller, Cleanup,
             Browsers.
 - Diagnose: Lab, BIOS.
+
+Handhelds, laptops and integrated graphics
+- Recognised handhelds: ROG Ally and Xbox Ally, Legion Go, MSI Claw, Steam Deck
+  on Windows, GPD, AYANEO, OneXPlayer, AOKZOE, Zotac Zone, Acer Nitro Blaze.
+- On a handheld the recommended setup keeps Game Bar (the Xbox button and
+  Xbox mode open through it), hibernate, background apps, the maker's control
+  app and the sensor services. Tick one of those anyway and it says what it
+  costs.
+- On a laptop the power plan and hibernate are kept.
+- PC check adds a handheld section and, for integrated graphics, how much of
+  the PC's memory is set aside for them.
+
+If the app itself misbehaves
+- Home > Restore > Check this install tests the engine, the graphics driver
+  interface, the mouse link, the update server and the program's own files.
+  Read-only. The result is kept as self-check.txt and goes into the support
+  report.
+- EventHorizon.exe --tour opens every tab in turn, notes what each showed in
+  tour.txt, runs the self-check and closes. Nothing is changed.
 
 Mouse > OpenMouse
 - OpenMouse's control panel for DPI, polling rate, buttons and lift-off

@@ -1,6 +1,6 @@
 [package]
 name = "eventhorizon"
-version = "2.0.0"
+version = "2.1.0"
 edition = "2021"
 license = "AGPL-3.0-or-later"
 description = "Event Horizon: Windows 11 debloat and latency tuning"
@@ -20,7 +20,7 @@ sha2 = "0.10"
 flate2 = { version = "1", default-features = false, features = ["rust_backend"] }
 
 [target.'cfg(windows)'.dependencies]
-windows-sys = { version = "0.59", features = ["Win32_Foundation", "Win32_Security", "Win32_System_Registry", "Win32_System_SystemInformation", "Win32_UI_Input", "Win32_UI_WindowsAndMessaging", "Win32_Graphics_Gdi", "Win32_Graphics_Dwm", "Win32_Devices_HumanInterfaceDevice", "Win32_Storage_FileSystem", "Win32_UI_Controls_Dialogs", "Win32_System_DataExchange", "Win32_System_Memory", "Win32_System_Threading", "Win32_System_LibraryLoader", "Win32_System_Com", "Win32_System_Com_Urlmon", "Win32_UI_Shell", "Win32_System_Services", "Win32_System_ProcessStatus", "Win32_System_IO"] }
+windows-sys = { version = "0.59", features = ["Win32_Foundation", "Win32_System_Diagnostics_Debug", "Win32_System_Kernel", "Win32_Security", "Win32_System_Registry", "Win32_System_SystemInformation", "Win32_UI_Input", "Win32_UI_WindowsAndMessaging", "Win32_Graphics_Gdi", "Win32_Graphics_Dwm", "Win32_Devices_HumanInterfaceDevice", "Win32_Storage_FileSystem", "Win32_UI_Controls_Dialogs", "Win32_System_DataExchange", "Win32_System_Memory", "Win32_System_Threading", "Win32_System_LibraryLoader", "Win32_System_Com", "Win32_System_Com_Urlmon", "Win32_UI_Shell", "Win32_System_Services", "Win32_System_ProcessStatus", "Win32_System_IO"] }
 wry = { version = "0.58", default-features = false, features = ["os-webview"] }
 
 [profile.release]

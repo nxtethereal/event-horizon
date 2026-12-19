@@ -753,6 +753,37 @@ function Test-IsLaptop {
     return $false
 }
 
+# A gaming handheld is a battery PC with needs of its own: the Xbox button, the quick settings and Xbox mode open through
+# Game Bar, the maker's app sets the power limit and maps the controls, the screen is a touch screen and the graphics are
+# integrated. Returns the device's name, or '' when this PC is not one. The makers' model names decide; Windows' own
+# "gaming handheld" marker and the hand-held chassis type only count on a battery PC.
+function Get-HandheldName {
+    $cs = $null; try { $cs = Get-CimOnce Win32_ComputerSystem } catch {}
+    $csp = $null; try { $csp = Get-CimOnce Win32_ComputerSystemProduct } catch {}
+    $maker = "$($cs.Manufacturer)".Trim(); $model = "$($cs.Model)".Trim(); $ver = "$($csp.Version)".Trim()
+    $both = "$model|$ver"
+    if ($both -match '(?i)ROG Xbox Ally X|RC73X') { return 'ROG Xbox Ally X' }
+    if ($both -match '(?i)ROG Xbox Ally|RC73Y')   { return 'ROG Xbox Ally' }
+    if ($both -match '(?i)ROG Ally X|RC72')       { return 'ROG Ally X' }
+    if ($both -match '(?i)ROG Ally|RC71')         { return 'ROG Ally' }
+    if ($maker -match '(?i)LENOVO' -and $both -match '(?i)(Legion Go(?: S| 2)?)') { return $Matches[1] }
+    if ($maker -match '(?i)Micro-Star|^MSI' -and $both -match '(?i)\bClaw\b') { return ("MSI $model" -replace '\s+', ' ').Trim() }
+    if ($maker -match '(?i)^Valve' -and $both -match '(?i)Jupiter|Galileo') { return 'Steam Deck' }
+    if ($maker -match '(?i)^GPD' -and $both -match '(?i)WIN|G161[5-9]') { return ("GPD $model" -replace '(?i)^GPD GPD', 'GPD').Trim() }
+    if ($maker -match '(?i)AYANEO|AYADEVICE') { return ("AYANEO $model" -replace '(?i)^AYANEO AYANEO', 'AYANEO').Trim() }
+    if ($maker -match '(?i)ONE-NETBOOK' -and $both -match '(?i)ONEX ?(PLAYER|FLY)') { return $model }
+    if ($maker -match '(?i)AOKZOE') { return ("AOKZOE $model" -replace '(?i)^AOKZOE AOKZOE', 'AOKZOE').Trim() }
+    if ($maker -match '(?i)ZOTAC' -and $both -match '(?i)ZONE|ZGC-G') { return 'ZOTAC ZONE' }
+    if ($both -match '(?i)Nitro Blaze') { return 'Acer Nitro Blaze' }
+    $battery = $false; try { $battery = [bool](Test-IsLaptop) } catch {}
+    if ($battery) {
+        $form = $null; try { $form = (Get-ItemProperty -Path 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\OEM' -Name 'DeviceForm' -ErrorAction Stop).DeviceForm } catch {}
+        $hand = $false; try { $hand = (@(Get-CimOnce Win32_SystemEnclosure | ForEach-Object { $_.ChassisTypes } | Where-Object { $_ -eq 11 }).Count -gt 0) } catch {}
+        if ("$form" -eq '46' -or $hand) { $n = ("$maker $model").Trim(); if (-not $n) { $n = 'handheld' }; return $n }
+    }
+    return ''
+}
+
 # The graphics card that matters: the present adapter with the most dedicated memory, a real card before an integrated one.
 function Get-MainGpu {
     $base = 'HKLM:\SYSTEM\CurrentControlSet\Control\Class\{4d36e968-e325-11ce-bfc1-08002be10318}'
@@ -769,7 +800,7 @@ function Get-MainGpu {
             try { if ([int64]$q -gt $bytes) { $bytes = [int64]$q } } catch {}
         }
         if ($bytes -le 0) { try { $bytes = [int64]$v.AdapterRAM } catch {} }     # 32-bit, stops at 4 GB: last resort only
-        $integrated = "$($v.Name)" -match 'Intel\(R\) (UHD|HD|Iris)|^AMD Radeon\(TM\) Graphics$|Radeon\(TM\) (RX )?Vega|Radeon\(TM\) \d+M? Graphics|Microsoft Basic'
+        $integrated = "$($v.Name)" -match 'Intel\(R\) (UHD|HD|Iris|Graphics)|Intel\(R\) Arc\(TM\) (Graphics|\d+[VT] GPU)|^AMD Radeon(\(TM\))? Graphics$|Radeon(\(TM\))? (RX )?Vega|Radeon(\(TM\))? \d{3,4}[MS]\b|Radeon(\(TM\))? \d+M? Graphics|Microsoft Basic'
         $o = [pscustomobject]@{ Name = "$($v.Name)"; Bytes = $bytes; Pnp = "$($v.PNPDeviceID)"; Integrated = [bool]$integrated; Active = [bool]$v.CurrentHorizontalResolution }
         if (-not $best -or ($best.Integrated -and -not $o.Integrated) -or (($best.Integrated -eq $o.Integrated) -and $o.Bytes -gt $best.Bytes)) { $best = $o }
     }
@@ -836,6 +867,55 @@ function Get-RebarState { param($Gpu)
     }
     if (-not $r.Above4G) { try { if (@(Get-CimInstance Win32_DeviceMemoryAddress -ErrorAction Stop | Where-Object { [uint64]$_.StartingAddress -ge 4GB }).Count -gt 0) { $r.Above4G = $true } } catch {} }
     $r
+}
+
+# What a handheld depends on that a desktop tweak list would happily switch off.
+function Show-HandheldChecks {
+    $hh = ''; try { $hh = "$(Get-HandheldName)" } catch {}
+    if (-not $hh) { return }
+    Show-Check 'Handheld' 'INFO' "$hh. The recommended setup holds back what a handheld needs: Game Bar, hibernate, background apps and the maker's own app."
+    $gb = $null; $asked = $true
+    try { $gb = Get-AppxPackage -Name 'Microsoft.XboxGamingOverlay' -ErrorAction Stop } catch { $asked = $false }
+    if ($asked -and -not $gb) { Show-Check 'Game Bar' 'WARN' "Xbox Game Bar is not installed. On a handheld the Xbox button, the quick settings and Xbox mode (Settings > Gaming > Xbox mode) all open through it. Put it back from the Microsoft Store, or revert 'Xbox Game Bar off'." }
+    elseif ($gb) { Show-Check 'Game Bar' 'OK' 'Installed: the Xbox button, the quick settings and Xbox mode can open.' }
+    $hib = $null; try { $hib = (Get-ItemProperty -Path 'HKLM:\SYSTEM\CurrentControlSet\Control\Power' -Name 'HibernateEnabled' -ErrorAction Stop).HibernateEnabled } catch {}
+    if ("$hib" -eq '0') { Show-Check 'Hibernate' 'WARN' "Hibernate is off. Sleep on a handheld keeps drawing the battery; hibernate draws nothing and resumes the game. Turn it back on: revert 'Hibernate off', or run: powercfg /hibernate on" }
+    else { Show-Check 'Hibernate' 'INFO' "Available. Sleep keeps drawing the battery, hibernate draws nothing: to use it every time, set Settings > System > Power & battery > 'Pressing the power button will make my PC' to Hibernate." }
+    $app = ''; $rx = ''
+    if ($hh -match '(?i)Ally')       { $app = 'Armoury Crate SE'; $rx = '(?i)Armoury ?Crate ?SE' }
+    elseif ($hh -match '(?i)Legion') { $app = 'Legion Space';     $rx = '(?i)Legion ?Space' }
+    elseif ($hh -match '(?i)Claw')   { $app = 'MSI Center M';     $rx = '(?i)MSI ?Center ?M\b' }
+    if ($app) {
+        $found = $false
+        try { if (@(Get-AppxPackage -ErrorAction Stop | Where-Object { "$($_.Name)" -match $rx }).Count -gt 0) { $found = $true } } catch {}
+        if (-not $found) { try { if (@(Get-Service -ErrorAction Stop | Where-Object { "$($_.Name) $($_.DisplayName)" -match $rx }).Count -gt 0) { $found = $true } } catch {} }
+        if (-not $found) {
+            foreach ($u in 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\*', 'HKLM:\SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall\*') {
+                try { if (@(Get-ItemProperty -Path $u -ErrorAction Stop | Where-Object { "$($_.DisplayName)" -match $rx }).Count -gt 0) { $found = $true } } catch {}
+            }
+        }
+        if ($found) { Show-Check "Maker's app" 'OK' "$app is installed: it sets the power limit, the fan curve and the button mapping. Event Horizon leaves it and its services alone." }
+        else { Show-Check "Maker's app" 'INFO' "$app was not found. On this device it sets the power limit, the fan curve and the button mapping: if those are missing, reinstall it from the maker's support page." }
+    }
+}
+
+# Integrated graphics have no memory of their own: what Windows shows as video memory is RAM set aside at boot.
+function Show-IgpuChecks { param($Gpu)
+    $ram = 0; try { $ram = [math]::Round((Get-CimOnce Win32_ComputerSystem).TotalPhysicalMemory / 1GB, 1) } catch {}
+    if ($Gpu.Bytes -gt 0) {
+        $gb = [math]::Round($Gpu.Bytes / 1GB, 1)
+        $lvl = 'INFO'; $more = 'Auto, or 4 to 6 GB, suits most games.'
+        if ($gb -lt 1.5) { $lvl = 'WARN'; $more = 'That is little: some games refuse to start for lack of video memory. 4 GB is a sensible floor when the PC has 16 GB or more.' }
+        Show-Check 'Graphics memory' $lvl "$($Gpu.Name) is integrated: $gb GB of the PC's memory is set aside for it (it borrows more while a game needs it), which leaves about $ram GB for Windows and the game. $more It is changed in the maker's app or the BIOS (UMA frame buffer, or memory assigned to GPU), not in Windows."
+    } else {
+        Show-Check 'Graphics memory' 'INFO' "$($Gpu.Name) is integrated: it uses the PC's own memory. How much is set aside is changed in the maker's app or the BIOS (UMA frame buffer), not in Windows."
+    }
+    # one socketed module means single-channel memory, which integrated graphics feel more than anything else
+    try {
+        $mods = @(Get-CimOnce Win32_PhysicalMemory | Where-Object { $_.Capacity })
+        $socketed = @($mods | Where-Object { $_.FormFactor -in 8, 12 })
+        if ($mods.Count -eq 1 -and $socketed.Count -eq 1) { Show-Check 'Memory channels' 'WARN' 'One memory module, so the memory runs single-channel. Integrated graphics take their speed from memory: a second matching module is the biggest upgrade this PC can get.' }
+    } catch {}
 }
 
 function Show-RebarChecks { param($Gpu)
@@ -984,8 +1064,11 @@ function Show-RigCheck {
         } catch {}
     }
 
+    try { Show-HandheldChecks } catch {}
+
     # Graphics card: which port the monitor is on, how the slot is running, and Resizable BAR
     $mainGpu = $null; try { $mainGpu = Get-MainGpu } catch {}
+    if ($mainGpu -and $mainGpu.Integrated) { try { Show-IgpuChecks $mainGpu } catch {} }
     if ($mainGpu -and -not $mainGpu.Integrated) {
         if (-not (Test-IsLaptop)) {
             try {
@@ -1280,7 +1363,7 @@ New-Item -ItemType Directory -Path $LogDir -Force | Out-Null
 $script:LogDir  = $LogDir
 $script:LogFile = Join-Path $LogDir ("run-{0}.log" -f (Get-Date -Format 'yyyyMMdd-HHmmss'))
 
-Write-Line "Event Horizon engine v18 starting. DryRun=$DryRun Minimal=$Minimal" 'STEP'
+Write-Line "Event Horizon engine v19 starting. DryRun=$DryRun Minimal=$Minimal" 'STEP'
 Write-Line ("Shell: Windows PowerShell {0}, {1}-bit" -f $PSVersionTable.PSVersion, $(if ([Environment]::Is64BitProcess) { 64 } else { 32 })) 'INFO'
 if ([Environment]::Is64BitOperatingSystem -and -not [Environment]::Is64BitProcess) { Write-Line "Running in 32-bit PowerShell on 64-bit Windows: system-wide settings will NOT take effect. Start the app normally; do not run this script from a 32-bit shell." 'WARN' }
 $os = Get-CimOnce Win32_OperatingSystem
@@ -2930,7 +3013,12 @@ function Get-SvcTrimPlan {
     $root = 'HKLM:\SYSTEM\CurrentControlSet\Services'
     $want = New-Object System.Collections.Generic.List[object]
     $put = { param([string[]]$Names, [string]$Why) foreach ($x in $Names) { $want.Add(@($x, $Why)) } }
+    # Rotation, gyro and brightness sensors: kept on a handheld and on any PC that has a sensor. A failed query counts as "has one".
+    $keepSensors = $false
+    try { if (Get-HandheldName) { $keepSensors = $true } } catch { $keepSensors = $true }
+    if (-not $keepSensors) { try { $keepSensors = (@(Get-CimInstance Win32_PnPEntity -Filter "PNPClass='Sensor'" -ErrorAction Stop | Where-Object { $_.Present -ne $false }).Count -gt 0) } catch { $keepSensors = $true } }
     foreach ($k in @($script:SvcInfo.Keys | Sort-Object)) {
+        if ($keepSensors -and $k -in 'SensorService', 'SensrSvc', 'SensorDataService') { continue }
         if ($k -in 'DiagTrack', 'dmwappushservice') { continue }   # the telemetry option owns these: it keeps them when Xbox achievements are wanted
         $v = $script:SvcInfo[$k] -split '\|', 2; if ($v[0] -eq 'safe') { & $put @($k) "not needed: $($v[1])" }
     }
@@ -3203,6 +3291,9 @@ if ($Detect) {
     $hwWired = $false; try { $hwWired = [bool](Get-NetAdapter -Physical -ErrorAction Stop | Where-Object { $_.Status -eq 'Up' -and $_.PhysicalMediaType -notlike '*802.11*' }) } catch {}
     $hwDual = $false; try { $hwDual = [bool]$cpu.DualCcd } catch {}
     Write-Output "@@HW@@laptop=$([int]$hwLaptop)"
+    $hwHand = ''; try { $hwHand = "$(Get-HandheldName)" } catch {}
+    Write-Output "@@HW@@handheld=$([int][bool]$hwHand)"
+    if ($hwHand) { Write-Output ("@@HW@@handheldname={0}" -f ($hwHand -replace '=', '-')) }
     Write-Output "@@HW@@ram=$hwRam"
     Write-Output "@@HW@@hdd=$([int]$hwHdd)"
     Write-Output "@@HW@@wifi=$([int]$hwWifi)"
@@ -3210,7 +3301,7 @@ if ($Detect) {
     Write-Output "@@HW@@dualccd=$([int]$hwDual)"
     Write-Output "@@HW@@cpuclass=$($cpu.Class)"
     Write-Output "@@HW@@gpu=$(Get-GpuVendor)"
-    try { $mg = Get-MainGpu; if ($mg) { Write-Output ("@@HW@@gpuname={0}" -f ($mg.Name -replace '=', '-')); Write-Output "@@HW@@gpuvram=$($mg.Bytes)" } } catch {}
+    try { $mg = Get-MainGpu; if ($mg) { Write-Output ("@@HW@@gpuname={0}" -f ($mg.Name -replace '=', '-')); Write-Output "@@HW@@gpuvram=$($mg.Bytes)"; Write-Output "@@HW@@igpu=$([int][bool]$mg.Integrated)" } } catch {}
     try { $bn = Get-BoardName; if ($bn) { Write-Output "@@HW@@boardname=$bn" } } catch {}
     try { $rs = Get-RamSpec; if ($rs) { Write-Output ("@@HW@@ramspec={0}" -f ($rs -replace '=', '-')) } } catch {}
     # Windows Update pause (Settings > Windows Update > Pause updates), for the card on Updates & drivers

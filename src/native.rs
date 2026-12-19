@@ -32,6 +32,14 @@ pub fn process_count() -> u32 { imp::process_count() }
 /// Running Windows services, or 0 when they cannot be counted.
 pub fn services_running() -> u32 { imp::services_running() }
 pub fn round_corners(hwnd: isize) { imp::round_corners(hwnd) }
+/// A fault Windows itself raises (bad memory access, stack overflow) leaves a crash note like a Rust panic does:
+/// the exception code and where in the program it happened.
+pub fn note_faults() { imp::note_faults() }
+/// For --tour: watches the calling (window) thread. If `beat` (milliseconds since start, set every frame) stops moving
+/// for eight seconds, where that thread is stuck is written to tour-hang.txt.
+pub fn watch_this_thread(beat: std::sync::Arc<std::sync::atomic::AtomicU64>, started: std::time::Instant) { imp::watch_this_thread(beat, started) }
+/// Flashes the taskbar button until the window is brought to the front.
+pub fn flash(hwnd: isize) { imp::flash(hwnd) }
 /// 2 when every core runs two threads (SMT / Hyper-Threading with no efficiency cores in the mix), otherwise 1.
 pub fn threads_per_core() -> u32 { imp::threads_per_core() }
 /// Keeps the calling thread on one logical CPU.
@@ -214,6 +222,60 @@ mod imp {
         unsafe { DwmSetWindowAttribute(hwnd as HWND, 33, &round as *const u32 as _, 4); }   // DWMWA_WINDOW_CORNER_PREFERENCE
     }
 
+    fn base() -> usize { unsafe { windows_sys::Win32::System::LibraryLoader::GetModuleHandleW(null()) as usize } }
+
+    unsafe extern "system" fn on_fault(info: *const windows_sys::Win32::System::Diagnostics::Debug::EXCEPTION_POINTERS) -> i32 {
+        if !info.is_null() && !(*info).ExceptionRecord.is_null() {
+            let rec = &*(*info).ExceptionRecord;
+            let (code, at, base) = (rec.ExceptionCode as u32, rec.ExceptionAddress as usize, base());
+            let what = match code { 0xC0000005 => "a bad memory access", 0xC00000FD => "the stack ran out", 0xC000001D => "an instruction this processor does not have", 0xC0000094 => "a division by zero", _ => "a fault" };
+            crate::crash_note(&format!("Windows stopped the program: {what} (exception {code:#010x}) at {at:#x}. Program loaded at {base:#x}, so offset {:#x}.", at.wrapping_sub(base)));
+        }
+        0   // EXCEPTION_CONTINUE_SEARCH: Windows carries on and ends the program as it would have
+    }
+    pub fn note_faults() { unsafe { windows_sys::Win32::System::Diagnostics::Debug::SetUnhandledExceptionFilter(Some(on_fault)); } }
+
+    #[repr(C, align(16))]
+    struct Ctx(windows_sys::Win32::System::Diagnostics::Debug::CONTEXT);
+
+    pub fn watch_this_thread(beat: std::sync::Arc<std::sync::atomic::AtomicU64>, started: std::time::Instant) {
+        use windows_sys::Win32::System::Diagnostics::Debug::GetThreadContext;
+        use windows_sys::Win32::System::Threading::{GetCurrentThreadId, OpenThread, ResumeThread, SuspendThread};
+        let tid = unsafe { GetCurrentThreadId() };
+        std::thread::spawn(move || unsafe {
+            // THREAD_SUSPEND_RESUME | THREAD_GET_CONTEXT | THREAD_QUERY_INFORMATION
+            let h = OpenThread(0x0002 | 0x0008 | 0x0040, 0, tid);
+            if h.is_null() { return; }
+            let mut told = false;
+            loop {
+                std::thread::sleep(std::time::Duration::from_millis(1000));
+                let age = (started.elapsed().as_millis() as u64).saturating_sub(beat.load(std::sync::atomic::Ordering::Relaxed));
+                if age < 3000 { told = false; continue; }
+                if age < 8000 || told { continue; }
+                told = true;
+                let mut at = Vec::new();
+                for _ in 0..6 {
+                    if SuspendThread(h) != u32::MAX {
+                        let mut c: Ctx = std::mem::zeroed();
+                        c.0.ContextFlags = 0x0010_0001;   // CONTEXT_CONTROL on x64: instruction and stack pointers
+                        if GetThreadContext(h, &mut c.0) != 0 { at.push(format!("{:#x}", (c.0.Rip as usize).wrapping_sub(base()))); }
+                        ResumeThread(h);
+                    }
+                    std::thread::sleep(std::time::Duration::from_millis(150));
+                }
+                let _ = std::fs::write(crate::sys::data_dir().join("tour-hang.txt"), format!("The window stopped answering for {} seconds. Six samples of where its thread was (offsets into the program, or far outside it when Windows or a driver had it): {}\r\n", age / 1000, at.join(" ")));
+            }
+        });
+    }
+
+    pub fn flash(hwnd: isize) {
+        use windows_sys::Win32::UI::WindowsAndMessaging::{FlashWindowEx, FLASHWINFO};
+        if hwnd == 0 { return; }
+        // FLASHW_TRAY | FLASHW_TIMERNOFG: the taskbar button only, until the window comes to the front
+        let info = FLASHWINFO { cbSize: std::mem::size_of::<FLASHWINFO>() as u32, hwnd: hwnd as HWND, dwFlags: 0x2 | 0xC, uCount: 0, dwTimeout: 0 };
+        unsafe { FlashWindowEx(&info); }
+    }
+
     // ---- CPU layout
     pub fn threads_per_core() -> u32 {
         use windows_sys::Win32::System::SystemInformation::{GetLogicalProcessorInformationEx, SYSTEM_LOGICAL_PROCESSOR_INFORMATION_EX};
@@ -244,6 +306,12 @@ mod imp {
     pub fn open_url(url: &str) -> bool {
         use windows_sys::Win32::UI::Shell::ShellExecuteW;
         if !(url.starts_with("https://") || url.starts_with("http://") || url.starts_with("ms-settings:")) { return false; }
+        // This app runs as administrator. Handing the address to Explorer starts the browser the normal way instead of
+        // as an administrator's program; only if Explorer cannot be started is the address opened directly.
+        if !url.contains('"') && !url.contains(',') {
+            let explorer = std::path::PathBuf::from(std::env::var("SystemRoot").unwrap_or_else(|_| "C:\\Windows".into())).join("explorer.exe");
+            if std::process::Command::new(explorer).arg(url).spawn().is_ok() { return true; }
+        }
         unsafe { ShellExecuteW(null_mut(), wide("open").as_ptr(), wide(url).as_ptr(), null(), null(), 1) as isize > 32 }
     }
 
@@ -306,6 +374,9 @@ mod imp {
     pub fn process_count() -> u32 { std::env::var("EVENTHORIZON_FAKE_COUNTS").ok().and_then(|v| v.split(',').next().and_then(|n| n.parse().ok())).unwrap_or(0) }
     pub fn services_running() -> u32 { std::env::var("EVENTHORIZON_FAKE_COUNTS").ok().and_then(|v| v.split(',').nth(1).and_then(|n| n.parse().ok())).unwrap_or(0) }
     pub fn round_corners(_hwnd: isize) {}
+    pub fn note_faults() {}
+    pub fn watch_this_thread(_beat: std::sync::Arc<std::sync::atomic::AtomicU64>, _started: std::time::Instant) {}
+    pub fn flash(_hwnd: isize) { let _ = std::fs::write("/tmp/eh-flashed.txt", "1"); }
     pub fn threads_per_core() -> u32 { 2 }
     pub fn pin_thread(_cpu: u32) -> bool { true }
     pub fn open_url(url: &str) -> bool { let _ = std::fs::write("/tmp/eh-last-url.txt", url); true }

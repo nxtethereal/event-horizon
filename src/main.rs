@@ -7,6 +7,7 @@ mod bios;
 mod blackhole;
 mod catalog;
 mod catalog_data;
+mod diag;
 mod engine;
 mod games;
 mod gpu;
@@ -31,14 +32,16 @@ mod ui;
 use eframe::egui;
 
 /// A crash leaves a note next to the logs, so it can be looked into afterwards.
-fn crash_note(text: &str) {
+pub fn crash_note(text: &str) {
     let dir = sys::data_dir();
     let _ = std::fs::create_dir_all(&dir);
-    let _ = std::fs::write(dir.join("rust-crash.txt"), format!("Event Horizon {}\r\n{text}\r\n", app::VERSION));
+    let (y, mo, d, h, mi, s) = native::local_now();
+    let _ = std::fs::write(dir.join("rust-crash.txt"), format!("Event Horizon {}, {y:04}-{mo:02}-{d:02} {h:02}:{mi:02}:{s:02}\r\n{text}\r\n", app::VERSION));
 }
 
 fn main() {
     std::panic::set_hook(Box::new(|info| crash_note(&format!("{info}"))));
+    native::note_faults();
     // test hook: run only the mouse link, without a window
     if std::env::var("EVENTHORIZON_LINK_ONLY").is_ok() {
         match omlink::start(panel::ASSETS) { Ok(()) => println!("link at {}", omlink::url()), Err(e) => { println!("link failed: {e}"); return; } }
@@ -54,8 +57,11 @@ fn main() {
         // a windowed program has no console on Windows, so the result also goes next to the logs
         let report = app::App::native_report();
         let _ = std::fs::create_dir_all(sys::data_dir());
-        let _ = std::fs::write(sys::data_dir().join("selftest.txt"), &report);
-        println!("{}", selftest());
+        let logic = selftest();
+        let _ = std::fs::write(sys::data_dir().join("selftest.txt"), format!("{report}\r\n{}\r\n", logic.replace('\n', "\r\n")));
+        println!("{logic}");
+        // on Windows: the same check the window offers under Home > Restore, kept as self-check.txt
+        if cfg!(windows) || std::env::var("EVENTHORIZON_SELFCHECK").is_ok() { let (bad, body) = diag::run_and_save(); println!("{body}"); if bad > 0 { std::process::exit(2); } }
         return;
     }
     if !native::single_instance(std::env::args().any(|a| a == "--updated")) { native::message(app::APP_NAME, &format!("{} is already open.", app::APP_NAME)); return; }

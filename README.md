@@ -21,6 +21,8 @@ The installer is not code-signed, so Windows may show "Windows protected your PC
 | Tools | Games, Startup, Processes, Services, Uninstaller, Cleanup, Browsers |
 | Diagnose | Lab, BIOS |
 
+It reads the hardware first. Dual-CCD Ryzen, laptops, gaming handhelds (ROG Ally and Xbox Ally, Legion Go, MSI Claw and others) and PCs on integrated graphics each get a recommended setup that leaves out what would hurt them, and every held-back option says why.
+
 Left alone unless you opt in under Debloat > Advanced: Secure Boot, TPM, IOMMU, Exploit Protection, boot settings, anti-cheat services, the Windows Update service, the Store and Xbox services.
 
 ## Coming from 1.x
@@ -36,7 +38,7 @@ cargo build --release --target x86_64-pc-windows-gnu
 python3 tools/gen_notices.py
 cp ~/.cargo/registry/src/*/webview2-com-sys-*/x64/WebView2Loader.dll dist/
 cp LICENSE dist/LICENSE.txt
-makensis -DVERSION=2.0.0 installer/eventhorizon.nsi
+makensis -DVERSION=2.1.0 installer/eventhorizon.nsi
 ```
 
 `WebView2Loader.dll` has to sit next to `EventHorizon.exe`. `panel/` holds OpenMouse's control panel as built from its source; `tools/pack_panel.py` regenerates it from an OpenMouse checkout.

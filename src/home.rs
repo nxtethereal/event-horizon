@@ -84,6 +84,11 @@ pub fn recent_runs(max: usize) -> Vec<String> {
 }
 
 pub const WHATS_NEW: &[(&str, &str)] = &[
+    ("Handhelds and integrated graphics", "New in 2.1. Event Horizon now recognises gaming handhelds (ROG Ally and Xbox Ally, Legion Go, MSI Claw, Steam Deck on Windows, GPD, AYANEO and others) and PCs that run on integrated graphics. On a handheld the recommended setup keeps Game Bar (the Xbox button and Xbox mode open through it), hibernate, background apps, the maker's control app and the sensor services, and each of those options says why. PC check adds a handheld section and, for integrated graphics, how much memory is set aside for them. On laptops, hibernate is no longer part of the recommended setup."),
+    ("Check this install", "New in 2.1. Home > Restore has a self-check: it tests the engine, the graphics driver interface, the mouse link, the update server and the program's own files, and shows what passed. Read-only. The result is kept as self-check.txt and goes into the support report."),
+    ("Rests when you do", "New in 2.1. After half a minute without a key or the pointer, with nothing running, the window stops animating and stops redrawing, so an open Event Horizon costs the processor and graphics card nothing. Any input wakes it, and the disc carries on from where it stopped."),
+    ("Taskbar flash", "New in 2.1. A run that finishes while you are in another window flashes the taskbar button."),
+    ("Links open the normal way", "New in 2.1. Web links, and the browser view of the Mouse panel, are handed to Explorer, so your browser is no longer started with this app's administrator rights."),
     ("Rebuilt", "Event Horizon is now a native program written in Rust, with the same tweak engine underneath. Settings, logs and undo journals carry over from 1.6."),
     ("Six sections", "Home, Tweaks, Debloat, Mouse, Tools and Diagnose, each with its tabs across the top, instead of one long list of pages."),
     ("OpenMouse", "The Mouse section carries OpenMouse's control panel for DPI, polling rate, buttons and lift-off distance on supported mice. The link to the mouse runs only while that tab is open: nothing sits in the tray."),
@@ -317,7 +322,7 @@ impl App {
         scan.sort_by_key(|f| (f.page, f.sw));
         files.push(("scan.txt".into(), scan.iter().map(|f| format!("{:<24}{}{}\r\n", f.sw, match self.detected.get(f.sw).map(|s| s.as_str()) { Some("1") => "applied", Some("0") => "not applied", _ => "unknown" }, if self.on(f.sw) { "   ticked" } else { "" })).collect::<String>().into_bytes()));
         files.push(("native.txt".into(), Self::native_report().into_bytes()));
-        for f in ["app-settings.txt", "applied-history.txt", "last-run.txt", "baseline.txt", "counts.txt", "nvidia.log", "nvidia-before.txt", "rust-crash.txt", "games.txt"] { if let Ok(b) = std::fs::read(file(f)) { files.push((f.into(), b)); } }
+        for f in ["app-settings.txt", "applied-history.txt", "last-run.txt", "baseline.txt", "counts.txt", "nvidia.log", "nvidia-before.txt", "rust-crash.txt", "games.txt", "self-check.txt"] { if let Ok(b) = std::fs::read(file(f)) { files.push((f.into(), b)); } }
         // the newest logs, plus the most recent long ones (an apply, a full PC check) even when they are older
         let mut logs: Vec<(String, u64)> = std::fs::read_dir(sys::data_dir()).map(|d| d.flatten().filter_map(|e| { let n = e.file_name().to_string_lossy().into_owned(); if n.starts_with("run-") && n.ends_with(".log") { Some((n, e.metadata().map(|m| m.len()).unwrap_or(0))) } else { None } }).collect()).unwrap_or_default();
         logs.sort_by(|a, b| b.0.cmp(&a.0));
@@ -425,7 +430,81 @@ impl App {
         std::thread::spawn(move || { let _ = tx.send(Fetched::Downloaded(updater::fetch(&info, VERSION))); });
     }
 
+    // ---------------------------------------------------------------- EventHorizon.exe --tour
+    /// Started with --tour: open every tab in turn, wait for whatever it reads, note what it showed in tour.txt, then run
+    /// the self-check and close. Nothing is clicked, so nothing is changed: it is the tabs' own read-outs and no more.
+    /// The file is rewritten at every step, so if the window dies on a tab, the last line names the tab it died on.
+    pub fn tour_step(&mut self, ctx: &egui::Context) {
+        let Some(mut tr) = self.tour.take() else { return };
+        ctx.request_repaint();
+        let now = std::time::Instant::now();
+        tr.beat.store(self.started.elapsed().as_millis() as u64, std::sync::atomic::Ordering::Relaxed);
+        if ctx.input(|i| i.viewport().close_requested()) { tr.save(&format!("STOPPED: the window was closed by hand (its X, Alt+F4 or Windows) on {} > {}", catalog::SECTIONS[tr.s].name, catalog::SECTIONS[tr.s].tabs[tr.t].name)); }
+        if self.intro || !self.boot_scan { tr.since = now; self.tour = Some(tr); return; }
+        if !tr.begun {
+            tr.begun = true; tr.since = now; self.go(0, 0); tr.save("now on: Home > Overview");
+            crate::native::watch_this_thread(tr.beat.clone(), self.started);
+            self.tour = Some(tr); return;
+        }
+        tr.frames += 1;
+        if tr.frames == 3 { tr.save(&format!("now on: {} > {} (drawn)", catalog::SECTIONS[tr.s].name, catalog::SECTIONS[tr.s].tabs[tr.t].name)); }
+        let sec = &catalog::SECTIONS[tr.s];
+        let tab = &sec.tabs[tr.t];
+        let waited = now.duration_since(tr.since).as_secs_f32();
+        // the OpenMouse panel gets twelve seconds after its button is pressed to load and find the mouse
+        let least = if tab.name == "OpenMouse" && tr.extra { 12.0 } else { 2.5 };
+        if waited < least || (self.busy() && waited < 150.0) { self.tour = Some(tr); return; }
+        // three read-outs sit behind a button rather than opening with their tab: press those too (all read-only)
+        if !tr.extra && !self.busy() {
+            tr.extra = true;
+            if tab.name == "OpenMouse" { self.mouse_start(); tr.since = now; self.tour = Some(tr); return; }
+            let run = match tab.name { "PC check" => Some(("System check", "-Report")), "Cleanup" => Some(("Leftover scan", "-CleanScan")), "Restore" => Some(("Vanguard check", "-VanguardCheck")), _ => None };
+            if let Some((mode, arg)) = run { self.run_engine(ctx, mode, arg, false, true); tr.since = now; self.tour = Some(tr); return; }
+        }
+        let mut line = format!("{} > {}: {:.1} s, {} errors{}. Status: {}", sec.name, tab.name, waited, self.errors, if self.busy() { ", STILL BUSY after 150 s" } else { "" }, self.status.replace('\n', " "));
+        if tab.name == "OpenMouse" {
+            line.push_str(&format!(" | link running: {}, panel shown in the window: {}, panel connected: {}, mouse interfaces open: {}", omlink::is_running(), self.web.is_some(), omlink::panel_connected(), omlink::open_devices()));
+            if !self.web_err.is_empty() { line.push_str(&format!(", panel error: {}", self.web_err)); }
+            if !self.mouse_err.is_empty() { line.push_str(&format!(", link error: {}", self.mouse_err)); }
+            if let Ok(list) = omlink::hid_devices() { line.push_str(&format!(", HID interfaces listed: {}", list.len())); }
+        }
+        if let Some(d) = self.dialog.take() { line.push_str(&format!(" | a window was open: {}", match d { Dialog::Info { title, .. } | Dialog::List { title, .. } | Dialog::Confirm { title, .. } => title, _ => "another kind".into() })); }
+        tr.lines.push(line);
+        if tr.t + 1 < sec.tabs.len() { tr.t += 1; } else { tr.s += 1; tr.t = 0; }
+        if tr.s >= catalog::SECTIONS.len() {
+            tr.save("tour finished; running the self-check");
+            let (bad, _) = crate::diag::run_and_save();
+            tr.save(&format!("tour and self-check finished ({bad} self-check failures, see self-check.txt)"));
+            ctx.send_viewport_cmd(egui::ViewportCommand::Close);
+            return;
+        }
+        self.go(tr.s, tr.t);
+        tr.since = now;
+        tr.extra = false;
+        tr.frames = 0;
+        tr.save(&format!("now on: {} > {}", catalog::SECTIONS[tr.s].name, catalog::SECTIONS[tr.s].tabs[tr.t].name));
+        self.tour = Some(tr);
+    }
+
+    /// Home > Restore > Check this install: the self-check runs off the window's thread and reports when it is done.
+    pub fn start_self_check(&mut self, ctx: &egui::Context) {
+        if self.diag_rx.is_some() { return; }
+        let (tx, rx) = std::sync::mpsc::channel();
+        let ctx = ctx.clone();
+        std::thread::spawn(move || { let _ = tx.send(crate::diag::run_and_save()); ctx.request_repaint(); });
+        self.diag_rx = Some(rx);
+        self.status = "Checking this install: the engine, the driver interface, the mouse link and the update server. Nothing is changed.".into();
+    }
+    fn diag_pump(&mut self) {
+        let Some(rx) = &self.diag_rx else { return };
+        let Ok((bad, body)) = rx.try_recv() else { return };
+        self.diag_rx = None;
+        self.status = if bad == 0 { "Self-check finished: nothing failed. Saved as self-check.txt next to the logs.".into() } else { format!("Self-check finished: {bad} failed. Saved as self-check.txt next to the logs.") };
+        self.dialog = Some(Dialog::Info { title: if bad == 0 { "Self-check: all good".into() } else { format!("Self-check: {bad} failed") }, text: body.replace("\r\n", "\n") });
+    }
+
     pub fn update_pump(&mut self, ctx: &egui::Context) {
+        self.diag_pump();
         let Some((manual, rx)) = &self.update_rx else { return };
         let Ok(got) = rx.try_recv() else { return };
         let manual = *manual;
@@ -492,4 +571,17 @@ pub fn self_test() -> String {
     if sys::ticks_day(639_330_624_000_000_000) != "17 Dec" { bad.push("stamp to day"); }
     if journal_when("undo-20261217-075951-414-4649.json").as_deref() != Some("17 Dec 2026, 07:59") || journal_when("undo-latest.json").is_some() { bad.push("journal name"); }
     if bad.is_empty() { "run records, zip: 7 of 7 ok".into() } else { format!("run records FAILED: {}", bad.join(", ")) }
+}
+
+/// Where a --tour has got to.
+pub struct Tour { pub s: usize, pub t: usize, pub since: std::time::Instant, pub begun: bool, pub extra: bool, pub frames: u32, pub beat: std::sync::Arc<std::sync::atomic::AtomicU64>, pub lines: Vec<String> }
+impl Tour {
+    pub fn new() -> Self { Tour { s: 0, t: 0, since: std::time::Instant::now(), begun: false, extra: false, frames: 0, beat: Default::default(), lines: Vec::new() } }
+    pub fn save(&self, last: &str) {
+        let mut body = format!("{APP_NAME} {VERSION} tour\r\n");
+        for l in &self.lines { body.push_str(l); body.push_str("\r\n"); }
+        body.push_str(last); body.push_str("\r\n");
+        let _ = std::fs::create_dir_all(sys::data_dir());
+        let _ = std::fs::write(sys::data_dir().join("tour.txt"), body);
+    }
 }

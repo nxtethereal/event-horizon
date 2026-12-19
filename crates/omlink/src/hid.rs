@@ -2,7 +2,8 @@
 //
 // This file is src/hid.rs from OpenMouse Bridge 1.0.5 (https://github.com/OpenMouse-Project/OpenMouse-Bridge),
 // Copyright (c) the OpenMouse Project, used under the MIT licence its Cargo.toml declares. It is kept as it was
-// written so that devices behave here exactly as they do behind the real Bridge. Two things differ: its unit
+// written so that devices behave here exactly as they do behind the real Bridge. Three things differ: a device
+// with no serial number is grouped by its physical USB device (see `physical_device`), its unit
 // tests are not carried over, and `crate::drivers` is the small stand-in in lib.rs (this app has no native
 // drivers of its own competing for the device).
 
@@ -1478,10 +1479,15 @@ fn grouped_device_key(
     // interface's OS-assigned parent instance; anything else stays apart by path.
     let serial = serial.filter(|serial| !serial.is_empty());
     let interface = collection_interface(path);
-    let (kind, identity) = match (serial, &interface) {
-        (Some(serial), _) => (1, serial.as_bytes()),
-        (None, Some(interface)) => (2, interface.as_bytes()),
-        (None, None) => (0, path),
+    // Event Horizon change: a device with no serial is grouped by the USB device its
+    // interfaces hang off, so a mouse whose dongle shows Windows three HID interfaces
+    // is one candidate (one card in the panel), as a device with a serial already is.
+    let physical = if serial.is_none() { physical_device(path) } else { None };
+    let (kind, identity) = match (serial, &physical, &interface) {
+        (Some(serial), _, _) => (1, serial.as_bytes()),
+        (None, Some(physical), _) => (3, physical.as_bytes()),
+        (None, None, Some(interface)) => (2, interface.as_bytes()),
+        (None, None, None) => (0, path),
     };
     let mut key = Vec::with_capacity(13 + identity.len());
     key.extend_from_slice(&vendor_id.to_le_bytes());
@@ -1568,6 +1574,69 @@ fn report_paths(layouts: &[&ReportLayout], report_id: u8, feature: bool) -> Vec<
     } else {
         declared
     }
+}
+
+/// Event Horizon addition. The device-tree id of the physical device a HID path belongs to:
+/// the first ancestor that is neither a HID node nor one interface of a composite USB device.
+/// None when Windows cannot say (and always off Windows), which leaves the grouping as it was.
+#[cfg(windows)]
+fn physical_device(path: &[u8]) -> Option<String> {
+    #[link(name = "cfgmgr32")]
+    unsafe extern "system" {
+        fn CM_Locate_DevNodeW(dev_inst: *mut u32, device_id: *const u16, flags: u32) -> u32;
+        fn CM_Get_Parent(parent: *mut u32, dev_inst: u32, flags: u32) -> u32;
+        fn CM_Get_Device_IDW(dev_inst: u32, buffer: *mut u16, len: u32, flags: u32) -> u32;
+    }
+    static CACHE: OnceLock<Mutex<HashMap<Vec<u8>, Option<String>>>> = OnceLock::new();
+    let cache = CACHE.get_or_init(|| Mutex::new(HashMap::new()));
+    if let Some(hit) = cache.lock().ok().and_then(|c| c.get(path).cloned()) {
+        return hit;
+    }
+    let found = (|| {
+        // \\?\hid#vid_1532&pid_00c1&mi_00#8&2a5b1c3&0&0000#{guid}  ->  HID\VID_1532&PID_00C1&MI_00\8&2A5B1C3&0&0000
+        let text = std::str::from_utf8(path).ok()?;
+        let text = text.strip_prefix(r"\\?\")?;
+        let text = &text[..text.rfind("#{")?];
+        let id: Vec<u16> = text.replace('#', "\\").encode_utf16().chain(std::iter::once(0)).collect();
+        let name = |node: u32| -> Option<String> {
+            let mut buffer = [0u16; 512];
+            if unsafe { CM_Get_Device_IDW(node, buffer.as_mut_ptr(), buffer.len() as u32, 0) } != 0 {
+                return None;
+            }
+            let end = buffer.iter().position(|&c| c == 0).unwrap_or(buffer.len());
+            Some(String::from_utf16_lossy(&buffer[..end]).to_ascii_uppercase())
+        };
+        let mut node = 0u32;
+        if unsafe { CM_Locate_DevNodeW(&mut node, id.as_ptr(), 0) } != 0 {
+            return None;
+        }
+        for _ in 0..6 {
+            let mut parent = 0u32;
+            if unsafe { CM_Get_Parent(&mut parent, node, 0) } != 0 {
+                return None;
+            }
+            let parent_id = name(parent)?;
+            if parent_id.starts_with("HID\\") || parent_id.contains("&MI_") || parent_id.contains("&COL") {
+                node = parent;
+                continue;
+            }
+            // only real buses: a virtual or root-enumerated parent says nothing about which device this is
+            return (parent_id.starts_with("USB\\")).then_some(parent_id);
+        }
+        None
+    })();
+    if let Ok(mut c) = cache.lock() {
+        if c.len() > 512 {
+            c.clear();
+        }
+        c.insert(path.to_vec(), found.clone());
+    }
+    found
+}
+
+#[cfg(not(windows))]
+fn physical_device(_path: &[u8]) -> Option<String> {
+    None
 }
 
 fn collection_interface(path: &[u8]) -> Option<String> {

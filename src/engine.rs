@@ -83,7 +83,8 @@ pub fn self_test() -> String {
     if bad.is_empty() { "engine command quoting: 8 of 8 ok".into() } else { format!("engine command quoting FAILED: {}", bad.join(", ")) }
 }
 
-pub fn start(ctx: &egui::Context, mode: &str, args: &str) -> Result<Run, String> {
+/// The PowerShell command line for one engine call.
+fn command(args: &str) -> Result<Command, String> {
     let engine = extract().map_err(|e| format!("Could not prepare the engine: {e}"))?;
     #[cfg_attr(not(windows), allow(unused_variables))]
     let script = format!("try{{[Console]::OutputEncoding=[Text.Encoding]::UTF8}}catch{{}}; & {} {}", q(&engine.display().to_string()), args.trim());
@@ -101,6 +102,32 @@ pub fn start(ctx: &egui::Context, mode: &str, args: &str) -> Result<Run, String>
         cmd.args(["-NoProfile", "-ExecutionPolicy", "Bypass", "-Command", &plain]);
     }
     cmd.env("EVENTHORIZON_APP", "1").stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped());
+    Ok(cmd)
+}
+
+/// Runs the engine and waits for it: for the self-check, which has no window to hand lines to.
+/// Returns what it printed (standard output, then anything on the error stream) or why it could not run.
+pub fn run_blocking(args: &str, secs: u64) -> Result<(Vec<String>, Vec<String>), String> {
+    let mut child = command(args)?.spawn().map_err(|e| format!("Could not start PowerShell: {e}"))?;
+    let (out, err) = (child.stdout.take(), child.stderr.take());
+    let read = |s: Option<Box<dyn std::io::Read + Send>>| std::thread::spawn(move || {
+        let mut v = Vec::new();
+        if let Some(s) = s { for line in BufReader::new(s).split(b'\n').flatten() { let l = String::from_utf8_lossy(&line).trim_end().to_owned(); if !l.is_empty() { v.push(l); } } }
+        v
+    });
+    let t_out = read(out.map(|o| Box::new(o) as Box<dyn std::io::Read + Send>));
+    let t_err = read(err.map(|e| Box::new(e) as Box<dyn std::io::Read + Send>));
+    let started = std::time::Instant::now();
+    loop {
+        match child.try_wait() { Ok(Some(_)) => break, Ok(None) => {}, Err(e) => return Err(format!("Lost track of PowerShell: {e}")) }
+        if started.elapsed().as_secs() >= secs { let _ = child.kill(); let _ = child.wait(); return Err(format!("PowerShell did not finish within {secs} seconds")); }
+        std::thread::sleep(std::time::Duration::from_millis(50));
+    }
+    Ok((t_out.join().unwrap_or_default(), t_err.join().unwrap_or_default()))
+}
+
+pub fn start(ctx: &egui::Context, mode: &str, args: &str) -> Result<Run, String> {
+    let mut cmd = command(args)?;
     let mut child = cmd.spawn().map_err(|e| format!("Could not start PowerShell: {e}"))?;
     let (tx, rx) = channel();
     let out = child.stdout.take();

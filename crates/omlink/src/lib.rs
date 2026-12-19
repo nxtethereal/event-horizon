@@ -45,6 +45,16 @@ static STARTED: OnceLock<Instant> = OnceLock::new();
 pub fn is_running() -> bool { RUNNING.lock().unwrap_or_else(|p| p.into_inner()).is_some() }
 pub fn url() -> String { format!("http://127.0.0.1:{PORT}/") }
 /// How many devices the panel has open right now.
+/// Every HID interface Windows lists, as "vvvv:pppp product", one line per device. Read-only: nothing is opened.
+pub fn hid_devices() -> Result<Vec<String>, String> {
+    let api = hidapi::HidApi::new().map_err(|e| e.to_string())?;
+    let mut seen = std::collections::BTreeSet::new();
+    for d in api.device_list() {
+        seen.insert(format!("{:04x}:{:04x} {}", d.vendor_id(), d.product_id(), d.product_string().unwrap_or("").trim()));
+    }
+    Ok(seen.into_iter().collect())
+}
+
 pub fn open_devices() -> usize { hid::active_devices().len() }
 pub fn panel_connected() -> bool { hid::client_session_active() }
 

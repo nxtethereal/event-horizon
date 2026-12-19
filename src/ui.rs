@@ -10,15 +10,22 @@ use eframe::egui::{self, Align, Align2, Color32, CursorIcon, Frame, Id, Layout, 
 const RAIL_W: f32 = 212.0;
 const BANNER_H: f32 = 88.0;
 
+/// Seconds without a key or the pointer before the window stops animating.
+const REST_AFTER_SECS: u64 = 30;
+
 impl eframe::App for App {
     fn clear_color(&self, _v: &egui::Visuals) -> [f32; 4] { [8.0 / 255.0, 10.0 / 255.0, 13.0 / 255.0, 1.0] }
 
-    fn on_exit(&mut self, _gl: Option<&eframe::glow::Context>) { self.save_settings(); }
+    fn on_exit(&mut self, _gl: Option<&eframe::glow::Context>) {
+        if let Some(tr) = &self.tour { tr.save(&format!("STOPPED: the window was closed before the tour finished, on {} > {}", catalog::SECTIONS[tr.s].name, catalog::SECTIONS[tr.s].tabs[tr.t].name)); }
+        self.save_settings();
+    }
 
     fn update(&mut self, ctx: &egui::Context, frame: &mut eframe::Frame) {
         self.pump(ctx);
         self.nv_pump();
         self.update_pump(ctx);
+        self.tour_step(ctx);
         // where the window is, for next time
         let vp = ctx.input(|i| i.viewport().clone());
         let (maxed, mini) = (vp.maximized.unwrap_or(false), vp.minimized.unwrap_or(false));
@@ -31,7 +38,17 @@ impl eframe::App for App {
             self.shortcuts(ctx);
         }
         if self.hwnd == 0 { self.hwnd = crate::webpanel::hwnd_of(frame); crate::native::round_corners(self.hwnd); }
-        let t = self.started.elapsed().as_secs_f32();
+        // The clock the disc and the stars turn on. It advances by drawn time only (a long gap counts as a quarter second),
+        // and after half a minute without input, with nothing running, the window rests: nothing moves and nothing is
+        // redrawn until the pointer or a key wakes it. An open tweak tool should not keep the graphics card busy.
+        let now = std::time::Instant::now();
+        if ctx.input(|i| !i.events.is_empty() || i.pointer.any_down()) { self.last_input = now; }
+        let waiting = self.busy() || self.intro || self.diag_rx.is_some() || self.update_rx.is_some() || self.poll_rx.is_some() || !self.local.is_empty() || self.tour.is_some() || self.dialog.is_some();
+        self.resting = !waiting && now.duration_since(self.last_input).as_secs() >= REST_AFTER_SECS;
+        let dt = now.duration_since(self.anim_last).as_secs_f32();
+        self.anim_last = now;
+        if !self.resting { self.anim_t += dt.min(0.25); }
+        let t = self.anim_t;
         if self.ram_read.elapsed().as_secs() >= 3 { let (g, p) = sys::ram(); self.ram_gb = g.max(self.ram_gb); self.ram_pct = p; self.ram_read = std::time::Instant::now(); }
 
         // first scan starts by itself once the opening is out of the way
@@ -59,11 +76,11 @@ impl eframe::App for App {
             if skip && self.intro_skip_at.is_none() && intro_t < 2.15 && self.intro_frozen.is_none() { self.intro_skip_at = Some(t); }
             if shown >= 1.0 && self.intro_frozen.is_none() { self.intro = false; }
             ctx.request_repaint();
-        } else if self.busy() || ctx.input(|i| i.focused) {
+        } else if self.busy() || (ctx.input(|i| i.focused) && !self.resting) {
             // in front: every frame, paced by the display, so the disc turns smoothly (a timer here is what made it stutter)
             ctx.request_repaint();
         } else {
-            ctx.request_repaint_after(std::time::Duration::from_millis(2000));  // in the background: nothing moves, nothing is drawn
+            ctx.request_repaint_after(std::time::Duration::from_millis(2000));  // in the background or resting: nothing moves, nothing is drawn
         }
     }
 }
@@ -425,7 +442,10 @@ impl App {
                 let r = app.restart_count();
                 let display = app.display_line();
                 for (k, v) in [("Ticked to apply", format!("{n} option{}", if n == 1 { "" } else { "s" })), ("Need a restart", r.to_string()), ("Display", display), ("Last applied", app.runs.first().map(|r| r.split("   ").next().unwrap_or("").to_owned()).unwrap_or_else(|| "Never".into())), ("Before first Apply", app.baseline_text()),
-                               ("Graphics", match app.gpu_vendor.as_str() { "nvidia" => "NVIDIA options shown".to_owned(), "amd" => "AMD options shown".to_owned(), _ => "no vendor-specific options".to_owned() }),
+                               ("This PC", if app.hw_is("handheld") { format!("{}: Game Bar, hibernate and the maker's app are kept", app.hw.get("handheldname").map(|s| s.as_str()).unwrap_or("handheld")) }
+                                           else if app.hw_is("laptop") { "laptop: power plan and hibernate are kept".to_owned() } else if app.ever_scanned { "desktop".to_owned() } else { "not scanned yet".to_owned() }),
+                               ("Graphics", { let v = match app.gpu_vendor.as_str() { "nvidia" => "NVIDIA options shown", "amd" => "AMD options shown", "intel" => "Intel: no vendor-specific options", _ => "no vendor-specific options" };
+                                              if app.hw_is("igpu") { format!("integrated, shares the PC's memory \u{b7} {v}") } else { v.to_owned() } }),
                                ("Processor", match app.cpu_class { "x3d-single" => "single-CCD X3D: nothing to steer".to_owned(), "x3d-dual" | "x3d-dualcache" => "dual-CCD X3D: stays on Balanced, Game Bar kept".to_owned(), "ryzen-park" => "dual-CCD Ryzen: stays on Balanced".to_owned(), _ => "no special handling".to_owned() })] {
                     let (r, _) = ui.allocate_exact_size(Vec2::new(ui.available_width(), 22.0), Sense::hover());
                     ui.painter().text(Pos2::new(r.left(), r.center().y), Align2::LEFT_CENTER, k, ui_font(12.0), FAINT);

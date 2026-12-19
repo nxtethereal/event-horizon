@@ -5,7 +5,7 @@ use eframe::egui::{self, Color32};
 use std::collections::{HashMap, HashSet};
 use std::time::Instant;
 
-pub const VERSION: &str = "2.0";
+pub const VERSION: &str = "2.1";
 pub const APP_NAME: &str = "Event Horizon";
 /// A test build that is not a release: says so in the corner, and writes its read-out file at start.
 pub const PREVIEW: bool = false;
@@ -110,6 +110,14 @@ pub struct App {
     pub auto_close: bool,
     pub update: Option<crate::updater::Info>,
     pub update_rx: Option<(bool, std::sync::mpsc::Receiver<crate::home::Fetched>)>,
+    /// The animation clock: it only runs while frames are being drawn, so the disc never jumps after a pause.
+    pub anim_t: f32,
+    pub anim_last: Instant,
+    pub last_input: Instant,
+    pub resting: bool,
+    /// --tour: the window walks through every tab by itself and writes down what each one showed.
+    pub tour: Option<crate::home::Tour>,
+    pub diag_rx: Option<std::sync::mpsc::Receiver<(usize, String)>>,
     pub update_asked: bool,
     pub whats_new_due: bool,
     pub win_rect: Option<[f32; 4]>,
@@ -176,7 +184,7 @@ impl App {
             match_close: HashSet::new(), match_extra: HashSet::new(), match_rec: false,
             svc_listed: false, svc_all: false, svc_filter: String::new(), clean_pick: HashMap::new(), app_listed: false, app_filter: String::new(), app_done_name: String::new(), app_done_sid: String::new(),
             snap_before: None, snap_after: None, snap_forecast: None, run_switches: Vec::new(), restart_pending: false, restart_result: None, drift: Vec::new(), drift_checked: false,
-            counts_recorded: false, counts: Vec::new(), live_counts: (0, 0), live_read: None, runs: Vec::new(), baseline: None, auto_apply: { let a: Vec<String> = std::env::args().collect(); if a.len() == 3 && a[1] == "--apply" { Some(a[2].clone()) } else { None } }, auto_close: false, update: None, update_rx: None, update_asked: false, whats_new_due: false, win_rect: None, win_max: false, focus_search: false,
+            counts_recorded: false, counts: Vec::new(), live_counts: (0, 0), live_read: None, runs: Vec::new(), baseline: None, auto_apply: { let a: Vec<String> = std::env::args().collect(); if a.len() == 3 && a[1] == "--apply" { Some(a[2].clone()) } else { None } }, auto_close: false, update: None, update_rx: None, diag_rx: None, tour: if std::env::args().any(|a| a == "--tour") { Some(crate::home::Tour::new()) } else { None }, anim_t: 0.0, anim_last: Instant::now(), last_input: Instant::now(), resting: false, update_asked: false, whats_new_due: false, win_rect: None, win_max: false, focus_search: false,
             nv: None, nv_rx: None, nv_note: (String::new(), theme::MUTED), display: None, display_read: Instant::now(), local: HashMap::new(),
             bios_rows: Vec::new(), bios_ran: false, startup: Vec::new(), startup_read: false, startup_tasks_due: false, games: Vec::new(), games_read: false, hwnd: 0,
             mouse_on: false, mouse_err: String::new(), web: None, web_rect: None, web_err: String::new(), poll_rx: None, poll_text: String::new(), poll_hz: 0.0, budget_fps: 400.0, budget_rate: 1000.0,
@@ -395,6 +403,8 @@ impl App {
 
     fn finished(&mut self, ctx: &egui::Context) {
         let sticky = self.sticky.take();
+        // a run that ended while the window was behind something else: the taskbar button says so
+        if self.mode != "Scan" && !ctx.input(|i| i.focused) { crate::native::flash(self.hwnd); }
         if self.errors > 0 && self.mode != "Scan" { self.console_open = true; }   // something failed: the log is where it says what
         self.finished_run(ctx);
         if let Some(s) = sticky { self.status = s; }
@@ -541,6 +551,7 @@ impl App {
     /// Is this option part of the recommended setup on THIS PC? The string is why a recommended one is held back.
     pub fn wanted_here(&self, f: &Feature) -> (bool, Option<String>) {
         let laptop = self.hw_is("laptop");
+        let handheld = self.hw_is("handheld");
         let dual = self.hw_is("dualccd") || self.steer_cpu();
         let hdd = self.hw_is("hdd");
         let wired = self.network() == "wired";
@@ -548,6 +559,14 @@ impl App {
         let low_mem = (ram > 0.0 && ram < 16.0) || hdd;
         let no = |why: &str| (false, Some(why.to_owned()));
         match f.sw {
+            // a handheld is a battery PC whose buttons, quick settings and power limit hang off software a desktop can lose
+            "NoGameBar" if handheld => no("handheld: the Xbox button and Xbox mode need Game Bar"),
+            "NoHibernate" if handheld => no("handheld: sleep drains the battery, hibernate does not"),
+            "NoHibernate" if laptop => no("laptop: saves your work when the battery runs out"),
+            "NoBackgroundApps" if handheld => no("handheld: the maker's app works in the background"),
+            "NoVendorBloat" if handheld => no("handheld: keeps the maker's control app installable"),
+            "UsbLpm" if handheld => no("handheld: costs battery"),
+            "KeepPowerPlan" if handheld => no("handheld: the maker's app owns the power mode"),
             "KeepPowerPlan" if laptop => no("laptop: keeps your own power plan for battery life"),
             "KeepPowerPlan" if dual => no("dual-CCD Ryzen has to stay on Balanced"),
             "Reg_powerthrottle" if laptop && f.rec => no("laptop: costs battery"),
@@ -591,9 +610,10 @@ impl App {
         let ram = self.hw_ram();
         let hw = format!("{}  \u{b7}  {} GB RAM  \u{b7}  {}  \u{b7}  {}{}", sys::short_cpu(&self.cpu),
             if ram > 0.0 { format!("{ram:.0}") } else { self.ram_gb.to_string() },
-            if self.hw_is("laptop") { "laptop" } else { "desktop" },
+            if self.hw_is("handheld") { self.hw.get("handheldname").map(|n| format!("handheld ({n})")).unwrap_or_else(|| "handheld".into()) }
+            else if self.hw_is("laptop") { "laptop".into() } else { "desktop".into() },
             match self.network() { "wired" => "wired", "wifi" => "Wi-Fi", _ => "no network" },
-            if self.hw_is("hdd") { "  \u{b7}  hard-disk system drive" } else { "" });
+            if self.hw_is("hdd") { "  \u{b7}  hard-disk system drive" } else if self.hw_is("igpu") { "  \u{b7}  integrated graphics" } else { "" });
         self.dialog = Some(Dialog::Recommend { hw, apply, already, held });
     }
 
@@ -604,6 +624,17 @@ impl App {
         if self.ram_gb > 0 && self.ram_gb < 16 {
             for sw in ["NoSysMain", "NoMemoryCompression"] { self.notes.insert(sw, ("KEPT: UNDER 16 GB".into(), theme::WARN)); }
         }
+        if self.hw_is("handheld") {
+            for (sw, why) in [("NoGameBar", "HANDHELD: XBOX BUTTON AND XBOX MODE NEED GAME BAR"), ("NoHibernate", "HANDHELD: HIBERNATE IS THE ZERO-DRAIN PAUSE"),
+                ("NoBackgroundApps", "HANDHELD: THE MAKER'S APP RUNS IN THE BACKGROUND"), ("NoVendorBloat", "HANDHELD: KEEPS THE MAKER'S APP INSTALLABLE"),
+                ("NoTouchKeyboard", "HANDHELD: THE TOUCH SCREEN NEEDS IT"), ("NoBluetooth", "HANDHELD: CONTROLLERS AND EARBUDS"),
+                ("UsbLpm", "HANDHELD: COSTS BATTERY"), ("KeepPowerPlan", "HANDHELD: THE MAKER'S APP OWNS THE POWER MODE")] {
+                self.notes.insert(sw, (why.into(), theme::WARN));
+            }
+        } else if self.hw_is("laptop") {
+            self.notes.insert("NoHibernate", ("LAPTOP: SAVES YOUR WORK ON LOW BATTERY".into(), theme::WARN));
+        }
+        if self.hw_is("igpu") { self.notes.insert("AmdUlps", ("INTEGRATED GRAPHICS: NOTHING FOR IT TO DO".into(), theme::FAINT)); }
         if self.steer_cpu() {
             self.notes.insert("NoGameBar", ("SKIPPED: DUAL-CCD RYZEN NEEDS GAME BAR".into(), theme::WARN));
             self.notes.insert("KeepPowerPlan", ("BLOCKED: DUAL-CCD RYZEN STAYS ON BALANCED".into(), theme::WARN));
