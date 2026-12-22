@@ -25,6 +25,8 @@ mod startup;
 mod webpanel;
 mod sys;
 mod theme;
+mod runs;
+mod finder;
 mod updater;
 mod tools;
 mod ui;
@@ -55,6 +57,7 @@ fn main() {
     // the checks that need no window: value editing, share codes, start-up flags
     if std::env::args().any(|a| a == "--selftest") {
         // a windowed program has no console on Windows, so the result also goes next to the logs
+        let _ = native::lock_down(&sys::data_dir());
         let report = app::App::native_report();
         let _ = std::fs::create_dir_all(sys::data_dir());
         let logic = selftest();
@@ -65,7 +68,10 @@ fn main() {
         return;
     }
     if !native::single_instance(std::env::args().any(|a| a == "--updated")) { native::message(app::APP_NAME, &format!("{} is already open.", app::APP_NAME)); return; }
+    // administrators only from here on: the engine script, undo journals and updates in this folder are used as administrator
+    if let Err(e) = native::lock_down(&sys::data_dir()) { let _ = std::fs::write(sys::data_dir().join("folder-note.txt"), format!("The folder could not be limited to administrators ({e}).\r\n")); } else { let _ = std::fs::remove_file(sys::data_dir().join("folder-note.txt")); }
     home::prune_logs(60);
+    updater::clear_downloads();
     // preview builds leave a read-out of what the Windows-only parts detected next to the logs, so they can be checked
     if app::PREVIEW { std::thread::spawn(|| { let _ = std::fs::create_dir_all(sys::data_dir()); let _ = std::fs::write(sys::data_dir().join("preview-readout.txt"), app::App::native_report()); }); }
     if let Err(e) = run() { crash_note(&format!("The window could not be created: {e}")); }
@@ -85,5 +91,5 @@ fn run() -> eframe::Result<()> {
 }
 
 pub fn selftest() -> String {
-    [games::self_test(), share::self_test(), startup::self_test(), bios::self_test(), nvidia::self_test(), labtools::self_test(), updater::self_test(), home::self_test(), engine::self_test()].join("\n")
+    [games::self_test(), share::self_test(), startup::self_test(), bios::self_test(), nvidia::self_test(), labtools::self_test(), updater::self_test(), home::self_test(), runs::self_test(), finder::self_test(), engine::self_test()].join("\n")
 }

@@ -4,10 +4,10 @@ use crate::pages::action_card;
 use crate::theme::{self, *};
 use crate::theme::Kind as Btn;
 use crate::sys;
-use eframe::egui::{self, Align2, Color32, CursorIcon, Id, Pos2, Rect, RichText, Sense, Stroke, StrokeKind, Ui, UiBuilder, Vec2};
+use eframe::egui::{self, Align2, CursorIcon, Id, Pos2, Rect, RichText, Sense, Stroke, StrokeKind, Ui, UiBuilder, Vec2};
 
 pub fn pretty(bytes: f64) -> String {
-    if bytes >= 1073741824.0 { format!("{:.1} GB", bytes / 1073741824.0) } else if bytes >= 1048576.0 { format!("{:.0} MB", bytes / 1048576.0) } else if bytes > 0.0 { format!("{:.0} KB", (bytes / 1024.0).max(1.0)) } else { "0 MB".into() }
+    if bytes >= 1099511627776.0 { format!("{:.2} TB", bytes / 1099511627776.0) } else if bytes >= 1073741824.0 { format!("{:.1} GB", bytes / 1073741824.0) } else if bytes >= 1048576.0 { format!("{:.0} MB", bytes / 1048576.0) } else if bytes > 0.0 { format!("{:.0} KB", (bytes / 1024.0).max(1.0)) } else { "0 MB".into() }
 }
 
 /// (id, title, what it is, ticked by default, cannot be undone)
@@ -88,9 +88,14 @@ impl App {
             let free = !app.busy();
             let rows: Vec<Vec<String>> = app.rows("SVC").iter().filter(|f| f.len() >= 6).cloned().collect();
             let running = |f: &Vec<String>| f[3] == "1";
-            let off_here = |f: &Vec<String>| f[4] == "1" && f[3] != "1";
-            let safe: Vec<&Vec<String>> = rows.iter().filter(|f| f[2] == "safe" && running(f)).collect();
-            let opt: Vec<&Vec<String>> = rows.iter().filter(|f| f[2] == "opt" && running(f)).collect();
+            // switched off, but Windows keeps it alive until the next restart
+            let pending = |f: &Vec<String>| f.get(6).map(|p| p == "1").unwrap_or(false);
+            let off_here = |f: &Vec<String>| f[4] == "1" && (f[3] != "1" || pending(f));
+            // what this PC uses it for right now ("a virtual machine or WSL is installed"); empty = nothing found
+            let in_use = |f: &Vec<String>| f.get(7).map(|s| s.trim().to_owned()).unwrap_or_default();
+            let safe: Vec<&Vec<String>> = rows.iter().filter(|f| f[2] == "safe" && running(f) && !pending(f)).collect();
+            let opt: Vec<&Vec<String>> = rows.iter().filter(|f| f[2] == "opt" && running(f) && !pending(f) && in_use(f).is_empty()).collect();
+            let held = rows.iter().filter(|f| f[2] == "opt" && running(f) && !pending(f) && !in_use(f).is_empty()).count();
             let ok_name = |n: &str| !n.contains([',', '"', '`']);   // a comma would split one name into two
             ui.allocate_ui_with_layout(Vec2::new(ui.available_width(), 34.0), egui::Layout::left_to_right(egui::Align::Center), |ui| {
                 find_box(ui, &mut app.svc_filter, "Find a service");
@@ -104,7 +109,7 @@ impl App {
                 if !opt.is_empty() && theme::button(ui, &format!("Turn off all {} optional", opt.len()), Btn::Plain, free, 0.0).clicked() {
                     let names: Vec<String> = opt.iter().map(|f| f[0].clone()).collect();
                     let list: Vec<String> = opt.iter().take(14).map(|f| format!("  \u{b7} {}", f[5])).collect();
-                    if names.iter().all(|n| ok_name(n)) { app.ask_engine("Turn off optional services", &format!("Turn off all {} optional services?\n\nThese are the features that stop working:\n{}{}\n\nEach can be turned back on from this tab.", names.len(), list.join("\n"), if opt.len() > 14 { "\n  \u{b7} and more" } else { "" }), "Turn off", true, "Service switch", &format!("-SvcOff {}", crate::engine::q(&names.join(",")))); }
+                    if names.iter().all(|n| ok_name(n)) { app.ask_engine("Turn off optional services", &format!("Turn off all {} optional services?\n\nThese are the features that stop working:\n{}{}{}\n\nEach can be turned back on from this tab.", names.len(), list.join("\n"), if opt.len() > 14 { "\n  \u{b7} and more" } else { "" }, if held > 0 { format!("\n\n{held} more {} left on because this PC uses {}. The list says what for.", if held == 1 { "is" } else { "are" }, if held == 1 { "it" } else { "them" }) } else { String::new() }), "Turn off", true, "Service switch", &format!("-SvcOff {}", crate::engine::q(&names.join(",")))); }
                     else { app.status = "A service has an unusual name. Turn them off one at a time instead.".into(); }
                 }
             });
@@ -119,19 +124,21 @@ impl App {
             let mut shown: Vec<&Vec<String>> = rows.iter().filter(|f| (app.svc_all || f[2] != "keep" || off_here(f)) && (q.is_empty() || format!("{} {} {}", f[0], f[1], f[5]).to_lowercase().contains(&q))).collect();
             shown.sort_by_key(|f| (rank(f), f[1].to_lowercase()));
             if shown.is_empty() { ui.label(RichText::new(if app.busy() { "Reading..." } else if rows.is_empty() { "Nothing listed yet. Press Refresh." } else { "Nothing to show. Switch to \"Show: all running\" to see the services Windows needs." }).font(ui_font(12.5)).color(FAINT)); }
-            let mut act: Option<(bool, String, String, String)> = None;
+            let mut act: Option<(bool, String, String, String, String)> = None;
             for f in shown {
                 let title = if f[1].is_empty() || f[1].eq_ignore_ascii_case(&f[0]) { f[0].clone() } else { f[1].clone() };
                 let kind = match f[2].as_str() { "safe" => "Not needed", "opt" => "Optional", "third" => "Third-party", _ => "Needed" };
-                let sub = format!("{kind}  \u{b7}  {}{}", f[5], if off_here(f) { "  \u{b7}  turned off here" } else { "" });
+                let used = in_use(f);
+                let sub = if !used.is_empty() && !off_here(f) { format!("{kind}, in use: {used}  \u{b7}  {}", f[5]) } else { format!("{kind}  \u{b7}  {}{}", f[5], if off_here(f) && pending(f) { "  \u{b7}  turned off, stops at the next restart" } else if off_here(f) { "  \u{b7}  turned off here" } else { "" }) };
                 let on = off_here(f);
                 let button = if f[2] == "keep" && !on { None } else { Some((if on { "Turn on" } else { "Turn off" }, free)) };
-                if list_row(ui, Id::new(("svc", &f[0])), &title, &sub, "", button, "needed by Windows") { act = Some((on, f[0].clone(), title, f[2].clone())); }
+                if list_row(ui, Id::new(("svc", &f[0])), &title, &sub, "", button, "needed by Windows") { act = Some((on, f[0].clone(), title, f[2].clone(), used)); }
                 ui.add_space(6.0);
             }
-            if let Some((on, name, title, tier)) = act {
+            if let Some((on, name, title, tier, used)) = act {
                 let arg = format!("{} {}", if on { "-SvcOn" } else { "-SvcOff" }, crate::engine::q(&name));
                 if !on && tier == "third" { app.ask_engine("Third-party service", &format!("Turn off {title}?\n\nIt was installed by a program, not by Windows, and that program may stop working properly. It can be turned back on from this tab."), "Turn off", false, "Service switch", &arg); }
+                else if !on && !used.is_empty() { app.ask_engine("Service in use", &format!("Turn off {title}?\n\nThis PC uses it: {used}. That stops working until the service is turned back on from this tab."), "Turn off", false, "Service switch", &arg); }
                 else { app.run_engine(&ctx, "Service switch", &arg, false, false); }
             }
         });
@@ -158,6 +165,7 @@ impl App {
                 if !found.is_empty() { ui.label(RichText::new(format!("{} could be cleaned in total", pretty(all))).font(ui_font(12.5)).color(ACCENT_TEXT)); }
                 else if app.busy() && app.mode == "Leftover scan" { ui.label(RichText::new("Scanning...").font(ui_font(12.5)).color(ACCENT_TEXT)); }
             });
+            app.drive_bars(ui);
             for (group, want) in [("SAFE TO CLEAN  \u{b7}  ticked for you", true), ("OPTIONAL  \u{b7}  off unless selected", false)] {
                 head(ui, group);
                 for c in CLEAN.iter().filter(|c| c.3 == want) {
@@ -195,6 +203,31 @@ impl App {
         });
     }
 
+    /// How full each fixed drive is, with the bar turning amber under 15% free and red under 7%.
+    fn drive_bars(&mut self, ui: &mut Ui) {
+        if self.drives_read.map(|t| t.elapsed().as_secs() >= 5).unwrap_or(true) {
+            self.drives_read = Some(std::time::Instant::now());
+            self.drives = crate::native::fixed_drives().into_iter().filter_map(|d| crate::native::drive_space(&d).map(|(f, t)| (d.trim_end_matches('\\').to_owned(), f, t))).collect();
+        }
+        if self.drives.is_empty() { return; }
+        ui.add_space(8.0);
+        ui.horizontal_wrapped(|ui| {
+            ui.spacing_mut().item_spacing = Vec2::new(10.0, 8.0);
+            for (name, free, total) in &self.drives {
+                let (rect, _) = ui.allocate_exact_size(Vec2::new(228.0, 50.0), Sense::hover());
+                let p = ui.painter();
+                p.rect_filled(rect, 8.0, CARD);
+                p.rect_stroke(rect, 8.0, Stroke::new(1.0_f32, BORDER), StrokeKind::Inside);
+                let left = *free as f32 / *total as f32;
+                p.text(Pos2::new(rect.left() + 14.0, rect.top() + 17.0), Align2::LEFT_CENTER, name, semi(13.0), TEXT);
+                p.text(Pos2::new(rect.right() - 14.0, rect.top() + 17.0), Align2::RIGHT_CENTER, format!("{} free of {}", pretty(*free as f64), pretty(*total as f64)), ui_font(11.5), MUTED);
+                let bar = Rect::from_min_size(Pos2::new(rect.left() + 14.0, rect.top() + 32.0), Vec2::new(rect.width() - 28.0, 5.0));
+                p.rect_filled(bar, 2.5, BORDER);
+                p.rect_filled(Rect::from_min_size(bar.min, Vec2::new(bar.width() * (1.0 - left), 5.0)), 2.5, if left < 0.07 { DANGER } else if left < 0.15 { WARN } else { ACCENT });
+            }
+        });
+    }
+
     // ---------------------------------------------------------------- Tools > Uninstaller
 
     pub fn uninstaller_page(&mut self, ui: &mut Ui) {
@@ -208,6 +241,7 @@ impl App {
             let (qb, qn): (f64, u32) = (quar.first().and_then(|s| s.parse().ok()).unwrap_or(0.0), quar.get(1).and_then(|s| s.parse().ok()).unwrap_or(0));
             ui.allocate_ui_with_layout(Vec2::new(ui.available_width(), 34.0), egui::Layout::left_to_right(egui::Align::Center), |ui| {
                 find_box(ui, &mut app.app_filter, "Find a program");
+                crate::ui::segmented_id(ui, "app-sort", &mut app.app_sort, &["Name", "Largest", "Newest"]);
                 if theme::button(ui, "Refresh", Btn::Plain, free, 90.0).clicked() { app.run_engine(&ctx, "Program list", "-AppList", false, true); }
                 if qn > 0 {
                     if theme::button(ui, "Restore last removal", Btn::Plain, free, 0.0).clicked() { app.run_engine(&ctx, "Quarantine restore", "-AppRestore", false, false); }
@@ -221,6 +255,8 @@ impl App {
             let q = app.app_filter.trim().to_lowercase();
             let mut shown: Vec<&Vec<String>> = rows.iter().filter(|f| q.is_empty() || format!("{} {}", f[1], f[2]).to_lowercase().contains(&q)).collect();
             shown.sort_by_key(|f| f[1].to_lowercase());
+            if app.app_sort == 1 { shown.sort_by_key(|f| std::cmp::Reverse(f[4].parse::<f64>().unwrap_or(0.0) as u64)); }
+            if app.app_sort == 2 { shown.sort_by_key(|f| std::cmp::Reverse(if f[5].trim().len() == 8 { f[5].trim().parse::<u32>().unwrap_or(0) } else { 0 })); }
             let mut act: Option<(String, String, bool)> = None;
             for f in shown {
                 let own = f[1].trim().eq_ignore_ascii_case(crate::app::APP_NAME) && f[2].trim().eq_ignore_ascii_case("EtherealAim");
@@ -250,7 +286,7 @@ impl App {
             "Startup task switch" => { self.sticky = self.result_line(); self.run_engine(ctx, "Startup tasks", "-StartupTasks", true, true); }
             "Service switch" => { self.sticky = self.result_line(); self.run_engine(ctx, "Service list", "-SvcList", true, true); }
             "Service list" => { if let Some(s) = self.rows("SVCSUM").last().filter(|s| s.len() >= 4) { self.status = format!("{} services and {} processes running.", s[0], s[3]); } }
-            "Cleanup" => { self.sticky = self.result_line(); self.run_engine(ctx, "Leftover scan", "-CleanScan", true, true); }
+            "Cleanup" => { self.drives_read = None; self.sticky = self.result_line(); self.run_engine(ctx, "Leftover scan", "-CleanScan", true, true); }
             "Leftover scan" => { let all: f64 = self.rows("CLEAN").iter().filter(|f| f.len() >= 3).map(|f| f[1].parse::<f64>().unwrap_or(0.0)).sum(); self.status = format!("Leftover scan finished: about {} could be cleaned. Nothing was deleted.", pretty(all)); }
             "Biggest files" => self.status = format!("{} files listed. Nothing was deleted.", self.rows("BIG").len().min(30)),
             "Program list" => self.status = format!("{} programs listed.", self.rows("APP").len()),
@@ -315,5 +351,3 @@ pub fn leftover_label(f: &[String]) -> String {
     format!("{what}{}   {}", if b > 0.0 { format!("  ({})", pretty(b)) } else { String::new() }, f[5])
 }
 
-#[allow(unused)]
-fn _c(_: Color32) {}

@@ -25,7 +25,13 @@ pub fn run() -> Vec<Item> {
     let dir = sys::data_dir();
     let probe = dir.join("self-check.tmp");
     match std::fs::create_dir_all(&dir).and_then(|_| std::fs::write(&probe, b"x")) {
-        Ok(()) => { let _ = std::fs::remove_file(&probe); add(&mut v, Mark::Ok, "Data folder", format!("{} can be written", dir.display())); }
+        Ok(()) => {
+            let _ = std::fs::remove_file(&probe);
+            match native::lock_down(&dir) {
+                Ok(_) => add(&mut v, Mark::Ok, "Data folder", format!("{} can be written, by administrators only", dir.display())),
+                Err(e) => add(&mut v, Mark::Note, "Data folder", format!("{} can be written, but could not be limited to administrators ({e})", dir.display())),
+            }
+        }
         Err(e) => add(&mut v, Mark::Fail, "Data folder", format!("{} cannot be written ({e}): settings, logs and undo journals would be lost", dir.display())),
     }
 

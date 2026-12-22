@@ -15,7 +15,7 @@ fn read_set(name: &str) -> BTreeSet<String> {
 }
 fn write_set<'a>(name: &str, items: impl Iterator<Item = &'a String>) {
     let _ = std::fs::create_dir_all(sys::data_dir());
-    let _ = std::fs::write(file(name), items.map(|s| format!("{s}\r\n")).collect::<String>());
+    let _ = sys::write_whole(&file(name), &items.map(|s| format!("{s}\r\n")).collect::<String>());
 }
 
 /// "BEFORE  processes: 142   running services: 96   RAM in use: 5123 MB" -> the three numbers after `word`.
@@ -51,39 +51,37 @@ fn add_counts(processes: u32, services: u32) {
     lines.push(format!("{}|{processes}|{}", sys::dotnet_ticks_now(), if services > 0 { services as i64 } else { -1 }));
     if lines.len() > 120 { lines.drain(..lines.len() - 120); }
     let _ = std::fs::create_dir_all(sys::data_dir());
-    let _ = std::fs::write(file("counts.txt"), lines.join("\r\n") + "\r\n");
+    let _ = sys::write_whole(&file("counts.txt"), &(lines.join("\r\n") + "\r\n"));
 }
 
 /// Every engine call writes a log, including the read-only ones, so they pile up fast. Keep the newest and every log
 /// of a run that changed something (those are few and go with an undo journal).
 pub fn prune_logs(keep: usize) {
     let Ok(dir) = std::fs::read_dir(sys::data_dir()) else { return };
-    let mut logs: Vec<(String, u64)> = dir.flatten().filter_map(|e| { let n = e.file_name().to_string_lossy().into_owned(); if n.starts_with("run-") && n.ends_with(".log") { Some((n, e.metadata().map(|m| m.len()).unwrap_or(0))) } else { None } }).collect();
-    logs.sort_by(|a, b| b.0.cmp(&a.0));
-    for (name, size) in logs.into_iter().skip(keep) { if size <= 6000 { let _ = std::fs::remove_file(file(&name)); } }   // bigger = an apply or a full report: worth keeping
+    let mut logs: Vec<String> = dir.flatten().map(|e| e.file_name().to_string_lossy().into_owned()).filter(|n| n.starts_with("run-") && n.ends_with(".log")).collect();
+    logs.sort_by(|a, b| b.cmp(a));
+    // reading old logs takes a moment on a slow disk, so not in front of the window
+    let old: Vec<String> = logs.into_iter().skip(keep).collect();
+    if old.is_empty() { return; }
+    std::thread::spawn(move || for name in old {
+        let changed = std::fs::read(file(&name)).map(|b| String::from_utf8_lossy(&b).contains("Undo journal written")).unwrap_or(true);
+        if !changed { let _ = std::fs::remove_file(file(&name)); }
+    });
 }
 
 /// Undo takes back the last Apply: it needs a restart when that Apply did.
 pub fn last_run_needs_restart() -> bool { read_set("last-run.txt").iter().any(|s| catalog::RESTART.contains(&s.as_str())) }
 
-/// "undo-20261217-075951-414-4649.json" -> "17 Dec 2026, 07:59"
-fn journal_when(name: &str) -> Option<String> {
-    let b = name.strip_prefix("undo-")?;
-    if !b.is_ascii() || b.len() < 15 || !b[..8].bytes().all(|c| c.is_ascii_digit()) || b.as_bytes()[8] != b'-' || !b[9..13].bytes().all(|c| c.is_ascii_digit()) { return None; }
-    let (y, m, d, h, mi) = (&b[0..4], b[4..6].parse::<usize>().ok()?, b[6..8].parse::<u32>().ok()?, &b[9..11], &b[11..13]);
-    if !(1..=12).contains(&m) { return None; }
-    Some(format!("{d} {} {y}, {h}:{mi}", sys::MONTHS[m - 1]))
-}
-
-/// The last few runs that left an undo journal: when, and how many individual changes. Newest first.
-pub fn recent_runs(max: usize) -> Vec<String> {
-    let Ok(dir) = std::fs::read_dir(sys::data_dir()) else { return Vec::new() };
-    let mut names: Vec<String> = dir.flatten().map(|e| e.file_name().to_string_lossy().into_owned()).filter(|n| n.starts_with("undo-") && n.ends_with(".json")).collect();
-    names.sort_by(|a, b| b.cmp(a));
-    names.into_iter().filter_map(|n| { let when = journal_when(&n)?; let c = std::fs::read_to_string(file(&n)).map(|t| t.matches("\"kind\"").count()).unwrap_or(0); Some(format!("{when}   \u{b7}   {c} change{}", if c == 1 { "" } else { "s" })) }).take(max).collect()
-}
-
 pub const WHATS_NEW: &[(&str, &str)] = &[
+    ("Undo any run", "New in 2.2. Home > Restore lists every run that can still be taken back, with what it changed in plain words and an Undo of its own. Undoing twice now goes back two runs; before, it repeated the last one."),
+    ("Search finds everything", "New in 2.2. The search box shows every matching tweak from every tab on one page, and the tools as well: try \u{201c}bsod\u{201d}, \u{201c}shader\u{201d} or \u{201c}polling\u{201d}."),
+    ("Since you were last here", "New in 2.2. Overview says when Windows or the graphics driver was updated, when a program added itself to start-up, and which of your tweaks were put back. You can stop tracking the ones you changed yourself."),
+    ("Untick before you apply", "New in 2.2. The Recommend window has a tick box on every item, Apply names everything that is selected, and the summary afterwards can show what was changed."),
+    ("Your power plan is safe", "New in 2.2. If you run a power plan of your own, Recommend and the profiles leave it alone and the card says so."),
+    ("Services in use", "New in 2.2. The Services tab sees what an optional service is used for on this PC (virtual machines, Bluetooth, printers, network drives, shared folders, VPN) and leaves it out of Turn off all. One that is switched off but still running until the restart now says so."),
+    ("Locked folder", "New in 2.2, a security fix. The app's data folder can now only be written to by administrators, and the engine, the undo records and updates are only used from there. Up to 2.1 another program on the PC could have planted files there for this app to use."),
+    ("Four new tweaks", "New in 2.2. No press-and-hold on a drawing tablet, Print Screen without Snipping Tool, no snap layout pop-ups, and no share tray while dragging files."),
+    ("Smaller things", "New in 2.2. The last PC check is kept, Cleanup shows how full each drive is, the uninstaller sorts by size and date, web links open in the browser again instead of a folder window, the graphics card is recognised after a swap between makers, and 16 GB PCs are no longer treated as having less."),
     ("Handhelds and integrated graphics", "New in 2.1. Event Horizon now recognises gaming handhelds (ROG Ally and Xbox Ally, Legion Go, MSI Claw, Steam Deck on Windows, GPD, AYANEO and others) and PCs that run on integrated graphics. On a handheld the recommended setup keeps Game Bar (the Xbox button and Xbox mode open through it), hibernate, background apps, the maker's control app and the sensor services, and each of those options says why. PC check adds a handheld section and, for integrated graphics, how much memory is set aside for them. On laptops, hibernate is no longer part of the recommended setup."),
     ("Check this install", "New in 2.1. Home > Restore has a self-check: it tests the engine, the graphics driver interface, the mouse link, the update server and the program's own files, and shows what passed. Read-only. The result is kept as self-check.txt and goes into the support report."),
     ("Rests when you do", "New in 2.1. After half a minute without a key or the pointer, with nothing running, the window stops animating and stops redrawing, so an open Event Horizon costs the processor and graphics card nothing. Any input wakes it, and the disc carries on from where it stopped."),
@@ -99,7 +97,7 @@ pub const WHATS_NEW: &[(&str, &str)] = &[
 ];
 
 pub const SHORTCUTS: &[(&str, &str)] = &[
-    ("Ctrl+F", "Search every tweak. Esc clears the search."),
+    ("Ctrl+F", "Search every tweak and tool. Esc clears the search."),
     ("Ctrl+1 to Ctrl+6", "The six sections. Ctrl+Tab and Ctrl+Shift+Tab step through the tabs."),
     ("F5", "Scan this PC again."),
     ("Ctrl+Enter", "Apply what is ticked."),
@@ -114,7 +112,50 @@ pub const CREDITS: &[(&str, &str)] = &[
     ("Event Horizon", "Copyright EtherealAim. AGPL-3.0-or-later: you may use, study, change and share it, and anything built from it has to stay open in the same way. The licence text is in LICENSE.txt next to the program."),
 ];
 
+/// "22 Dec 2026, 02:20"
+pub fn stamp() -> String { let (y, m, d, h, mi, _) = native::local_now(); format!("{d} {} {y}, {h:02}:{mi:02}", sys::MONTHS[(m as usize).clamp(1, 12) - 1]) }
+
+/// The sentences for "Since you were last here", and whether the graphics driver is one of them.
+fn since_text(before: Option<&str>, windows: &str, driver: &str) -> (Vec<String>, bool) {
+    let Some(before) = before else { return (Vec::new(), false) };
+    let old = |k: &str| before.lines().find_map(|l| l.trim().strip_prefix(k)).unwrap_or("").to_owned();
+    let (w, d) = (old("windows="), old("driver="));
+    let mut out = Vec::new();
+    if !w.is_empty() && !windows.is_empty() && w != windows { out.push(format!("Windows was updated ({w} \u{2192} {windows}).")); }
+    let changed = !d.is_empty() && !driver.is_empty() && d != driver;
+    if changed { out.push(format!("The graphics driver changed ({d} \u{2192} {driver}).")); }
+    (out, changed)
+}
+
 impl App {
+    /// Compares the Windows update level and the graphics driver with what they were the last time the app was open.
+    pub fn check_since(&mut self) {
+        let now = (sys::windows_build(), sys::gpu_driver());
+        let before = std::fs::read_to_string(file("last-seen.txt")).ok();
+        let (list, driver) = since_text(before.as_deref(), &now.0, &now.1);
+        self.since = list; self.since_driver = driver;
+        let old = |k: &str| before.as_deref().and_then(|t| t.lines().find_map(|l| l.trim().strip_prefix(k).map(String::from))).unwrap_or_default();
+        // one that could not be read this time keeps its earlier value, so the next comparison still works
+        let keep = |v: &str, k: &str| if v.is_empty() { old(k) } else { v.to_owned() };
+        let _ = std::fs::create_dir_all(sys::data_dir());
+        let _ = sys::write_whole(&file("last-seen.txt"), &format!("windows={}\r\ndriver={}\r\n", keep(&now.0, "windows="), keep(&now.1, "driver=")));
+    }
+
+    /// Keeps the last full PC check, so opening the tab shows it instead of an empty page.
+    pub fn save_checks(&mut self) {
+        self.checks_when = stamp();
+        self.check_short = Some((self.checks.iter().filter(|c| c.0 == "WARN" || c.0 == "FAIL").count(), self.checks_when.clone()));
+        let body: String = self.checks.iter().map(|(s, n, d)| format!("{s}|{}|{}\r\n", n.replace('|', "/"), d.replace(['\r', '\n'], " "))).collect();
+        let _ = sys::write_whole(&file("last-check.txt"), &format!("{}\r\n{body}", self.checks_when));
+    }
+    pub fn load_checks(&mut self) {
+        let Ok(t) = std::fs::read_to_string(file("last-check.txt")) else { return };
+        let mut lines = t.lines();
+        self.checks_when = lines.next().unwrap_or("").trim().to_owned();
+        self.checks = lines.filter_map(|l| { let mut f = l.splitn(3, '|'); Some((f.next()?.to_owned(), f.next()?.to_owned(), f.next()?.to_owned())) }).filter(|c| ["PASS", "WARN", "INFO", "FAIL"].contains(&c.0.as_str())).collect();
+        if !self.checks.is_empty() { self.check_short = Some((self.checks.iter().filter(|c| c.0 == "WARN" || c.0 == "FAIL").count(), self.checks_when.clone())); }
+    }
+
     // ---------------------------------------------------------------- run history and drift
 
     /// What was applied in earlier sessions, so a later scan can tell when Windows has put something back.
@@ -123,7 +164,17 @@ impl App {
         match mode {
             "Apply" => { for s in &self.run_switches { history.insert(s.clone()); } write_set("last-run.txt", self.run_switches.iter()); }
             "Revert" => { for s in &self.run_switches { history.remove(s); } }
-            "Undo" => { for s in read_set("last-run.txt") { history.remove(&s); } write_set("last-run.txt", std::iter::empty()); }
+            "Undo" => {
+                let Some(journal) = self.rows("UNDONE").last().and_then(|r| r.first()).map(|s| s.trim().to_owned()) else { return };   // nothing was undone
+                match crate::runs::origin(&journal) {
+                    // taking back a Revert puts the tweaks in place again
+                    Some((m, sw)) if m == "Revert" => { for s in sw { history.insert(s); } }
+                    Some((_, sw)) => { for s in &sw { history.remove(s); } }
+                    // a run from before 2.2: only the last one's switches are on file
+                    None if self.undo_pick.is_empty() => { for s in read_set("last-run.txt") { history.remove(&s); } write_set("last-run.txt", std::iter::empty()); }
+                    None => {}
+                }
+            }
             _ => return,
         }
         write_set("applied-history.txt", history.iter());
@@ -133,6 +184,7 @@ impl App {
     pub fn check_drift(&mut self) {
         self.drift_checked = true;
         let history = read_set("applied-history.txt");
+        self.tracked = history.len();
         self.drift = FEATURES.iter().filter(|f| history.contains(f.sw) && !self.hidden(f) && self.detected.get(f.sw).map(|d| d == "0").unwrap_or(false) && !(self.restart_pending && catalog::RESTART.contains(&f.sw))).map(|f| f.sw).collect();
     }
 
@@ -177,7 +229,7 @@ impl App {
 
     /// What is kept on disk about earlier runs, read when it can have changed rather than on every frame.
     pub fn refresh_records(&mut self) {
-        self.runs = recent_runs(6);
+        self.runs = crate::runs::read(40);
         self.baseline = std::fs::read_to_string(file("baseline.txt")).ok().and_then(|t| { let n: Vec<u32> = t.trim().split('|').skip(1).filter_map(|x| x.parse().ok()).collect(); if n.len() >= 3 { Some([n[0], n[1], n[2]]) } else { None } });
     }
 
@@ -234,12 +286,37 @@ impl App {
             if procs > 0 && action_card(ui, "since", &format!("Since the restart: {procs} processes{}", if svcs > 0 { format!(", {svcs} running services") } else { String::new() }),
                 &format!("The last run forecast about {} processes and {} services for after the restart. Before that run it was {} and {}. The number moves by a few as programs start and stop; the Processes tab shows where it comes from.", r[2], r[3], r[4], r[5]), "OK", true) { self.restart_result = None; }
         }
+        if !self.since.is_empty() {
+            let nv = self.since_driver && self.gpu_vendor == "nvidia";
+            let mut text = self.since.join(" ");
+            if self.since_driver { text.push_str(if nv { " A driver install can put NVIDIA's own settings (power mode, low latency, shader cache) and MSI mode back to their defaults." } else { " A driver install can put MSI mode and other driver settings back to their defaults." }); }
+            text.push_str(if self.drift.is_empty() && self.drift_checked && self.tracked > 0 { " Every tweak you applied is still in place." } else { "" });
+            let pressed = crate::pages::action_card2(ui, "since-last", "Since you were last here", &text, if nv { "NVIDIA settings" } else { "OK" }, !nv || (!self.busy() && self.nv_rx.is_none()), if nv { "Dismiss" } else { "" });
+            if pressed > 0 { self.since.clear(); }
+            if pressed == 1 && nv { self.open_nvidia(); }
+        }
         if !self.drift.is_empty() {
             let names: Vec<&str> = self.drift.iter().filter_map(|s| catalog::feature(s).map(|f| f.title)).collect();
             let list = format!("{}{}", names.iter().take(8).cloned().collect::<Vec<_>>().join(", "), if names.len() > 8 { format!(" and {} more", names.len() - 8) } else { String::new() });
             let n = self.drift.len();
-            if action_card(ui, "drift", &format!("{n} tweak{} you applied {} been put back", if n == 1 { "" } else { "s" }, if n == 1 { "has" } else { "have" }),
-                &format!("{list}.  Windows updates and driver installs can reset things; so can a restart you haven't done yet after the last Apply. Re-tick them, then press Apply."), "Re-tick them", !self.busy()) { self.retick_drift(); }
+            let pressed = crate::pages::action_card2(ui, "drift", &format!("{n} tweak{} you applied {} been put back", if n == 1 { "" } else { "s" }, if n == 1 { "has" } else { "have" }),
+                &format!("{list}.  Windows updates and driver installs can reset things; so can a restart you haven't done yet after the last Apply. Re-tick them, then press Apply. If you changed them back yourself, stop tracking them."), "Re-tick them", !self.busy(), "Stop tracking");
+            if pressed == 1 { self.retick_drift(); }
+            if pressed == 2 {
+                let mut history = read_set("applied-history.txt");
+                for s in &self.drift { history.remove(*s); }
+                write_set("applied-history.txt", history.iter());
+                self.status = format!("{n} no longer tracked. Applying one again brings it back.");
+                self.drift.clear();
+            }
+        }
+        if !self.startup_new.is_empty() && !self.startup_read {   // opening the tab counts as having seen it
+            let n = self.startup_new.len();
+            let list = format!("{}{}", self.startup_new.iter().take(6).cloned().collect::<Vec<_>>().join(", "), if n > 6 { format!(" and {} more", n - 6) } else { String::new() });
+            let pressed = crate::pages::action_card2(ui, "sunew", &format!("{n} new program{} with Windows", if n == 1 { " starts" } else { "s start" }), &format!("{list}.  Added since you last looked at the list, usually by an installer. Each one keeps running in the background unless it is switched off."), "Open Startup", true, "Dismiss");
+            if pressed > 0 { crate::startup::mark_known(&crate::startup::read()); }
+            if pressed == 1 { if let Some((s, t)) = catalog::locate("Startup") { self.go(s, t); } }
+            if pressed == 2 { self.startup_new.clear(); }
         }
     }
 
@@ -322,7 +399,7 @@ impl App {
         scan.sort_by_key(|f| (f.page, f.sw));
         files.push(("scan.txt".into(), scan.iter().map(|f| format!("{:<24}{}{}\r\n", f.sw, match self.detected.get(f.sw).map(|s| s.as_str()) { Some("1") => "applied", Some("0") => "not applied", _ => "unknown" }, if self.on(f.sw) { "   ticked" } else { "" })).collect::<String>().into_bytes()));
         files.push(("native.txt".into(), Self::native_report().into_bytes()));
-        for f in ["app-settings.txt", "applied-history.txt", "last-run.txt", "baseline.txt", "counts.txt", "nvidia.log", "nvidia-before.txt", "rust-crash.txt", "games.txt", "self-check.txt"] { if let Ok(b) = std::fs::read(file(f)) { files.push((f.into(), b)); } }
+        for f in ["app-settings.txt", "applied-history.txt", "last-run.txt", "baseline.txt", "counts.txt", "nvidia.log", "nvidia-before.txt", "rust-crash.txt", "games.txt", "self-check.txt", "tour.txt", "last-check.txt", "last-seen.txt", "undo-switches.txt", "folder-note.txt"] { if let Ok(b) = std::fs::read(file(f)) { files.push((f.into(), b)); } }
         // the newest logs, plus the most recent long ones (an apply, a full PC check) even when they are older
         let mut logs: Vec<(String, u64)> = std::fs::read_dir(sys::data_dir()).map(|d| d.flatten().filter_map(|e| { let n = e.file_name().to_string_lossy().into_owned(); if n.starts_with("run-") && n.ends_with(".log") { Some((n, e.metadata().map(|m| m.len()).unwrap_or(0))) } else { None } }).collect()).unwrap_or_default();
         logs.sort_by(|a, b| b.0.cmp(&a.0));
@@ -569,8 +646,11 @@ pub fn self_test() -> String {
     let z = zip_stored(&[("a.txt".into(), b"hello".to_vec()), ("logs/b.log".into(), b"world!".to_vec())], (2026, 12, 17, 9, 30, 0));
     if &z[0..4] != b"PK\x03\x04" || &z[z.len() - 22..z.len() - 18] != b"PK\x05\x06" || z[z.len() - 12] != 2 { bad.push("zip layout"); }
     if sys::ticks_day(639_330_624_000_000_000) != "17 Dec" { bad.push("stamp to day"); }
-    if journal_when("undo-20261217-075951-414-4649.json").as_deref() != Some("17 Dec 2026, 07:59") || journal_when("undo-latest.json").is_some() { bad.push("journal name"); }
-    if bad.is_empty() { "run records, zip: 7 of 7 ok".into() } else { format!("run records FAILED: {}", bad.join(", ")) }
+    let seen = Some("windows=26200.7462\r\ndriver=591.44\r\n");
+    if since_text(None, "1", "2").0.len() != 0 || since_text(seen, "26200.7462", "591.44").0.len() != 0 || since_text(seen, "", "").0.len() != 0 { bad.push("nothing changed"); }
+    if since_text(seen, "26200.7623", "591.44") != (vec!["Windows was updated (26200.7462 \u{2192} 26200.7623).".to_owned()], false) || !since_text(seen, "26200.7462", "595.10").1 { bad.push("since last time"); }
+    if sys::nvidia_version("32.0.15.9144") != "591.44" || sys::nvidia_version("31.0.24") != "31.0.24" { bad.push("driver version"); }
+    if bad.is_empty() { "run records, zip: 10 of 10 ok".into() } else { format!("run records FAILED: {}", bad.join(", ")) }
 }
 
 /// Where a --tour has got to.

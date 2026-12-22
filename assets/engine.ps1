@@ -237,6 +237,7 @@ param(
     [switch]$NoVendorBloat,
     [switch]$NoDriverUpdates,
     [switch]$Undo,
+    [string]$UndoFile = '',
     [switch]$NoRestorePoint,
     [switch]$X3dSteering,
     [switch]$NvPstate,
@@ -516,6 +517,18 @@ function Set-PowerValue { param([string]$Sub,[string]$Setting,[int]$Value,[strin
 # ---- Undo journal -------------------------------------------------
 function Save-Undo { param([hashtable]$Entry) [void]$script:Changes.Add($Entry) }
 
+# Journals and quarantine records are replayed with administrator rights, so they have to come from an administrator.
+# Files this app writes belong to Administrators (or whatever this elevated session creates files as); one that a normal
+# program dropped into the folder belongs to the user account and is refused.
+function Test-TrustedFile { param([string]$Path)
+    if ($env:OS -ne 'Windows_NT') { return $true }
+    try {
+        $o = (Get-Acl -LiteralPath $Path -ErrorAction Stop).GetOwner([Security.Principal.SecurityIdentifier]).Value
+        if ($o -in 'S-1-5-32-544', 'S-1-5-18' -or $o -like 'S-1-5-80-*') { return $true }
+        return ($o -eq [Security.Principal.WindowsIdentity]::GetCurrent().Owner.Value)
+    } catch { return $false }
+}
+
 function Write-UndoJournal {
     if ($script:Changes.Count -eq 0) { return }
     $path = Join-Path $script:LogDir ("undo-{0}-{1}.json" -f (Get-Date -Format 'yyyyMMdd-HHmmss-fff'), (Get-Random -Maximum 9999))
@@ -532,9 +545,26 @@ function Get-RegValueNames {
     param([string]$Path)
     try { return @((Get-Item -Path $Path -ErrorAction Stop).Property) } catch { return @() }
 }
+# The registry type of a value that was read, so Undo writes it back as what it was: a text "4000" stays text.
+function Get-ValueType($Value, [string]$Fallback = 'DWord') {
+    if ($null -eq $Value) { return $Fallback }
+    if ($Value -is [string]) { if ($Fallback -eq 'ExpandString') { return 'ExpandString' }; return 'String' }
+    if ($Value -is [byte[]]) { return 'Binary' }
+    if ($Value -is [string[]]) { return 'MultiString' }
+    if ($Value -is [long] -or $Value -is [uint64]) { return 'QWord' }
+    return 'DWord'
+}
+# Was this value there already, in the same type? Then the run did not change it, and it does not belong in the undo journal.
+function Test-SameValue($Old, $New, [string]$Type) {
+    if ($null -eq $Old) { return $false }
+    if ((Get-ValueType $Old $Type) -ne $Type) { return $false }
+    if ($Type -eq 'DWord') { try { return ((([int64]$Old) -band 4294967295) -eq (([int64]$New) -band 4294967295)) } catch { return $false } }
+    if ($Type -eq 'String' -or $Type -eq 'ExpandString') { return ("$Old" -ceq "$New") }
+    return $false
+}
 function Remove-RegValue { param([string]$Path,[string]$Name)
     if (-not (Test-Path $Path)) { return }
-    $old = $null; $had = $false; $type = 'DWord'
+    $old = $null; $had = $false
     try {
         $item = Get-ItemProperty -Path $Path -ErrorAction Stop
         if ($item.PSObject.Properties.Name -contains $Name) { $old = $item.$Name; $had = $true }
@@ -543,7 +573,7 @@ function Remove-RegValue { param([string]$Path,[string]$Name)
     if ($DryRun) { Write-Line "REG  would reset $Path :: $Name (delete -> Windows default)" 'DRY'; return }
     try {
         Remove-ItemProperty -Path $Path -Name $Name -ErrorAction Stop
-        Save-Undo @{ kind='reg'; path=$Path; name=$Name; type=$type; hadValue=$had; oldValue=$old; keyExisted=$true }
+        Save-Undo @{ kind='reg'; path=$Path; name=$Name; type=(Get-ValueType $old); hadValue=$had; oldValue=$old; keyExisted=$true; newValue=$null }
         Write-Line "REG  reset $Path :: $Name (Windows default)" 'OK'
     } catch { Write-Line "REG  could not reset $Path :: $Name" 'WARN' }
 }
@@ -564,7 +594,9 @@ function Set-Reg { param([string]$Path,[string]$Name,$Value,[string]$Type='DWord
         if (-not $existedKey) { New-Item -Path $Path -Force -ErrorAction Stop | Out-Null }
         if ($isDefault) { Set-Item -Path $Path -Value $Value -ErrorAction Stop }
         else { New-ItemProperty -Path $Path -Name $Name -Value $Value -PropertyType $Type -Force -ErrorAction Stop | Out-Null }
-        Save-Undo @{ kind='reg'; path=$Path; name=$Name; type=$Type; hadValue=$had; oldValue=$old; keyExisted=$existedKey }
+        if (-not ($had -and (Test-SameValue $old $Value $Type))) {
+            Save-Undo @{ kind='reg'; path=$Path; name=$Name; type=$(if ($had) { Get-ValueType $old $Type } else { $Type }); hadValue=$had; oldValue=$old; keyExisted=$existedKey; newValue=$Value }
+        }
         Write-Line "REG  $Path :: $Name = $Value" 'OK'
     } catch {
         $ex = $_.Exception
@@ -582,9 +614,11 @@ function Restore-Reg { param($e)
     $isDefault = ($e.name -eq '(Default)')
     if ($e.hadValue) {
         $val = $e.oldValue
-        if ($e.type -eq 'DWord') { $val = [int]$val }
+        # journals written before 2.2 call every value a Revert removed a number, text ones included
+        $type = "$($e.type)"; if ($type -eq 'DWord' -and $val -is [string]) { $type = 'String' }
+        if ($type -eq 'DWord') { $n = [int64]$val; if ($n -gt 2147483647) { $n -= 4294967296 }; $val = [int]$n } elseif ($type -eq 'QWord') { $val = [long]$val } elseif ($type -eq 'Binary') { $val = [byte[]]$val } elseif ($type -eq 'MultiString') { $val = [string[]]$val }
         if ($isDefault) { Set-Item -Path $e.path -Value $val }
-        else { New-ItemProperty -Path $e.path -Name $e.name -Value $val -PropertyType $e.type -Force | Out-Null }
+        else { New-ItemProperty -Path $e.path -Name $e.name -Value $val -PropertyType $type -Force | Out-Null }
         Write-Line "restored REG $($e.path) :: $($e.name)" 'OK'
     } else {
         if ($isDefault) { Remove-ItemProperty -Path $e.path -Name '(default)' -ErrorAction SilentlyContinue }
@@ -777,7 +811,7 @@ function Get-HandheldName {
     if ($both -match '(?i)Nitro Blaze') { return 'Acer Nitro Blaze' }
     $battery = $false; try { $battery = [bool](Test-IsLaptop) } catch {}
     if ($battery) {
-        $form = $null; try { $form = (Get-ItemProperty -Path 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\OEM' -Name 'DeviceForm' -ErrorAction Stop).DeviceForm } catch {}
+        $form = $null; try { $form = (Get-ItemProperty -Path 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion\OEM' -Name 'DeviceForm' -ErrorAction Stop).DeviceForm } catch {}
         $hand = $false; try { $hand = (@(Get-CimOnce Win32_SystemEnclosure | ForEach-Object { $_.ChassisTypes } | Where-Object { $_ -eq 11 }).Count -gt 0) } catch {}
         if ("$form" -eq '46' -or $hand) { $n = ("$maker $model").Trim(); if (-not $n) { $n = 'handheld' }; return $n }
     }
@@ -1363,7 +1397,7 @@ New-Item -ItemType Directory -Path $LogDir -Force | Out-Null
 $script:LogDir  = $LogDir
 $script:LogFile = Join-Path $LogDir ("run-{0}.log" -f (Get-Date -Format 'yyyyMMdd-HHmmss'))
 
-Write-Line "Event Horizon engine v19 starting. DryRun=$DryRun Minimal=$Minimal" 'STEP'
+Write-Line "Event Horizon engine v20 starting. DryRun=$DryRun Minimal=$Minimal" 'STEP'
 Write-Line ("Shell: Windows PowerShell {0}, {1}-bit" -f $PSVersionTable.PSVersion, $(if ([Environment]::Is64BitProcess) { 64 } else { 32 })) 'INFO'
 if ([Environment]::Is64BitOperatingSystem -and -not [Environment]::Is64BitProcess) { Write-Line "Running in 32-bit PowerShell on 64-bit Windows: system-wide settings will NOT take effect. Start the app normally; do not run this script from a 32-bit shell." 'WARN' }
 $os = Get-CimOnce Win32_OperatingSystem
@@ -1451,6 +1485,11 @@ $script:RegTable = [ordered]@{
                       @('HKCU:\Keyboard Layout\Toggle','Layout Hotkey','3','String'))
     gamebartips   = @(,@('HKCU:\Software\Microsoft\GameBar','ShowStartupPanel',0,'DWord'))
     autohdr       = @(,@('DX:','AutoHDREnable','0','DX'))
+    penhold       = @(,@('HKCU:\Software\Microsoft\Wisp\Pen\SysEventParameters','HoldMode',3,'DWord'))
+    printscreen   = @(,@('HKCU:\Control Panel\Keyboard','PrintScreenKeyForSnippingEnabled',0,'DWord'))
+    snapbar       = @(@('HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced','EnableSnapBar',0,'DWord'),
+                      @('HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced','EnableSnapAssistFlyout',0,'DWord'))
+    droptray      = @(,@('HKCU:\Software\Microsoft\Windows\CurrentVersion\CDP','DragTrayEnabled',0,'DWord'))
 }
 # Entries of one tweak that apply on THIS PC. On Ryzen CPUs that steer games through
 # Game Bar, the machine-wide Game DVR policy is left alone so game detection keeps working.
@@ -1920,7 +1959,12 @@ function Measure-CleanItem([string]$Id, $Item) {
         foreach ($o in $old) { $bytes += $o.Bytes }
         $detail = (@($old | Select-Object -First 6 | ForEach-Object { ("{0} {1}" -f $_.Provider, $_.Version).Trim() }) -join ', '); if ($old.Count -gt 6) { $detail += ", +$($old.Count - 6) more" }
     } elseif ($Item.Special -eq 'recycle') {
-        foreach ($d in (Get-RecycleDirs)) { $r = Get-TreeSize $d; $bytes += $r[0]; $count += [int]([math]::Floor($r[1] / 2)) }   # each deleted item is a pair of files
+        # each deleted item is a pair: $I... (its record) and $R... (the file or folder itself)
+        foreach ($d in (Get-RecycleDirs)) {
+            $n = 0
+            try { foreach ($u in @($d) + @([IO.Directory]::GetDirectories($d))) { if ([IO.Path]::GetFileName($u) -like '$R*') { continue }; try { $n += @([IO.Directory]::GetFileSystemEntries($u, '$I*')).Count } catch {} } } catch {}
+            if ($n -gt 0) { $bytes += (Get-TreeSize $d)[0]; $count += $n }
+        }
     } elseif ($Item.Special -eq 'emptydirs') {
         $dirs = Get-EmptyLeftoverDirs; $count = $dirs.Count
         $detail = (@($dirs | Select-Object -First 8 | ForEach-Object { Split-Path $_ -Leaf }) -join ', '); if ($dirs.Count -gt 8) { $detail += ", +$($dirs.Count - 8) more" }
@@ -2415,6 +2459,7 @@ if ($AppLeftovers) {
 if ($AppClean) {
     $lf = Join-Path (Get-UninstDir) "$AppClean.left.json"; $sf = Join-Path (Get-UninstDir) "$AppClean.json"
     if ($AppClean -notmatch '^[0-9a-f]{12}$' -or -not [IO.File]::Exists($lf) -or -not [IO.File]::Exists($sf)) { Write-Line "No leftover scan on record for that program. Scan first." 'WARN'; exit 0 }
+    if (-not (Test-TrustedFile $lf) -or -not (Test-TrustedFile $sf)) { Write-Line "The leftover list was not written by Event Horizon with administrator rights, so nothing is removed. Scan again." 'ERR'; exit 1 }
     $state = Get-Content -LiteralPath $sf -Raw | ConvertFrom-Json
     $list = @((Get-Content -LiteralPath $lf -Raw | ConvertFrom-Json) | ForEach-Object { $_ })
     $want = @("$AppItems" -split ',' | Where-Object { $_ -match '^\d+$' } | ForEach-Object { [int]$_ })
@@ -2497,6 +2542,7 @@ if ($AppRestore) {
     # newest removal that has not been restored yet; pressing again walks back through earlier ones
     $last = $null; if ([IO.Directory]::Exists($q)) { $last = @([IO.Directory]::GetDirectories($q) | Where-Object { [IO.File]::Exists((Join-Path $_ 'manifest.json')) } | Sort-Object)[-1] }
     if (-not $last) { Write-Line "Nothing in quarantine to restore." 'WARN'; exit 0 }
+    if (-not (Test-TrustedFile (Join-Path $last 'manifest.json'))) { Write-Line "The quarantine record was not written by Event Horizon with administrator rights, so it is not replayed." 'ERR'; exit 1 }
     Write-Line "Putting the last removed leftovers back..." 'STEP'
     $back = 0
     foreach ($m in @((Get-Content -LiteralPath (Join-Path $last 'manifest.json') -Raw | ConvertFrom-Json) | ForEach-Object { $_ })) {
@@ -2959,8 +3005,8 @@ $script:SvcInfo = @{
     'BcastDVRUserService' = 'opt|Game Bar recording and broadcasting'
     'CaptureService' = 'opt|Screen capture for apps that record the screen'
     'DisplayEnhancementService' = 'opt|Automatic brightness and display colour management'
-    'hidserv' = 'opt|Extra buttons on some keyboards and remotes (media keys on a few models)'
-    'SharedAccess' = 'opt|Internet connection sharing'
+    'hidserv' = 'opt|Media keys, volume wheels and extra buttons on many keyboards and headsets'
+    'SharedAccess' = 'opt|Internet connection sharing, and the network of WSL and Hyper-V virtual machines'
     'icssvc' = 'opt|Mobile hotspot'
     'TermService' = 'opt|Remote Desktop into this PC'
     'SessionEnv' = 'opt|Remote Desktop configuration'
@@ -2990,7 +3036,7 @@ $script:SvcInfo = @{
 }
 function Get-SvcVerdict { param([string]$Name, [string]$Path)
     $base = $Name -replace '_[0-9a-fA-F]{4,8}$', ''
-    if ($script:SvcInfo.ContainsKey($base)) { $v = $script:SvcInfo[$base] -split '\|', 2; return @($v[0], $v[1], $base) }
+    if ($script:SvcInfo.ContainsKey($base)) { $v = $script:SvcInfo[$base] -split '\|', 2; return @($(if ($script:NeverTouch -contains $base) { 'keep' } else { $v[0] }), $v[1], $base) }
     # not on the list: third-party (lives outside the Windows folder) or an unclassified Windows service
     $exe = ''; if ("$Path" -match '^\s*"([^"]+)"') { $exe = $Matches[1] } elseif ("$Path" -match '^\s*(\S+)') { $exe = $Matches[1] }
     $thirdParty = $exe -and ($exe -notmatch '(?i)\\Windows\\(System32|SysWOW64|servicing|WinSxS|Microsoft\.NET)\\') -and ($exe -notmatch '(?i)\\(WindowsApps|Windows Defender|Microsoft\\Edge)')
@@ -3002,6 +3048,33 @@ function Get-SvcVerdict { param([string]$Name, [string]$Path)
     }
     return @('keep', 'Windows service, left alone', $base)
 }
+# Why an optional service should stay on THIS PC, or '' when nothing here is seen to use it. A check that fails claims nothing.
+$script:SvcUse = @{}
+function Get-SvcInUse([string]$Base) {
+    $kind = switch -Regex ($Base) { '^SharedAccess$' { 'vm' } '^LanmanWorkstation$' { 'drive' } '^(bthserv|BTAGService|BthAvctpSvc|BluetoothUserService)$' { 'bt' } '^(Spooler|PrintNotify)$' { 'print' } '^LanmanServer$' { 'share' } '^(RasMan|SstpSvc)$' { 'vpn' } '^(TermService|SessionEnv|UmRdpService)$' { 'rdp' } '^WbioSrvc$' { 'hello' } default { '' } }
+    if (-not $kind) { return '' }
+    if ($script:SvcUse.ContainsKey($kind)) { return $script:SvcUse[$kind] }
+    $why = ''
+    try {
+        switch ($kind) {
+            'vm'    { $vm = @(Get-CimInstance Win32_Service -ErrorAction Stop | Where-Object { "$($_.State)" -eq 'Running' -and "$($_.Name)" -match '^(vmcompute|vmms|hns|WSLService|LxssManager|com\.docker\.service)$' }); if ($vm.Count -gt 0) { $why = 'WSL, Hyper-V or another virtual machine on this PC gets its network through it' } }
+            'drive' { if (@(Get-RegSubKeyNames 'HKCU:\Network').Count -gt 0) { $why = 'a network drive is mapped on this PC' } }
+            'bt'    { $n = @(Get-RegSubKeyNames 'HKLM:\SYSTEM\CurrentControlSet\Services\BTHPORT\Parameters\Devices').Count; if ($n -gt 0) { $why = "$n Bluetooth device$(if ($n -eq 1) { ' is' } else { 's are' }) paired" } }
+            'print' { $pr = @(Get-Printer -ErrorAction Stop | Where-Object { "$($_.Name) $($_.DriverName)" -notmatch '(?i)Microsoft (Print to PDF|XPS)|Fax|OneNote|Send to' }); if ($pr.Count -gt 0) { $why = "a printer is set up ($($pr[0].Name))" } }
+            'share' { if (@(Get-SmbShare -ErrorAction Stop | Where-Object { -not $_.Special }).Count -gt 0) { $why = 'this PC shares a folder or a printer' } }
+            'vpn'   { foreach ($f in "$env:ProgramData\Microsoft\Network\Connections\Pbk\rasphone.pbk", "$env:APPDATA\Microsoft\Network\Connections\Pbk\rasphone.pbk") { if ((Test-Path $f) -and (Get-Item -Path $f -Force -ErrorAction Stop).Length -gt 0) { $why = 'a Windows VPN connection is set up' } } }
+            'rdp'   { if ("$env:SESSIONNAME" -like 'RDP-*') { $why = 'you are connected over Remote Desktop right now' } }
+            'hello' { if (@(Get-CimInstance Win32_PnPEntity -Filter "PNPClass='Biometric'" -ErrorAction Stop | Where-Object { $_.Present -ne $false }).Count -gt 0) { $why = 'this PC has a fingerprint reader or face camera' } }
+        }
+    } catch { $why = '' }
+    $script:SvcUse[$kind] = $why
+    return $why
+}
+# Windows names a per-user service after its internal id (cbdhsvc_6746b). The names people know them by:
+$script:SvcFriendly = @{ cbdhsvc = 'Clipboard history (your account)'; WpnUserService = 'Push notifications (your account)'; BluetoothUserService = 'Bluetooth (your account)'; CDPUserSvc = 'Connected devices (your account)'
+    OneSyncSvc = 'Mail and calendar sync (your account)'; UnistoreSvc = 'Contact storage (your account)'; UserDataSvc = 'Contact access (your account)'; PimIndexMaintenanceSvc = 'Contact search (your account)'
+    NPSMSvc = 'Media controls (your account)'; DevicesFlowUserSvc = 'Cast and connect (your account)'; DevicePickerUserSvc = 'Device picker (your account)'; BcastDVRUserService = 'Game Bar recording (your account)'
+    CaptureService = 'Screen capture (your account)'; UdkUserSvc = 'Windows shell components (your account)'; AarSvc = 'Voice assistant (your account)'; webthreatdefusersvc = 'Phishing protection (your account)'; PrintWorkflowUserSvc = 'Print workflow (your account)'; ConsentUxUserSvc = 'Consent prompts (your account)'; CredentialEnrollmentManagerUserSvc = 'Credential enrolment (your account)'; DeviceAssociationBrokerSvc = 'Device pairing broker (your account)'; P9RdrService = 'WSL file access (your account)' }
 function Test-WifiInUse { try { return [bool](Get-NetAdapter -Physical -ErrorAction Stop | Where-Object { $_.Status -eq 'Up' -and "$($_.PhysicalMediaType)$($_.MediaType)" -match '802\.11|Wireless|Wi-?Fi' }) } catch { return $false } }
 
 # ------------------------------------------------------------------
@@ -3301,6 +3374,16 @@ if ($Detect) {
     Write-Output "@@HW@@dualccd=$([int]$hwDual)"
     Write-Output "@@HW@@cpuclass=$($cpu.Class)"
     Write-Output "@@HW@@gpu=$(Get-GpuVendor)"
+    try {
+        $pl = (& powercfg.exe /getactivescheme 2>$null) -join ' '
+        if ($pl -match "($($script:GuidRx))\s*\((.+)\)") {
+            $plGuid = "$($Matches[1])".ToLower(); $plName = "$($Matches[$Matches.Count - 1])".Trim()
+            $ours = "$(Read-DetVal 'HKLM:\SOFTWARE\EventHorizon' 'UltimatePlanGuid')".ToLower()
+            $known = @('381b4222-f694-41f0-9685-ff5bb260df2e', '8c5e7fda-e8bf-4a96-9a85-a6e23a8c635c', 'a1841308-3541-4fab-bc81-f71556f20b4a', 'e9a42b02-d5df-448d-aa00-03f14749eb61', $ours)
+            Write-Output ("@@HW@@planname={0}" -f ($plName -replace '=', '-'))
+            Write-Output "@@HW@@plancustom=$([int](($plGuid -notin $known) -and ($plName -notmatch 'Ultimate Performance')))"
+        }
+    } catch {}
     try { $mg = Get-MainGpu; if ($mg) { Write-Output ("@@HW@@gpuname={0}" -f ($mg.Name -replace '=', '-')); Write-Output "@@HW@@gpuvram=$($mg.Bytes)"; Write-Output "@@HW@@igpu=$([int][bool]$mg.Integrated)" } } catch {}
     try { $bn = Get-BoardName; if ($bn) { Write-Output "@@HW@@boardname=$bn" } } catch {}
     try { $rs = Get-RamSpec; if ($rs) { Write-Output ("@@HW@@ramspec={0}" -f ($rs -replace '=', '-')) } } catch {}
@@ -3492,7 +3575,8 @@ function Get-ProcGroups {
     $roots = @($roots | Sort-Object -Unique | Sort-Object { $_.Length } -Descending)
     $all = @(Get-CimInstance Win32_Process -ErrorAction Stop)
     $svcPids = @{}
-    try { foreach ($s in @(Get-CimInstance Win32_Service -ErrorAction Stop)) { $id = 0; try { $id = [int]$s.ProcessId } catch {}; if ($id -gt 0) { $svcPids[$id] = $true } } } catch {}
+    $script:SvcByPid = @{}
+    try { foreach ($s in @(Get-CimInstance Win32_Service -ErrorAction Stop)) { $id = 0; try { $id = [int]$s.ProcessId } catch {}; if ($id -gt 0) { $svcPids[$id] = $true; if (-not $script:SvcByPid.ContainsKey($id)) { $script:SvcByPid[$id] = @() }; $script:SvcByPid[$id] += ,@("$($s.Name)", "$($s.PathName)") } } } catch {}
     $byPid = @{}; foreach ($p in $all) { $byPid[[int]$p.ProcessId] = $p }
     $me = $PID
     $groups = @{}; $nWin = 0; $nHost = 0
@@ -3537,7 +3621,7 @@ function Get-ProcDisplayName { param($Group)
 # Never ended from here: anti-cheat, security software, and what the PC needs to stay usable.
 function Test-ProcOffLimits { param($Group)
     $names = @($Group.Names.Keys) -join ' '
-    return ("$($Group.Key) $names" -match '(?i)vgc|vgtray|vanguard|easyanticheat|battleye|beservice|faceit|esea|defender|msmpeng|securityhealth|malwarebytes|kaspersky|bitdefender|eset|avast|avg|norton|mcafee|sophos|crowdstrike|sentinel')
+    return ("$($Group.Key) $names" -match '(?i)vgtray|vanguard|easyanticheat|battleye|beservice|faceit|defender|msmpeng|securityhealth|malwarebytes|kaspersky|bitdefender|mcafee|sophos|crowdstrike|sentinelone|sentinelagent|(?<![a-z])(vgc|esea|eset|ekrn|egui|avast|avg|norton)(?![a-z])|(?<![a-z])(esea|avast|avg|norton)')
 }
 $script:SessionFile = Join-Path $LogDir 'session-stopped.txt'
 # Services a match does not need, beyond the "not needed" tier. Left out on purpose: anything for sound, input, the
@@ -3943,6 +4027,17 @@ function Get-UsbMap {
                 if (-not $kindBy.ContainsKey($k) -or $rank[$kind] -gt $rank[$kindBy[$k]]) { $kindBy[$k] = $kind } }
         }
     }
+    # Many keyboards also announce a mouse, and gaming mice a keyboard. The first boot interface says which one it is:
+    # Prot_01 = keyboard, Prot_02 = mouse. Interfaces are numbered MI_00, MI_01...
+    $boot = @{}
+    foreach ($d in $all) {
+        $id = "$($d.InstanceId)"
+        if ($id -notmatch '^USB\\(VID_[0-9A-F]{4}&PID_[0-9A-F]{4})(?:&MI_([0-9A-F]{2}))?\\') { continue }
+        $k = $Matches[1].ToUpper(); $mi = $(if ($Matches[2]) { [Convert]::ToInt32($Matches[2], 16) } else { 0 })
+        $compat = "$(@($d.CompatibleID) -join ' ')"
+        $say = $(if ($compat -match '(?i)Class_03&SubClass_01&Prot_01') { 'keyboard' } elseif ($compat -match '(?i)Class_03&SubClass_01&Prot_02') { 'mouse' } else { '' })
+        if ($say -and (-not $boot.ContainsKey($k) -or $mi -lt $boot[$k][0])) { $boot[$k] = @($mi, $say) }
+    }
     $rows = @()
     foreach ($d in $all) {
         $id = "$($d.InstanceId)"
@@ -3961,6 +4056,11 @@ function Get-UsbMap {
         $name = ''; try { $name = "$((Get-PnpDeviceProperty -InstanceId $id -KeyName 'DEVPKEY_Device_BusReportedDeviceDesc' -ErrorAction Stop).Data)" } catch {}
         if (-not $name) { $name = "$($d.FriendlyName)" }
         $kind = 'other'; if ($kindBy.ContainsKey($vp)) { $kind = $kindBy[$vp] }
+        if ($kind -in 'mouse', 'keyboard') {
+            if ($boot.ContainsKey($vp)) { $kind = $boot[$vp][1] }
+            if ($vp -match '^VID_(056A|28BD|256C|5543|2FEB)' -or $name -match '(?i)\b(Intuos|Cintiq|Wacom|Huion|XP-?Pen|Gaomon|Veikk)\b') { $kind = 'tablet' }      # Wacom, XP-Pen, Huion, UC-Logic, Veikk
+            elseif ($vp -match '^VID_31E3' -or $name -match '(?i)\b(Wooting|Keychron|DrunkDeer|keyboard|60HE|80HE)\b') { $kind = 'keyboard' }
+        }
         $rows += [pscustomobject]@{ Id = $id; Name = $name; Kind = $kind; Hubs = $hubs; Ctl = $ctl }
     }
     return $rows
@@ -3980,7 +4080,7 @@ if ($UsbMap) {
         }
         foreach ($r in ($rows | Sort-Object Ctl, Kind)) { Write-Host ("@@USB@@{0}|{1}|{2}|{3}" -f $(if ($r.Ctl) { $cnum[$r.Ctl] } else { 0 }), $r.Kind, $r.Name, $r.Hubs) }
         $tips = @()
-        foreach ($m in @($rows | Where-Object { $_.Kind -eq 'mouse' })) {
+        foreach ($m in @($rows | Where-Object { $_.Kind -in 'mouse', 'tablet' })) {
             if ($m.Hubs -gt 0) { $tips += "$($m.Name) is plugged in through a hub. Plug it straight into a port on the PC." }
             $mates = @($rows | Where-Object { $_.Ctl -eq $m.Ctl -and $_.Id -ne $m.Id -and $_.Kind -in 'audio','camera','storage' })
             if ($mates.Count -gt 0 -and $ctls.Count -gt 1) { $tips += "$($m.Name) shares a USB controller with $((($mates | ForEach-Object { $_.Name }) | Select-Object -Unique) -join ', '). A port on another controller keeps its polling steadier while those are busy." }
@@ -4512,7 +4612,11 @@ if ($ProcList) {
             $note = ''; $can = 1
             if ($g.Mine) { $can = 0; $note = 'this app' }
             elseif (Test-ProcOffLimits $g) { $can = 0; $note = 'anti-cheat or security software: left alone' }
-            elseif ($g.SvcPids.Count -ge $g.Pids.Count) { $can = 0; $note = 'runs as a service: switch it off on the Services page' }
+            elseif ($g.SvcPids.Count -ge $g.Pids.Count) {
+                $can = 0; $free = $false
+                foreach ($sid in $g.SvcPids) { foreach ($sv in @($script:SvcByPid[[int]$sid])) { if ($sv -and (Get-SvcVerdict $sv[0] $sv[1])[0] -ne 'keep') { $free = $true } } }
+                $note = $(if ($free) { 'runs as a service: it has a switch on the Services tab' } else { 'runs as a service that is left alone' })
+            }
             elseif ($g.SvcPids.Count -gt 0) { $note = $(if ($g.SvcPids.Count -eq 1) { '1 of these runs as a service and stays' } else { "$($g.SvcPids.Count) of these run as services and stay" }) }
             if ($g.Helpers -gt 0 -and $can -eq 1) { $note = (@($note, $(if ($g.Helpers -eq 1) { 'includes 1 helper process' } else { "includes $($g.Helpers) helper processes" })) | Where-Object { $_ }) -join '; ' }
             $exes = (@($g.Names.Keys | Sort-Object | Select-Object -First 8) -join ',') -replace '\|', ' '
@@ -4536,7 +4640,7 @@ function Close-ProcGroups { param([string[]]$Want)
         if (-not $g) { Write-Line "PROC $w is not running any more" 'INFO'; continue }
         if ($g.Mine -or (Test-ProcOffLimits $g)) { Write-Line "PROC refused: $w is left alone" 'WARN'; continue }
         $ids = @($g.Pids | Where-Object { $_ -notin $g.SvcPids })
-        if ($ids.Count -eq 0) { Write-Line "PROC refused: $w runs as a service (Services page)" 'WARN'; continue }
+        if ($ids.Count -eq 0) { Write-Line "PROC refused: $w runs as a service (Services tab)" 'WARN'; continue }
         if ($DryRun) { Write-Line "PROC would close $w ($($ids.Count) process(es))" 'DRY'; continue }
         # ask nicely first: a program with a window gets the same message as clicking its X
         foreach ($id in $ids) { try { $pr = [Diagnostics.Process]::GetProcessById($id); if ($pr.MainWindowHandle -ne [IntPtr]::Zero) { [void]$pr.CloseMainWindow() } } catch {} }
@@ -4648,9 +4752,14 @@ if ($SvcList) {
         if ($offByUs -and -not $running) { if ($seen[$v[2]]) { continue }; $seen[$v[2]] = $true }
         $tier = $v[0]
         if ($tier -eq 'opt' -and $v[2] -eq 'WlanSvc' -and $wifi) { $tier = 'keep'; $v[1] = 'Wi-Fi: this PC is using it' }
-        if ($running -and $tier -eq 'safe') { $nSafe++ } elseif ($running -and $tier -eq 'opt') { $nOpt++ }
-        Write-Output ("@@SVC@@{0}|{1}|{2}|{3}|{4}|{5}" -f (& $f $s.Name), (& $f $s.DisplayName), $tier, $(if ($running) { 1 } else { 0 }), $(if ($offByUs) { 1 } else { 0 }), (& $f $v[1]))
-        try { Add-Content -Path $script:LogFile -Value ("           {0,-5} {1} {2}  ({3})" -f $tier, $(if ($running) { 'run' } else { 'off' }), $s.Name, $s.DisplayName) -ErrorAction SilentlyContinue } catch {}
+        # switched off, but it keeps running until Windows restarts
+        $pending = $false
+        if ($running) { try { $pending = ((Get-ItemProperty -Path "HKLM:\SYSTEM\CurrentControlSet\Services\$($v[2])" -Name Start -ErrorAction Stop).Start -eq 4) } catch {} }
+        $use = ''; if ($running -and $tier -eq 'opt' -and -not $pending) { $use = "$(Get-SvcInUse $v[2])" }
+        if ($running -and -not $pending) { if ($tier -eq 'safe') { $nSafe++ } elseif ($tier -eq 'opt' -and -not $use) { $nOpt++ } }
+        $shown = "$($s.DisplayName)"; if ((-not $shown -or $shown -eq "$($s.Name)") -and $script:SvcFriendly.ContainsKey($v[2])) { $shown = $script:SvcFriendly[$v[2]] }
+        Write-Output ("@@SVC@@{0}|{1}|{2}|{3}|{4}|{5}|{6}|{7}" -f (& $f $s.Name), (& $f $shown), $tier, $(if ($running) { 1 } else { 0 }), $(if ($offByUs) { 1 } else { 0 }), (& $f $v[1]), [int]$pending, (& $f $use))
+        try { Add-Content -Path $script:LogFile -Value ("           {0,-5} {1} {2}  ({3}){4}" -f $tier, $(if ($pending) { 'end' } elseif ($running) { 'run' } else { 'off' }), $s.Name, $shown, $(if ($use) { "  in use: $use" } else { '' })) -ErrorAction SilentlyContinue } catch {}
     }
     $procs = 0; try { $procs = @(Get-Process -ErrorAction SilentlyContinue).Count } catch {}
     $fc = Get-RestartForecast
@@ -4671,7 +4780,7 @@ if ($SvcOff -or $SvcOn) {
             if ($v[0] -eq 'keep' -or ($script:NeverTouch -contains $base)) { Write-Line "SVC  refused: $n ($($v[1]))" 'WARN'; continue }
             if ($base -eq 'WlanSvc' -and (Test-WifiInUse)) { Write-Line "SVC  refused: Wi-Fi is this PC's connection" 'WARN'; continue }
             $old = $null; try { $old = (Get-ItemProperty -Path $keys[0] -Name Start -ErrorAction Stop).Start } catch {}
-            if ($old -eq 4) { Write-Line "SVC  already off: $n" 'INFO'; continue }
+            if ($old -eq 4) { $still = $false; try { $still = ("$((Get-Service -Name $n -ErrorAction Stop).Status)" -eq 'Running') } catch {}; Write-Line "SVC  already switched off: $n$(if ($still) { ' (it stops at the next restart)' })" 'INFO'; continue }
             try {
                 if (-not (Test-Path $script:SvcMark)) { New-Item -Path $script:SvcMark -Force | Out-Null }
                 if ($null -eq (Get-ItemProperty -Path $script:SvcMark -Name $base -ErrorAction SilentlyContinue)) { New-ItemProperty -Path $script:SvcMark -Name $base -Value ([int]$(if ($null -ne $old) { $old } else { 3 })) -PropertyType DWord -Force | Out-Null }
@@ -4844,7 +4953,13 @@ if ($VanguardCheck) { $f = Test-Vanguard; exit $f }
 if ($Undo) {
     $journal = Get-ChildItem -Path $LogDir -Filter 'undo-*.json' -ErrorAction SilentlyContinue |
                Sort-Object LastWriteTime -Descending | Select-Object -First 1
-    if (-not $journal) { Write-Line "No undo journal found in $LogDir" 'ERR'; exit 1 }
+    if ($UndoFile) {
+        $journal = $null
+        if ($UndoFile -match '^undo-[0-9-]+\.json$') { $journal = Get-ChildItem -Path $LogDir -Filter $UndoFile -ErrorAction SilentlyContinue | Select-Object -First 1 }
+        if (-not $journal) { Write-Line "That run's undo journal is not there any more ($UndoFile). Nothing was changed." 'ERR'; exit 1 }
+    }
+    if (-not $journal) { Write-Line "Nothing left to undo: every run that left a journal has been taken back." 'WARN'; exit 0 }
+    if (-not (Test-TrustedFile $journal.FullName)) { Write-Line "$($journal.Name) was not written by Event Horizon with administrator rights, so it is not replayed. Nothing was changed. Use Revert selected instead." 'ERR'; exit 1 }
     Write-Line "Replaying $($journal.Name)" 'STEP'
     # 5.1 hands back a JSON array as one object, 7.x enumerates it; this handles both.
     $parsed = Get-Content $journal.FullName -Raw | ConvertFrom-Json
@@ -4917,6 +5032,9 @@ if ($Undo) {
             }
         }
     }
+    # used up: the next Undo goes on to the run before it
+    try { [IO.File]::Move($journal.FullName, (Join-Path $LogDir ($journal.Name -replace '^undo-', 'undone-'))) } catch { Write-Line "The journal could not be marked as used ($($_.Exception.Message))" 'INFO' }
+    Write-Output "@@UNDONE@@$($journal.Name)"
     Write-Line "Undo complete. Reboot. (Removed apps/features are not auto-restored - reinstall from Store / Optional features.)" 'OK'
     exit 0
 }
@@ -5212,7 +5330,7 @@ if ($XboxAchievements) {
             Write-Line "SVC  re-enabled DiagTrack (Automatic)" 'OK'
         }
     }
-} else {
+} elseif (-not $KeepServices) {
     Write-Line "Telemetry service goes off (Xbox games still run; achievements may not unlock - add -XboxAchievements if that ever matters)." 'INFO'
 }
 if (-not $KeepServices) { foreach ($s in $killSvc) { Disable-Svc $s } } else { Write-Line "Skipped: dead-weight services (-KeepServices)" 'INFO' }
@@ -6045,7 +6163,7 @@ if ($InstallBrave) {
         }
         if (-not $done) {
             $url = 'https://brave-browser-downloads.s3.brave.com/latest/brave_installer-x64.exe'
-            $tmp = Join-Path $env:TEMP 'brave_installer-x64.exe'
+            $tmp = Join-Path $LogDir 'brave_installer-x64.exe'
             Write-Line "winget unavailable; downloading official installer: $url" 'INFO'
             try {
                 Invoke-WebRequest -Uri $url -OutFile $tmp -UseBasicParsing
@@ -6054,6 +6172,7 @@ if ($InstallBrave) {
                     throw "installer signature check failed ($($sig.Status))"
                 }
                 Start-Process $tmp '--install --silent --system-level' -Wait
+                try { [IO.File]::Delete($tmp) } catch {}
                 Write-Line "Brave installed via official standalone setup." 'OK'
             } catch { Write-Line "Brave install failed: $($_.Exception.Message)" 'ERR' }
         }

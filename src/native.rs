@@ -23,11 +23,21 @@ pub fn display() -> Display { fake_display().unwrap_or_else(imp::display) }
 pub fn set_refresh(hz: u32) -> Result<(), String> { if fake_display().is_some() { return Ok(()); } imp::set_refresh(hz) }
 
 pub fn fixed_drives() -> Vec<String> { imp::fixed_drives() }
+/// (free, total) bytes of a drive ("C:\\"). None when it cannot be read.
+pub fn drive_space(root: &str) -> Option<(u64, u64)> { imp::drive_space(root) }
 /// "Programs (*.exe)", "*.exe". None when the dialog was cancelled.
 pub fn pick_file(owner: isize, title: &str, label: &str, pattern: &str) -> Option<String> { imp::file_dialog(owner, title, label, pattern, "", false) }
 pub fn save_file(owner: isize, title: &str, label: &str, pattern: &str, name: &str) -> Option<String> { imp::file_dialog(owner, title, label, pattern, name, true) }
 pub fn clipboard_text() -> Option<String> { if let Ok(f) = std::env::var("EVENTHORIZON_FAKE_CLIPBOARD") { return Some(f); } imp::clipboard_text() }
 pub fn desktop_dir() -> PathBuf { imp::desktop_dir() }
+/// C:\Windows, asked of Windows itself. The WINDIR variable can be changed by any program the user runs, and this app
+/// starts things as administrator from there.
+pub fn windows_dir() -> PathBuf { static D: std::sync::OnceLock<PathBuf> = std::sync::OnceLock::new(); D.get_or_init(imp::windows_dir).clone() }
+/// C:\ProgramData, asked of Windows itself for the same reason.
+pub fn program_data() -> PathBuf { static D: std::sync::OnceLock<PathBuf> = std::sync::OnceLock::new(); D.get_or_init(imp::program_data).clone() }
+/// Makes a folder writable by administrators only (everyone may still read it). The app keeps the engine script, the undo
+/// journals and downloaded updates in one, and all three are used with administrator rights. Ok(true) = it was changed.
+pub fn lock_down(dir: &std::path::Path) -> Result<bool, String> { imp::lock_down(dir) }
 pub fn process_count() -> u32 { imp::process_count() }
 /// Running Windows services, or 0 when they cannot be counted.
 pub fn services_running() -> u32 { imp::services_running() }
@@ -126,6 +136,12 @@ mod imp {
         out
     }
 
+    pub fn drive_space(root: &str) -> Option<(u64, u64)> {
+        use windows_sys::Win32::Storage::FileSystem::GetDiskFreeSpaceExW;
+        let (mut free, mut total) = (0u64, 0u64);
+        if unsafe { GetDiskFreeSpaceExW(wide(root).as_ptr(), &mut free, &mut total, null_mut()) } != 0 && total > 0 { Some((free, total)) } else { None }
+    }
+
     // ---- open / save dialogs
     pub fn file_dialog(owner: isize, title: &str, label: &str, pattern: &str, name: &str, save: bool) -> Option<String> {
         use windows_sys::Win32::UI::Controls::Dialogs::{GetOpenFileNameW, GetSaveFileNameW, OPENFILENAMEW};
@@ -184,6 +200,84 @@ mod imp {
             }
         }
         PathBuf::from(std::env::var("USERPROFILE").unwrap_or_else(|_| "C:\\".into())).join("Desktop")
+    }
+
+    pub fn windows_dir() -> PathBuf {
+        use windows_sys::Win32::System::SystemInformation::GetSystemWindowsDirectoryW;
+        let mut b = [0u16; 300];
+        let n = unsafe { GetSystemWindowsDirectoryW(b.as_mut_ptr(), b.len() as u32) } as usize;
+        if n > 0 && n < b.len() { PathBuf::from(String::from_utf16_lossy(&b[..n])) } else { PathBuf::from("C:\\Windows") }
+    }
+    pub fn program_data() -> PathBuf {
+        use windows_sys::Win32::System::Com::CoTaskMemFree;
+        use windows_sys::Win32::UI::Shell::{FOLDERID_ProgramData, SHGetKnownFolderPath};
+        unsafe {
+            let mut p: *mut u16 = null_mut();
+            let ok = SHGetKnownFolderPath(&FOLDERID_ProgramData, 0, null_mut(), &mut p) == 0;
+            let s = if ok { from_wide(p) } else { String::new() };
+            if !p.is_null() { CoTaskMemFree(p as _); }
+            if s.is_empty() { PathBuf::from("C:\\ProgramData") } else { PathBuf::from(s) }
+        }
+    }
+
+    // ---- who may write to the app's folder
+    /// Owner: Administrators. SYSTEM and Administrators: everything. Users: read. Nothing inherited from ProgramData,
+    /// which lets any program create files.
+    const ADMIN_ONLY: &str = "O:BAD:P(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)(A;OICI;0x1200a9;;;BU)";
+
+    /// "O:BAD:PAI(...)" for a folder: its owner and who may do what.
+    unsafe fn sddl(dir: &std::path::Path) -> Option<String> {
+        use windows_sys::Win32::Foundation::LocalFree;
+        use windows_sys::Win32::Security::Authorization::{ConvertSecurityDescriptorToStringSecurityDescriptorW, GetNamedSecurityInfoW, SE_FILE_OBJECT};
+        use windows_sys::Win32::Security::{DACL_SECURITY_INFORMATION, OWNER_SECURITY_INFORMATION};
+        let mut sd = null_mut();
+        let what = OWNER_SECURITY_INFORMATION | DACL_SECURITY_INFORMATION;
+        if GetNamedSecurityInfoW(wide(&dir.to_string_lossy()).as_ptr(), SE_FILE_OBJECT, what, null_mut(), null_mut(), null_mut(), null_mut(), &mut sd) != 0 { return None; }
+        let mut text: *mut u16 = null_mut();
+        let ok = ConvertSecurityDescriptorToStringSecurityDescriptorW(sd, 1, what, &mut text, null_mut()) != 0;
+        let out = if ok { Some(from_wide(text)) } else { None };
+        if !text.is_null() { LocalFree(text as _); }
+        LocalFree(sd as _);
+        out
+    }
+
+    /// Administrators may take over a folder whatever its access list says; the right is there but has to be switched on.
+    unsafe fn may_take_ownership() {
+        use windows_sys::Win32::Security::{AdjustTokenPrivileges, LookupPrivilegeValueW, SE_PRIVILEGE_ENABLED, TOKEN_ADJUST_PRIVILEGES, TOKEN_PRIVILEGES};
+        use windows_sys::Win32::System::Threading::{GetCurrentProcess, OpenProcessToken};
+        let mut token = null_mut();
+        if OpenProcessToken(GetCurrentProcess(), TOKEN_ADJUST_PRIVILEGES, &mut token) == 0 { return; }
+        for name in ["SeTakeOwnershipPrivilege", "SeRestorePrivilege"] {
+            let mut tp: TOKEN_PRIVILEGES = std::mem::zeroed();
+            tp.PrivilegeCount = 1;
+            tp.Privileges[0].Attributes = SE_PRIVILEGE_ENABLED;
+            if LookupPrivilegeValueW(null(), wide(name).as_ptr(), &mut tp.Privileges[0].Luid) != 0 { AdjustTokenPrivileges(token, 0, &tp, 0, null_mut(), null_mut()); }
+        }
+        windows_sys::Win32::Foundation::CloseHandle(token);
+    }
+
+    pub fn lock_down(dir: &std::path::Path) -> Result<bool, String> {
+        use windows_sys::Win32::Foundation::LocalFree;
+        use windows_sys::Win32::Security::Authorization::{ConvertStringSecurityDescriptorToSecurityDescriptorW, SetNamedSecurityInfoW, SE_FILE_OBJECT};
+        use windows_sys::Win32::Security::{GetSecurityDescriptorDacl, GetSecurityDescriptorOwner, DACL_SECURITY_INFORMATION, OWNER_SECURITY_INFORMATION, PROTECTED_DACL_SECURITY_INFORMATION};
+        // a link planted where the folder should be would send everything somewhere else: remove the link, never what it points to
+        if let Ok(m) = std::fs::symlink_metadata(dir) { use std::os::windows::fs::MetadataExt; if m.file_attributes() & 0x400 != 0 { std::fs::remove_dir(dir).map_err(|e| format!("a link is in the way of {}: {e}", dir.display()))?; } }
+        std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
+        unsafe {
+            // done already on an earlier start? Only an administrator can have set this owner.
+            if let Some(now) = sddl(dir) { if now.starts_with("O:BA") && now.contains("D:P") { return Ok(false); } }
+            let mut sd = null_mut();
+            if ConvertStringSecurityDescriptorToSecurityDescriptorW(wide(ADMIN_ONLY).as_ptr(), 1, &mut sd, null_mut()) == 0 { return Err(format!("code {}", GetLastError())); }
+            let (mut owner, mut dacl, mut present, mut defaulted) = (null_mut(), null_mut(), 0, 0);
+            let read = GetSecurityDescriptorOwner(sd, &mut owner, &mut defaulted) != 0 && GetSecurityDescriptorDacl(sd, &mut present, &mut dacl, &mut defaulted) != 0;
+            may_take_ownership();
+            // the owner first, then the access list, which goes down to everything already in the folder that inherits
+            let name = wide(&dir.to_string_lossy());
+            let mut r = if read { SetNamedSecurityInfoW(name.as_ptr(), SE_FILE_OBJECT, OWNER_SECURITY_INFORMATION, owner, null_mut(), null(), null()) } else { GetLastError() };
+            if r == 0 { r = SetNamedSecurityInfoW(name.as_ptr(), SE_FILE_OBJECT, DACL_SECURITY_INFORMATION | PROTECTED_DACL_SECURITY_INFORMATION, null_mut(), null_mut(), dacl, null()); }
+            LocalFree(sd as _);
+            if r == 0 { Ok(true) } else { Err(format!("code {r}")) }
+        }
     }
 
     // ---- counts
@@ -308,9 +402,10 @@ mod imp {
         if !(url.starts_with("https://") || url.starts_with("http://") || url.starts_with("ms-settings:")) { return false; }
         // This app runs as administrator. Handing the address to Explorer starts the browser the normal way instead of
         // as an administrator's program; only if Explorer cannot be started is the address opened directly.
-        if !url.contains('"') && !url.contains(',') {
-            let explorer = std::path::PathBuf::from(std::env::var("SystemRoot").unwrap_or_else(|_| "C:\\Windows".into())).join("explorer.exe");
-            if std::process::Command::new(explorer).arg(url).spawn().is_ok() { return true; }
+        // The address goes in quotes: Explorer reads a bare = or , as a separator and opens a folder window instead.
+        if !url.contains(['"', ' ']) {
+            use std::os::windows::process::CommandExt;
+            if std::process::Command::new(super::windows_dir().join("explorer.exe")).raw_arg(format!("\"{url}\"")).spawn().is_ok() { return true; }
         }
         unsafe { ShellExecuteW(null_mut(), wide("open").as_ptr(), wide(url).as_ptr(), null(), null(), 1) as isize > 32 }
     }
@@ -364,13 +459,17 @@ mod imp {
     use std::path::PathBuf;
     pub fn display() -> Display { Display { ok: false, width: 0, height: 0, hz: 0, max_hz: 0 } }
     pub fn set_refresh(_hz: u32) -> Result<(), String> { Err("not on Windows".into()) }
-    pub fn fixed_drives() -> Vec<String> { Vec::new() }
+    pub fn fixed_drives() -> Vec<String> { vec!["C:\\".into(), "D:\\".into()] }
+    pub fn drive_space(root: &str) -> Option<(u64, u64)> { Some(if root.starts_with('C') { (38 << 30, 931 << 30) } else { (612 << 30, 1863 << 30) }) }
     pub fn file_dialog(_o: isize, _t: &str, _l: &str, _p: &str, name: &str, save: bool) -> Option<String> {
         // the rig: a path can be fed in to stand for the user's pick
         std::env::var(if save { "EVENTHORIZON_FAKE_SAVE" } else { "EVENTHORIZON_FAKE_PICK" }).ok().map(|d| if save && !name.is_empty() && d.ends_with('/') { format!("{d}{name}") } else { d })
     }
     pub fn clipboard_text() -> Option<String> { None }
     pub fn desktop_dir() -> PathBuf { PathBuf::from(std::env::var("EVENTHORIZON_FAKE_DESKTOP").unwrap_or_else(|_| "/tmp".into())) }
+    pub fn windows_dir() -> PathBuf { PathBuf::from("/tmp/fake-windows") }
+    pub fn program_data() -> PathBuf { PathBuf::from("/usr/share") }
+    pub fn lock_down(dir: &std::path::Path) -> Result<bool, String> { std::fs::create_dir_all(dir).map_err(|e| e.to_string())?; Ok(false) }
     pub fn process_count() -> u32 { std::env::var("EVENTHORIZON_FAKE_COUNTS").ok().and_then(|v| v.split(',').next().and_then(|n| n.parse().ok())).unwrap_or(0) }
     pub fn services_running() -> u32 { std::env::var("EVENTHORIZON_FAKE_COUNTS").ok().and_then(|v| v.split(',').nth(1).and_then(|n| n.parse().ok())).unwrap_or(0) }
     pub fn round_corners(_hwnd: isize) {}

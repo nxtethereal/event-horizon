@@ -1,6 +1,6 @@
 //! The black hole: drawn live with additive meshes, so it scales from the 44 px emblem to the full-window opening.
 //! Disc colour is the app's accent (white with a blue cast). Nothing here is a bitmap.
-use eframe::egui::{self, epaint::Mesh, Color32, Painter, Pos2, Rect, Shape, Stroke, Vec2};
+use eframe::egui::{self, epaint::Mesh, Color32, Painter, Pos2, Rect, Shape, Stroke};
 use std::f32::consts::{PI, TAU};
 
 /// Light that adds to what is underneath (premultiplied colour with zero alpha).
@@ -153,11 +153,4 @@ pub fn intro(p: &Painter, full: Rect, t: f32) -> f32 {
         p.text(Pos2::new(c.x, c.y + base * 3.5), egui::Align2::CENTER_CENTER, text, font, col);
     }
     ease_out(reveal)
-}
-
-/// The small emblem in the sidebar. `busy` spins it up while the engine is working.
-pub fn emblem(p: &Painter, c: Pos2, r: f32, t: f32, busy: bool) {
-    let clip = Rect::from_center_size(c, Vec2::splat(r * 8.0));
-    let p = p.with_clip_rect(clip.intersect(p.clip_rect()));
-    draw(&p, c, r, if busy { t * 5.0 } else { t * 0.6 }, if busy { 1.0 } else { 0.9 }, 0.5);
 }

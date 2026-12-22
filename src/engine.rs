@@ -15,9 +15,12 @@ pub struct Run {
     pub rx: Receiver<Ev>,
 }
 
-/// Writes the embedded engine next to the logs and returns its path.
+/// Writes the embedded engine next to the logs and returns its path. The script runs as administrator, so the first call
+/// of a session throws the old folder away and makes a new one: nothing another program left there is ever run.
 fn extract() -> std::io::Result<PathBuf> {
+    static FRESH: std::sync::Once = std::sync::Once::new();
     let dir = crate::sys::data_dir().join("engine");
+    FRESH.call_once(|| { let _ = std::fs::remove_dir_all(&dir); });
     std::fs::create_dir_all(&dir)?;
     let path = dir.join("EventHorizon-engine.ps1");
     let mut bytes = vec![0xEF, 0xBB, 0xBF];   // Windows PowerShell reads a script without a BOM as ANSI
@@ -31,10 +34,9 @@ fn extract() -> std::io::Result<PathBuf> {
 fn powershell() -> PathBuf {
     #[cfg(windows)]
     {
-        let win = std::env::var("WINDIR").unwrap_or_else(|_| "C:\\Windows".into());
-        let p = PathBuf::from(win).join("System32\\WindowsPowerShell\\v1.0\\powershell.exe");
-        if p.exists() { return p; }
+        crate::native::windows_dir().join("System32\\WindowsPowerShell\\v1.0\\powershell.exe")
     }
+    #[cfg(not(windows))]
     PathBuf::from("powershell.exe")
 }
 
@@ -87,13 +89,20 @@ pub fn self_test() -> String {
 fn command(args: &str) -> Result<Command, String> {
     let engine = extract().map_err(|e| format!("Could not prepare the engine: {e}"))?;
     #[cfg_attr(not(windows), allow(unused_variables))]
-    let script = format!("try{{[Console]::OutputEncoding=[Text.Encoding]::UTF8}}catch{{}}; & {} {}", q(&engine.display().to_string()), args.trim());
+    let script = format!("$env:PSModulePath=[Environment]::SystemDirectory+'\\WindowsPowerShell\\v1.0\\Modules'; try{{[Console]::OutputEncoding=[Text.Encoding]::UTF8}}catch{{}}; & {} {}", q(&engine.display().to_string()), args.trim());
     let mut cmd = Command::new(powershell());
     #[cfg(windows)]
     {
         use std::os::windows::process::CommandExt;
         cmd.raw_arg(format!("-NoProfile -ExecutionPolicy Bypass -Command {}", as_argument(&script)));
         cmd.creation_flags(0x0800_0000);   // CREATE_NO_WINDOW
+        // A normal program can set variables for this user account that would send an administrator's PowerShell to other
+        // folders, other modules or a "profiler" of its choosing. The ones that matter are set here instead of inherited.
+        let win = crate::native::windows_dir();
+        let sys32 = win.join("System32");
+        let path = format!("{0};{1};{0}\\Wbem;{0}\\WindowsPowerShell\\v1.0;{2}", sys32.display(), win.display(), std::env::var("PATH").unwrap_or_default());
+        cmd.env("SystemRoot", &win).env("windir", &win).env("ProgramData", crate::native::program_data()).env("ComSpec", sys32.join("cmd.exe")).env("PATH", path);
+        for k in ["COR_ENABLE_PROFILING", "COR_PROFILER", "COR_PROFILER_PATH", "COR_PROFILER_PATH_32", "COR_PROFILER_PATH_64", "COMPlus_Version", "COMPLUS_ApplicationMigrationRuntimeActivationConfigPath"] { cmd.env_remove(k); }
     }
     #[cfg(not(windows))]
     {

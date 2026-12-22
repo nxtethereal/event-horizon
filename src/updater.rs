@@ -55,7 +55,22 @@ pub fn parse(json: &str) -> Result<Option<Info>, String> {
     Ok(Some(info))
 }
 
-fn temp(name: &str) -> PathBuf { std::env::temp_dir().join(name) }
+/// Downloads go into a folder only administrators can write to, not the temp folder: between the check and the start of
+/// the installer nothing else can swap the file.
+fn folder() -> PathBuf { sys::data_dir().join("update") }
+fn temp(name: &str) -> PathBuf { let d = folder(); let _ = std::fs::create_dir_all(&d); d.join(name) }
+
+/// At start: an installer from the last update is of no use any more. It can still be finishing, so it is given a moment.
+pub fn clear_downloads() {
+    let (d, started) = (folder(), std::time::SystemTime::now());
+    if !d.is_dir() { return; }
+    std::thread::spawn(move || for wait in [6u64, 30] {
+        std::thread::sleep(std::time::Duration::from_secs(wait));
+        // only what was there before this start: a check or an update of this session may be writing here
+        if let Ok(list) = std::fs::read_dir(&d) { for f in list.flatten() { if f.metadata().and_then(|m| m.modified()).map(|m| m < started).unwrap_or(false) { let _ = std::fs::remove_file(f.path()); } } }
+        if std::fs::remove_dir(&d).is_ok() { break; }
+    });
+}
 
 /// Asks GitHub for the manifest. Blocking: call it off the UI thread.
 pub fn check() -> Result<Option<Info>, String> {
@@ -80,8 +95,8 @@ pub fn fetch(info: &Info, current: &str) -> Result<PathBuf, String> {
     if info.url.is_empty() || !from_our_repo(&info.url) { return Err("This release has no installer to download.".into()); }
     if info.sha256.is_empty() { return Err("This release publishes no SHA-256 for its installer, so it won't be installed automatically. Download it from the GitHub page instead.".into()); }
     if !is_newer(current, &info.version) { return Err("That is not a newer version than this one.".into()); }
+    let _ = std::fs::remove_dir_all(folder());   // a fresh folder, so nobody else holds rights on it
     let file = temp(&format!("EventHorizon-Setup-{}.exe", info.version));
-    let _ = std::fs::remove_file(&file);
     native::download(&info.url, &file).map_err(|e| format!("Download failed: {e}. Nothing was changed."))?;
     let size = std::fs::metadata(&file).map(|m| m.len()).unwrap_or(0);
     if size == 0 || size > 96 * 1024 * 1024 { let _ = std::fs::remove_file(&file); return Err("The download is not the size an installer for this app should be, so it was thrown away. Nothing was changed.".into()); }

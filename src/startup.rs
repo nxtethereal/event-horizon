@@ -15,6 +15,11 @@ pub struct Entry {
 }
 
 impl Entry {
+    /// Anti-cheat parts are listed so the count is right, but this app does not switch them.
+    pub fn off_limits(&self) -> bool {
+        let t = format!("{} {}", self.name, self.command).to_lowercase();
+        ["riot vanguard", "vgtray", "faceit", "easyanticheat", "easy anti-cheat", "battleye"].iter().any(|k| t.contains(k))
+    }
     pub fn display(&self) -> &str { let n = self.name.as_str(); if n.len() > 4 && n.to_lowercase().ends_with(".lnk") && n.is_char_boundary(n.len() - 4) { &n[..n.len() - 4] } else { n } }
 }
 
@@ -65,7 +70,7 @@ pub fn read() -> Vec<Entry> {
     add_run(&mut list, Hive::Machine, RUN32, "Run32", "All users (32-bit)");
     let menu = "Microsoft\\Windows\\Start Menu\\Programs\\Startup";
     add_folder(&mut list, std::env::var_os("APPDATA").map(|a| std::path::PathBuf::from(a).join(menu)), false, "Startup folder (this user)");
-    add_folder(&mut list, std::env::var_os("ProgramData").map(|a| std::path::PathBuf::from(a).join(menu)), true, "Startup folder (all users)");
+    add_folder(&mut list, Some(crate::native::program_data().join(menu)), true, "Startup folder (all users)");
     list.sort_by_key(|e| e.display().to_lowercase());
     list
 }
@@ -76,9 +81,34 @@ pub fn from_task(f: &[String]) -> Option<Entry> {
     Some(Entry { name: f[1].clone(), command: f.get(3..).map(|r| r.join("|")).unwrap_or_default(), source: "Scheduled task at sign-in", enabled: f[2].trim() == "1", machine: true, approved: String::new(), task: f[0].clone() })
 }
 
+/// One line per entry that identifies it from one session to the next.
+fn key(e: &Entry) -> String { format!("{}|{}", e.source, e.name).replace(['\r', '\n'], " ") }
+fn known_file() -> std::path::PathBuf { crate::sys::data_dir().join("startup-known.txt") }
+
+/// Which of these were not there when the list was last looked at. None: it was never looked at, so nothing counts as new.
+pub fn unseen(now: &[Entry], known: Option<&str>) -> Vec<String> {
+    let Some(known) = known else { return Vec::new() };
+    let seen: std::collections::HashSet<&str> = known.lines().map(|l| l.trim_end()).collect();
+    now.iter().filter(|e| e.enabled && !e.command.trim().is_empty() && !seen.contains(key(e).as_str())).map(|e| e.display().to_owned()).collect()
+}
+
+/// At start: what has added itself since. The very first time only notes what is there.
+pub fn check_new() -> Vec<String> {
+    let now = read();
+    let known = std::fs::read_to_string(known_file()).ok();
+    if known.is_none() { mark_known(&now); }
+    unseen(&now, known.as_deref())
+}
+
+pub fn mark_known(now: &[Entry]) {
+    let _ = std::fs::create_dir_all(crate::sys::data_dir());
+    let _ = crate::sys::write_whole(&known_file(), &now.iter().map(|e| key(e) + "\r\n").collect::<String>());
+}
+
 /// Registry and startup-folder entries only; a scheduled task goes through the engine.
 pub fn set(e: &mut Entry, enabled: bool) -> Result<(), String> {
     if e.approved.is_empty() { return Err("this one is a scheduled task".into()); }
+    if e.off_limits() { return Err("it belongs to an anti-cheat, which this app leaves alone".into()); }
     let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0);
     reg::set_bin(if e.machine { Hive::Machine } else { Hive::User }, &e.approved, &e.name, &flag_bytes(enabled, now))?;
     e.enabled = enabled;
@@ -101,5 +131,12 @@ pub fn self_test() -> String {
     eq("display", e.display() == "iCUE");
     eq("task row", from_task(&["\\Overwolf\\Updater".into(), "Updater".into(), "0".into(), "a.exe /x".into()]).map(|t| !t.enabled && t.task == "\\Overwolf\\Updater").unwrap_or(false));
     eq("task row refused", from_task(&["Updater".into(), "Updater".into(), "1".into()]).is_none());
-    if bad.is_empty() { "startup flags: 11 of 11 ok".into() } else { format!("startup flags FAILED: {}", bad.join("; ")) }
+    let a = Entry { name: "Steam".into(), command: "steam.exe".into(), source: "This user", enabled: true, machine: false, approved: String::new(), task: String::new() };
+    let off = Entry { enabled: false, name: "Old".into(), ..a.clone() };
+    eq("first look", unseen(&[a.clone()], None).is_empty());
+    eq("new entry", unseen(&[a.clone(), off], Some("This user|Discord\r\n")) == vec!["Steam".to_owned()]);
+    eq("known entry", unseen(&[a], Some("This user|Steam\r\n")).is_empty());
+    let vg = Entry { name: "Riot Vanguard".into(), command: "\"C:\\Program Files\\Riot Vanguard\\vgtray.exe\"".into(), source: "All users", enabled: true, machine: true, approved: "x".into(), task: String::new() };
+    eq("anti-cheat", vg.off_limits() && !e.off_limits() && set(&mut vg.clone(), false).is_err());
+    if bad.is_empty() { "startup flags: 15 of 15 ok".into() } else { format!("startup flags FAILED: {}", bad.join("; ")) }
 }

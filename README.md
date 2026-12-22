@@ -6,7 +6,7 @@ Windows 11 debloat and latency tuning. Anti-cheat safe.
 
 ![Event Horizon](screenshot.png)
 
-Run the download, open Event Horizon from the Start Menu, pick what you want, apply, close it. Nothing stays running afterwards, and what it changes can be undone from Home > Restore.
+Run the download, open Event Horizon from the Start Menu, pick what you want, apply, close it. Nothing stays running afterwards. Every run is listed under Home > Restore with what it changed, and can be undone on its own.
 
 The installer is not code-signed, so Windows may show "Windows protected your PC": More info > Run anyway.
 
@@ -38,7 +38,7 @@ cargo build --release --target x86_64-pc-windows-gnu
 python3 tools/gen_notices.py
 cp ~/.cargo/registry/src/*/webview2-com-sys-*/x64/WebView2Loader.dll dist/
 cp LICENSE dist/LICENSE.txt
-makensis -DVERSION=2.1.0 installer/eventhorizon.nsi
+makensis -DVERSION=2.2.0 installer/eventhorizon.nsi
 ```
 
 `WebView2Loader.dll` has to sit next to `EventHorizon.exe`. `panel/` holds OpenMouse's control panel as built from its source; `tools/pack_panel.py` regenerates it from an OpenMouse checkout.

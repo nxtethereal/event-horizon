@@ -1,6 +1,6 @@
 //! Colours, fonts and the small set of widgets every page uses. One hue (218) for everything that is not a status
 //! colour, as in the earlier versions: backgrounds, borders, text and the accent are shades of it.
-use eframe::egui::{self, Align2, Color32, CornerRadius, FontFamily, FontId, Pos2, Rect, Response, Sense, Stroke, StrokeKind, Ui, Vec2};
+use eframe::egui::{self, Color32, CornerRadius, FontFamily, FontId, Pos2, Response, Sense, Stroke, StrokeKind, Ui, Vec2};
 use std::sync::Arc;
 
 pub const WINDOW: Color32 = Color32::from_rgb(8, 10, 13);
@@ -33,7 +33,7 @@ pub fn mono(size: f32) -> FontId { FontId::new(size, FontFamily::Monospace) }
 /// Segoe UI on Windows (it ships with the OS, so nothing is bundled); Inter on the Linux test rig.
 pub fn install(ctx: &egui::Context) {
     let mut fonts = egui::FontDefinitions::default();
-    let win = std::env::var("WINDIR").unwrap_or_else(|_| "C:\\Windows".into());
+    let win = crate::native::windows_dir().display().to_string();
     let sets: [(&str, Vec<String>); 3] = [
         ("eh-ui", vec![format!("{win}\\Fonts\\segoeui.ttf"), "/usr/share/fonts/opentype/inter/Inter-Regular.otf".into()]),
         ("eh-semi", vec![format!("{win}\\Fonts\\seguisb.ttf"), "/usr/share/fonts/opentype/inter/Inter-SemiBold.otf".into()]),
@@ -140,19 +140,10 @@ pub fn link(ui: &mut Ui, text: &str) -> Response {
     resp.on_hover_cursor(egui::CursorIcon::PointingHand)
 }
 
-/// Upper-case status word after a card title (COMPETITIVE, APPLIED, NEEDS RESTART...).
-pub fn tag(ui: &mut Ui, text: &str, col: Color32) {
-    ui.label(egui::RichText::new(text).font(semi(10.0)).color(col));
-}
-
 pub fn fade(c: Color32, k: f32) -> Color32 {
     Color32::from_rgba_unmultiplied(c.r(), c.g(), c.b(), (c.a() as f32 * k) as u8)
 }
 pub fn lerp_col(a: Color32, b: Color32, t: f32) -> Color32 {
     let f = |x: u8, y: u8| (x as f32 + (y as f32 - x as f32) * t).round() as u8;
     Color32::from_rgb(f(a.r(), b.r()), f(a.g(), b.g()), f(a.b(), b.b()))
-}
-
-pub fn text_at(ui: &Ui, pos: Pos2, anchor: Align2, text: &str, font: FontId, col: Color32) -> Rect {
-    ui.painter().text(pos, anchor, text, font, col)
 }

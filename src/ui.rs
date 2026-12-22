@@ -53,7 +53,7 @@ impl eframe::App for App {
 
         // first scan starts by itself once the opening is out of the way
         let intro_t = self.intro_time(t);
-        if !self.boot_scan && (!self.intro || intro_t > 2.6) { self.boot_scan = true; self.start_scan(ctx, false, true); }
+        if !self.boot_scan && (!self.intro || intro_t > 2.6) { self.boot_scan = true; self.startup_new = crate::startup::check_new(); self.check_since(); self.start_scan(ctx, false, true); }
 
         self.banner(ctx, t);
         self.rail(ctx, t);
@@ -95,7 +95,7 @@ impl App {
         });
         if f5 && !self.busy() { self.start_scan(ctx, false, false); }
         if apply && !self.busy() { self.ask_apply(); }
-        if esc && !self.search.is_empty() { self.search.clear(); self.search_seen.clear(); }
+        if esc && !self.search.is_empty() { self.search.clear(); }
         if let Some(s) = digit { let t = self.tabs[s]; self.go(s, t); }
         if tab || back {
             // through every tab of every section, in order
@@ -123,7 +123,7 @@ impl App {
             for (i, sec) in SECTIONS.iter().enumerate() {
                 let r = Rect::from_min_size(Pos2::new(rect.left() + 14.0, y), Vec2::new(RAIL_W - 28.0, 40.0));
                 let resp = ui.interact(r, Id::new(("sec", i)), Sense::click()).on_hover_cursor(CursorIcon::PointingHand);
-                let active = self.section == i;
+                let active = self.section == i && !self.searching();
                 if active { p.rect_filled(r, 10.0, NAV_ON); } else if resp.hovered() { p.rect_filled(r, 10.0, NAV_HOVER); }
                 // an orbit for the section you are in, a point for the others
                 let dot = Pos2::new(r.left() + 20.0, r.center().y);
@@ -169,8 +169,7 @@ impl App {
             p.rect_filled(box_r, 8.0, Color32::from_rgba_unmultiplied(18, 21, 27, 220));
             p.rect_stroke(box_r, 8.0, Stroke::new(1.0_f32, BORDER), StrokeKind::Inside);
             let mut inner = ui.new_child(UiBuilder::new().max_rect(box_r.shrink2(Vec2::new(12.0, 6.0))).layout(Layout::left_to_right(Align::Center)));
-            let resp = inner.add(egui::TextEdit::singleline(&mut self.search).hint_text(RichText::new("Search every tweak").color(FAINT)).frame(false).desired_width(226.0).font(ui_font(12.5)));
-            if resp.changed() { self.search_jump(); }
+            let resp = inner.add(egui::TextEdit::singleline(&mut self.search).hint_text(RichText::new("Search tweaks and tools").color(FAINT)).frame(false).desired_width(226.0).font(ui_font(12.5)));
             if ctx.input(|i| i.modifiers.command && i.key_pressed(egui::Key::F)) { resp.request_focus(); }
 
             // window buttons, right to left
@@ -223,19 +222,6 @@ impl App {
         match self.hw_text("gpuvram").parse::<f64>() {
             Ok(b) if b > 0.0 => format!("{}  \u{b7}  {:.0} GB", short.trim(), b / 1073741824.0),
             _ => short.trim().to_owned(),
-        }
-    }
-
-    /// Typing in the search box: if the tab you are on has no hit but another has, go to the first that does.
-    fn search_jump(&mut self) {
-        if self.search.trim().is_empty() || self.search == self.search_seen { self.search_seen = self.search.clone(); return; }
-        self.search_seen = self.search.clone();
-        let here = self.tab();
-        if here.kind == K::Tweaks && self.page_count(here.page).0 > 0 { return; }
-        for (s, sec) in SECTIONS.iter().enumerate() {
-            for (t, tab) in sec.tabs.iter().enumerate() {
-                if tab.kind == K::Tweaks && FEATURES.iter().any(|f| f.page == tab.page && self.shown(f)) { self.section = s; self.tabs[s] = t; return; }
-            }
         }
     }
 
@@ -343,7 +329,7 @@ impl App {
         let mut x = strip.left() + 28.0;
         let sec = &SECTIONS[self.section];
         for (i, tab) in sec.tabs.iter().enumerate() {
-            let active = self.tabs[self.section] == i;
+            let active = self.tabs[self.section] == i && !self.searching();
             let g = p.layout_no_wrap(tab.name.to_owned(), if active { semi(13.0) } else { ui_font(13.0) }, TEXT);
             let count = if tab.kind == K::Tweaks { let (n, all) = self.page_count(tab.page); if n > 0 || self.narrowed() { format!("{n}/{all}") } else { String::new() } } else { String::new() };
             let cg = p.layout_no_wrap(count.clone(), ui_font(10.5), FAINT);
@@ -361,6 +347,7 @@ impl App {
 
         let body = Rect::from_min_max(Pos2::new(rect.left(), strip.bottom()), rect.max);
         let mut inner = ui.new_child(UiBuilder::new().max_rect(body));
+        if self.searching() { self.results_page(&mut inner); return; }
         let tab = self.tab();
         match tab.kind {
             K::Tweaks => self.tweaks_page(&mut inner, tab),
@@ -379,7 +366,6 @@ impl App {
             K::OpenMouse => self.openmouse_page(&mut inner),
             K::Polling => self.polling_page(&mut inner),
             K::Latency => self.latency_page(&mut inner),
-            _ => self.not_moved_yet(&mut inner, tab),
         }
     }
 
@@ -390,19 +376,6 @@ impl App {
                 add(self, ui)
             }).inner
         }).inner
-    }
-
-    fn not_moved_yet(&mut self, ui: &mut Ui, tab: &'static catalog::Tab) {
-        self.page_scroll(ui, tab.name, |_, ui| {
-            ui.label(RichText::new(tab.blurb).font(ui_font(12.5)).color(MUTED));
-            ui.add_space(14.0);
-            Frame::new().fill(CARD).stroke(Stroke::new(1.0_f32, BORDER)).corner_radius(10).inner_margin(Margin::symmetric(18, 16)).show(ui, |ui| {
-                ui.set_width(ui.available_width());
-                ui.label(RichText::new("Not moved over yet").font(semi(14.0)).color(TEXT));
-                ui.add_space(2.0);
-                ui.add(egui::Label::new(RichText::new("This tab is still being rebuilt in the Rust version. Until it lands here, it works as before in 1.6.").font(ui_font(12.0)).color(MUTED)).wrap());
-            });
-        });
     }
 
     // ---------------------------------------------------------------- Home > Overview
@@ -441,7 +414,7 @@ impl App {
                 let n = app.ticked().len();
                 let r = app.restart_count();
                 let display = app.display_line();
-                for (k, v) in [("Ticked to apply", format!("{n} option{}", if n == 1 { "" } else { "s" })), ("Need a restart", r.to_string()), ("Display", display), ("Last applied", app.runs.first().map(|r| r.split("   ").next().unwrap_or("").to_owned()).unwrap_or_else(|| "Never".into())), ("Before first Apply", app.baseline_text()),
+                for (k, v) in [("Ticked to apply", format!("{n} option{}", if n == 1 { "" } else { "s" })), ("Need a restart", r.to_string()), ("Display", display), ("Last applied", app.runs.first().map(|r| r.when.clone()).unwrap_or_else(|| "Never".into())), ("PC check", match &app.check_short { None => "not run yet".to_owned(), Some((0, when)) => format!("nothing to look at  \u{b7}  {when}"), Some((n, when)) => format!("{n} thing{} to look at  \u{b7}  {when}", if *n == 1 { "" } else { "s" }) }), ("Before first Apply", app.baseline_text()),
                                ("This PC", if app.hw_is("handheld") { format!("{}: Game Bar, hibernate and the maker's app are kept", app.hw.get("handheldname").map(|s| s.as_str()).unwrap_or("handheld")) }
                                            else if app.hw_is("laptop") { "laptop: power plan and hibernate are kept".to_owned() } else if app.ever_scanned { "desktop".to_owned() } else { "not scanned yet".to_owned() }),
                                ("Graphics", { let v = match app.gpu_vendor.as_str() { "nvidia" => "NVIDIA options shown", "amd" => "AMD options shown", "intel" => "Intel: no vendor-specific options", _ => "no vendor-specific options" };
@@ -501,7 +474,7 @@ impl App {
     }
 
     /// One tweak: title, what it does, what it is used for, the switch. Laid out by hand so the height is exact.
-    fn feature_card(&mut self, ui: &mut Ui, f: &'static Feature, indent: f32) {
+    pub fn feature_card(&mut self, ui: &mut Ui, f: &'static Feature, indent: f32) {
         let on = self.on(f.sw);
         let enabled = self.enabled(f);
         let detected = self.detected.get(f.sw).cloned().unwrap_or_default();
@@ -545,6 +518,8 @@ impl App {
         if let Some((note, col)) = self.notes.get(f.sw) { word(note, *col); }
         match detected.as_str() { "1" => word("APPLIED", GOOD), "?" => word("CAN'T TELL", FAINT), _ => {} }
         if on && enabled && catalog::RESTART.contains(&f.sw) { word("NEEDS RESTART", FAINT); }
+        // away from its tab a sub-option is not sitting under the switch it depends on, so it says which one that is
+        if self.searching() && !enabled { if let Some(p) = catalog::feature(f.parent) { word(&format!("PART OF \u{201c}{}\u{201d}: TICK THAT FIRST", p.title.to_uppercase()), FAINT); } }
         if !f.used_for.is_empty() {
             let first = f.used_for.chars().next().unwrap();
             let lower = if f.used_for.starts_with("DLSS") || f.used_for.starts_with("PC ") { f.used_for.to_owned() } else { format!("{}{}", first.to_lowercase(), &f.used_for[first.len_utf8()..]) };
@@ -607,13 +582,17 @@ impl App {
         let mut keep = true;
         let mut act: Option<(bool, Pending)> = None;
         let mut preview = false;
+        // the run this summary is about, if it left a journal
+        let changed_run = self.runs.iter().position(|r| !self.last_journal.is_empty() && r.file == self.last_journal);
+        let mut flips: Vec<(&'static str, bool)> = Vec::new();
+        let ticks: std::collections::HashMap<&'static str, bool> = self.sel.clone();
         let modal = egui::Modal::new(Id::new(("dialog", self.dialog_gen))).backdrop_color(Color32::from_black_alpha(150)).frame(frame).show(ctx, |ui| {
             match &mut dialog {
                 Dialog::Confirm { title, text, yes, no, danger, then } => {
                     ui.set_width(460.0);
                     ui.label(RichText::new(title.as_str()).font(semi(18.0)).color(if *danger { DANGER } else { TEXT }));
                     ui.add_space(8.0);
-                    ui.add(egui::Label::new(RichText::new(text.as_str()).font(ui_font(12.5)).color(MUTED)).wrap());
+                    long_text(ui, text);
                     ui.add_space(18.0);
                     ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                         if theme::button(ui, no, Btn::Plain, true, 96.0).clicked() { act = Some((false, then.clone())); }
@@ -627,8 +606,13 @@ impl App {
                     ui.add_space(10.0);
                     egui::ScrollArea::vertical().max_height(380.0).auto_shrink([false, true]).show(ui, |ui| {
                         let title = |sw: &str| catalog::feature(sw).map(|f| (f.title, f.page)).unwrap_or(("", ""));
-                        ui.label(RichText::new(format!("WILL BE APPLIED  \u{b7}  {}", apply.len())).font(semi(10.0)).color(ACCENT_TEXT));
-                        for sw in apply.iter() { let (t, pg) = title(sw); row(ui, t, pg, TEXT); }
+                        let left = apply.iter().filter(|s| ticks.get(**s).copied().unwrap_or(false)).count();
+                        ui.label(RichText::new(if left == apply.len() { format!("WILL BE APPLIED  \u{b7}  {left}  \u{b7}  untick what you do not want") } else { format!("WILL BE APPLIED  \u{b7}  {left} of {}", apply.len()) }).font(semi(10.0)).color(ACCENT_TEXT));
+                        for sw in apply.iter() {
+                            let (t, pg) = title(sw);
+                            let mut on = ticks.get(*sw).copied().unwrap_or(false);
+                            if check_row(ui, &mut on, t, pg) { flips.push((*sw, on)); }
+                        }
                         if apply.is_empty() { ui.label(RichText::new("Nothing: the recommended setup is already in place.").font(ui_font(12.0)).color(MUTED)); }
                         ui.add_space(8.0);
                         ui.label(RichText::new(format!("ALREADY APPLIED, LEFT ALONE  \u{b7}  {}", already.len())).font(semi(10.0)).color(GOOD));
@@ -642,8 +626,9 @@ impl App {
                     ui.add_space(16.0);
                     ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                         if theme::button(ui, "Close", Btn::Plain, true, 90.0).clicked() { keep = false; }
-                        if theme::button(ui, "Preview", Btn::Plain, !apply.is_empty(), 96.0).clicked() { preview = true; }
-                        if theme::button(ui, "Apply now", Btn::Primary, !apply.is_empty(), 120.0).clicked() { act = Some((true, Pending::Apply)); }
+                        let any = apply.iter().any(|s| ticks.get(*s).copied().unwrap_or(false));
+                        if theme::button(ui, "Preview", Btn::Plain, any, 96.0).clicked() { preview = true; }
+                        if theme::button(ui, "Apply now", Btn::Primary, any, 120.0).clicked() { act = Some((true, Pending::Apply)); }
                     });
                 }
                 Dialog::Leftovers { name, items, ticks } => {
@@ -682,6 +667,7 @@ impl App {
                         if *restart && theme::button(ui, "Restart now", Btn::Primary, true, 130.0).clicked() { after = Some("restart"); }
                         if theme::button(ui, &format!("Close {APP_NAME}"), if *restart { Btn::Plain } else { Btn::Primary }, true, 180.0).clicked() { after = Some("close"); }
                         if theme::button(ui, "Keep it open", Btn::Plain, true, 120.0).clicked() { after = Some("keep"); }
+                        if changed_run.is_some() && theme::button(ui, "What changed", Btn::Quiet, true, 110.0).clicked() { after = Some("changed"); }
                     });
                 }
                 Dialog::Update => {
@@ -736,7 +722,7 @@ impl App {
                     ui.set_width(520.0);
                     ui.label(RichText::new(title.as_str()).font(semi(18.0)).color(TEXT));
                     ui.add_space(8.0);
-                    ui.add(egui::Label::new(RichText::new(text.as_str()).font(ui_font(12.5)).color(MUTED)).wrap());
+                    long_text(ui, text);
                     ui.add_space(18.0);
                     ui.with_layout(Layout::right_to_left(Align::Center), |ui| { if theme::button(ui, "OK", Btn::Primary, true, 100.0).clicked() { keep = false; } });
                 }
@@ -785,11 +771,19 @@ impl App {
             }
         });
         if modal.should_close() && start_match.is_none() && leftovers.is_none() && !matches!(dialog, Dialog::Leftovers { .. } | Dialog::KeepHz { .. }) { if let Dialog::Confirm { then, .. } = &dialog { if act.is_none() { act = Some((false, then.clone())); } } else { keep = false; } }
+        for (sw, on) in flips {
+            self.set(sw, on);
+            // a sub-option cannot go without the switch it belongs to: they move together
+            if on { if let Some(p) = catalog::feature(sw).and_then(|f| catalog::feature(f.parent)) { self.set(p.sw, true); } }
+            else { for c in FEATURES.iter().filter(|c| c.parent == sw) { self.sel.insert(c.sw, false); } }
+            self.save_settings();
+        }
         if let Some((keep_it, hz, old)) = hz_act { self.keep_hz(keep_it, hz, old); return; }
         match after {
             Some("restart") => { self.confirmed(ctx, Pending::RestartWindows); return; }
             Some("close") => { self.save_settings(); ctx.send_viewport_cmd(egui::ViewportCommand::Close); return; }
             Some("install") => { self.install_update(); return; }
+            Some("changed") => { if let Some(i) = changed_run { self.show_run(i); } return; }
             Some("page") => { crate::native::open_url(&crate::updater::page()); return; }
             Some(_) => return,
             None => {}
@@ -806,6 +800,14 @@ impl App {
         else if preview { self.preview(ctx); }
         else if keep { self.dialog = Some(dialog); }
     }
+}
+
+/// The text of a dialog: it scrolls when it is taller than the window has room for, so the buttons stay in reach.
+fn long_text(ui: &mut Ui, text: &str) {
+    let max = (ui.ctx().screen_rect().height() - 260.0).max(180.0);
+    egui::ScrollArea::vertical().id_salt("dialog-text").max_height(max).auto_shrink([false, true]).show(ui, |ui| {
+        ui.add(egui::Label::new(RichText::new(text).font(ui_font(12.5)).color(MUTED)).wrap());
+    });
 }
 
 fn row(ui: &mut Ui, left: &str, right: &str, col: Color32) {

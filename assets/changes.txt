@@ -750,3 +750,15 @@ SVC  would disable UsoSvc
 SVC  would disable wuauserv
 SVC  would disable DoSvc
 
+[Reg_penhold]
+HKCU\Software\Microsoft\Wisp\Pen\SysEventParameters  HoldMode = 3
+
+[Reg_printscreen]
+HKCU\Control Panel\Keyboard  PrintScreenKeyForSnippingEnabled = 0
+
+[Reg_snapbar]
+HKCU\Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced  EnableSnapBar = 0
+HKCU\Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced  EnableSnapAssistFlyout = 0
+
+[Reg_droptray]
+HKCU\Software\Microsoft\Windows\CurrentVersion\CDP  DragTrayEnabled = 0

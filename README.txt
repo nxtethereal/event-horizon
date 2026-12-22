@@ -1,4 +1,4 @@
-Event Horizon 2.1 - by EtherealAim (@EtherealAim)
+Event Horizon 2.2 - by EtherealAim (@EtherealAim)
 ===================================================
 Windows 11 debloat and latency tuning. Anti-cheat safe by default.
 
@@ -64,8 +64,9 @@ Mouse > OpenMouse
 
 Undo
 - Home > Restore: revert what is ticked, revert everything applied, or
-  undo the last run from its journal. Every Apply and every Revert writes
-  its own undo journal, and a restore point is requested before an Apply.
+  undo a run. Every run that changed something is listed with its date and
+  what it changed, and each one can be undone on its own. A restore point
+  is requested before an Apply.
 - Removed apps and optional features are not reinstalled by an undo.
 - Uninstalling Event Horizon does not undo tweaks. Use Restore first.
 
@@ -77,7 +78,8 @@ Never touched
 - The BIOS page reads and suggests. It does not write BIOS settings.
 
 Shortcuts
-- Ctrl+F search    F5 scan again    Ctrl+Enter apply    Esc clear search
+- Ctrl+F search tweaks and tools    Esc clear search
+- F5 scan again    Ctrl+Enter apply
 - Ctrl+1 to Ctrl+6 sections    Ctrl+Tab next tab
 
 Unattended
@@ -92,8 +94,9 @@ Updates
   matches its published SHA-256.
 
 Where things are kept
-- C:\ProgramData\EventHorizon: settings, logs, undo journals. The
-  uninstaller asks whether to keep them.
+- C:\ProgramData\EventHorizon: settings, logs, undo journals. Only
+  administrators can write there; anyone can read it. The uninstaller
+  asks whether to keep them.
 
 Licence and credits
 - Event Horizon is licensed under the AGPL-3.0-or-later. Source:

@@ -8,7 +8,10 @@ use crate::{engine, sys};
 use eframe::egui::{self, Align2, Color32, CursorIcon, Id, Pos2, Rect, RichText, Sense, Stroke, StrokeKind, Ui, UiBuilder, Vec2};
 
 /// A tool: what it is for, what the button does, and the button. Returns true when the button is pressed.
-pub fn action_card(ui: &mut Ui, id: &str, title: &str, desc: &str, button: &str, enabled: bool) -> bool {
+pub fn action_card(ui: &mut Ui, id: &str, title: &str, desc: &str, button: &str, enabled: bool) -> bool { action_card2(ui, id, title, desc, button, enabled, "") == 1 }
+
+/// The same with an optional quieter second button under the first. 0 = nothing pressed, 1 = the first, 2 = the second.
+pub fn action_card2(ui: &mut Ui, id: &str, title: &str, desc: &str, button: &str, enabled: bool, second: &str) -> u8 {
     let p = ui.painter().clone();
     let width = ui.available_width();
     let bg = p.layout_no_wrap(button.to_owned(), ui_font(12.5), TEXT);
@@ -16,18 +19,22 @@ pub fn action_card(ui: &mut Ui, id: &str, title: &str, desc: &str, button: &str,
     let text_w = (width - 36.0 - btn_w - 22.0).max(160.0);
     let tg = p.layout_no_wrap(title.to_owned(), semi(14.0), TEXT);
     let dg = p.layout(desc.to_owned(), ui_font(12.0), MUTED, text_w);
-    let h = (14.0 + tg.size().y + 4.0 + dg.size().y + 14.0).max(62.0);
+    let h = (14.0 + tg.size().y + 4.0 + dg.size().y + 14.0).max(if second.is_empty() { 62.0 } else { 96.0 });
     let (rect, _) = ui.allocate_exact_size(Vec2::new(width, h), Sense::hover());
-    let mut pressed = false;
+    let mut pressed = 0;
     if ui.is_rect_visible(rect) {
         p.rect_filled(rect, 10.0, if ui.rect_contains_pointer(rect) { CARD_HOT } else { CARD });
         p.rect_stroke(rect, 10.0, Stroke::new(1.0_f32, BORDER), StrokeKind::Inside);
         p.rect_filled(Rect::from_min_size(Pos2::new(rect.left(), rect.top() + 12.0), Vec2::new(2.0, h - 24.0)), 1.0, ACCENT);
         p.galley(Pos2::new(rect.left() + 18.0, rect.top() + 14.0), tg.clone(), TEXT);
         p.galley(Pos2::new(rect.left() + 18.0, rect.top() + 14.0 + tg.size().y + 4.0), dg, MUTED);
-        let br = Rect::from_center_size(Pos2::new(rect.right() - 18.0 - btn_w / 2.0, rect.center().y), Vec2::new(btn_w, 34.0));
-        let mut child = ui.new_child(UiBuilder::new().max_rect(br).id_salt(("act", id)));
-        pressed = theme::button(&mut child, button, Btn::Plain, enabled, btn_w).clicked();
+        let at = |dy: f32| Rect::from_center_size(Pos2::new(rect.right() - 18.0 - btn_w / 2.0, rect.center().y + dy), Vec2::new(btn_w, 34.0));
+        let mut child = ui.new_child(UiBuilder::new().max_rect(at(if second.is_empty() { 0.0 } else { -20.0 })).id_salt(("act", id)));
+        if theme::button(&mut child, button, Btn::Plain, enabled, btn_w).clicked() { pressed = 1; }
+        if !second.is_empty() {
+            let mut child = ui.new_child(UiBuilder::new().max_rect(at(20.0)).id_salt(("act2", id)));
+            if theme::button(&mut child, second, Btn::Quiet, true, btn_w).clicked() { pressed = 2; }
+        }
     }
     ui.add_space(2.0);
     pressed
@@ -129,7 +136,10 @@ impl App {
                 };
                 if action_card(ui, "vendor", title, text, button, free) {
                     self.gpu_vendor = if self.gpu_vendor == "nvidia" { "amd".into() } else { "nvidia".into() };
+                    self.gpu_picked = if self.gpu_vendor == crate::sys::gpu_vendor() { String::new() } else { self.gpu_vendor.clone() };
                     for f in catalog::FEATURES { if self.hidden(f) { self.sel.insert(f.sw, false); } }
+                    self.save_settings();
+                    self.status = format!("Showing the {} options.{}", if self.gpu_vendor == "nvidia" { "NVIDIA" } else { "AMD" }, if self.gpu_picked.is_empty() { "" } else { " This is remembered until you switch back." });
                 }
                 self.gpu_cards(ui);
             }
@@ -202,9 +212,8 @@ impl App {
             if action_card(ui, "r3", "Undo last run", "Use it straight after an Apply or a Revert you regret.\nReplays the most recent undo journal backwards: registry values, services, power plan, network adapter, DNS and device power settings go back to what they were before that run. Removed apps and optional features are not reinstalled.", "Undo last run", free) {
                 app.ask("Undo last run", "Undo the registry, service, power plan, network and device changes from the last run?\n\nRemoved apps and features are not reinstalled.", "Undo", false, "Undo", "-Undo");
             }
-            let runs = app.runs.clone();
             ui.add_space(4.0);
-            ui.add(egui::Label::new(RichText::new(if runs.is_empty() { "Recent runs: nothing has been applied from this PC yet.".to_owned() } else { format!("Recent runs\n{}\nUndo last run takes back the top one.", runs.join("\n")) }).font(ui_font(12.0)).color(MUTED)).wrap());
+            app.runs_list(ui);
             section_head(ui, "WINDOWS RESTORE");
             if action_card(ui, "r4", "Create a restore point now", "Use it before you start experimenting.\nMakes a Windows restore point on the spot, named \u{201c}Event Horizon (manual)\u{201d}. Windows normally refuses a second one within 24 hours; this gets round that for this one request.", "Create restore point", free) { app.run_engine(&ctx, "Restore point", "-RestorePoint", false, false); }
             if action_card(ui, "r5", "Windows System Restore", "Use it for anything the undo journal does not cover.\nA restore point named \u{201c}Before Event Horizon\u{201d} is created before every Apply. This opens Windows' own restore wizard.", "Open System Restore", true) { sys::launch("rstrui.exe", &[]); }
@@ -250,20 +259,26 @@ impl App {
             });
             ui.add_space(8.0);
             if app.checks.is_empty() {
-                ui.label(RichText::new(if app.busy() && app.mode == "System check" { "Checking..." } else { "Not run yet. Press Run check." }).font(ui_font(12.5)).color(FAINT));
+                ui.label(RichText::new(if app.busy() && app.mode == "System check" { "Checking..." } else { "Not run yet. Press Run check. The result is kept until the next one." }).font(ui_font(12.5)).color(FAINT));
                 return;
             }
             let (warn, fail) = (app.checks.iter().filter(|c| c.0 == "WARN").count(), app.checks.iter().filter(|c| c.0 == "FAIL").count());
             let summary = if app.busy() && app.mode == "System check" { "Checking...".to_owned() } else if warn + fail == 0 { "Nothing needs attention.".to_owned() } else { format!("{} thing{} to look at.", warn + fail, if warn + fail == 1 { "" } else { "s" }) };
-            ui.label(RichText::new(summary).font(semi(13.0)).color(if fail > 0 { DANGER } else if warn > 0 { WARN } else { GOOD }));
+            ui.horizontal(|ui| {
+                ui.label(RichText::new(summary).font(semi(13.0)).color(if fail > 0 { DANGER } else if warn > 0 { WARN } else { GOOD }));
+                if !app.busy() && !app.checks_when.is_empty() { ui.label(RichText::new(format!("Checked {}", app.checks_when)).font(ui_font(12.0)).color(FAINT)); }
+            });
             ui.add_space(6.0);
             let mut go: Option<&'static str> = None;
+            let mut crashes = false;
             for (i, (state, name, detail)) in app.checks.clone().iter().enumerate() {
+                let stability = state != "PASS" && name == "Stability";
                 let target = if state == "PASS" { None } else { check_fix(name) };
-                let label = target.map(|t| format!("Open {t}"));
-                if state_row(ui, Id::new(("chk", i)), state, name, detail, label.as_deref()) { go = target; }
+                let label = if stability { Some("Show what crashed".to_owned()) } else { target.map(|t| format!("Open {t}")) };
+                if state_row(ui, Id::new(("chk", i)), state, name, detail, label.as_deref()) { if stability { crashes = true; } else { go = target; } }
                 ui.add_space(6.0);
             }
+            if crashes && !app.busy() { app.checks.clear(); app.run_engine(&ctx, "System check", "-Stability", false, true); }
             if let Some(t) = go { if let Some((s, tab)) = catalog::locate(t) { app.go(s, tab); } }
         });
     }

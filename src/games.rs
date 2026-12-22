@@ -158,7 +158,7 @@ fn find_steam(add: &mut Add) {
 }
 
 fn find_epic(add: &mut Add) {
-    let Some(pd) = std::env::var_os("ProgramData") else { return };
+    let pd = crate::native::program_data();
     let Ok(dir) = std::fs::read_dir(Path::new(&pd).join("Epic\\EpicGamesLauncher\\Data\\Manifests")) else { return };
     for f in dir.flatten() {
         if f.path().extension().map(|e| !e.eq_ignore_ascii_case("item")).unwrap_or(true) { continue; }

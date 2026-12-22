@@ -1,4 +1,4 @@
-; Event Horizon installer. Build:  makensis -DVERSION=2.1.0 installer/eventhorizon.nsi
+; Event Horizon installer. Build:  makensis -DVERSION=2.2.0 installer/eventhorizon.nsi
 ; Puts the program in Program Files with a Start Menu shortcut and an entry in Installed apps. Nothing else:
 ; no service, no start-up entry, no scheduled task. Settings, logs and undo journals live in ProgramData\EventHorizon
 ; and are left alone by an update.
@@ -9,7 +9,7 @@ Unicode true
 !include "x64.nsh"
 
 !ifndef VERSION
-  !define VERSION "2.1.0"
+  !define VERSION "2.2.0"
 !endif
 !define APP "Event Horizon"
 !define EXE "EventHorizon.exe"
@@ -132,7 +132,14 @@ FunctionEnd
 Section "Uninstall"
   SetRegView 64
   SetShellVarContext all
-  Delete "$INSTDIR\${EXE}"
+  ; the file cannot be deleted while the app is open: ask, rather than leave half of it behind
+  try_again:
+    ClearErrors
+    Delete "$INSTDIR\${EXE}"
+    ${If} ${Errors}
+      MessageBox MB_RETRYCANCEL|MB_ICONEXCLAMATION "${APP} is still open. Close it, then press Retry." /SD IDCANCEL IDRETRY try_again
+      Abort "${APP} is still open, so it was not uninstalled. Nothing was changed."
+    ${EndIf}
   Delete "$INSTDIR\WebView2Loader.dll"
   Delete "$INSTDIR\LICENSE.txt"
   Delete "$INSTDIR\THIRD-PARTY-NOTICES.txt"

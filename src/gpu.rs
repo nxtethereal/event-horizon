@@ -30,11 +30,15 @@ impl App {
         } else {
             action_card(ui, "hz", &format!("Refresh rate: {} Hz", native::nominal(hz)), &format!("Your main display is already running at the highest refresh rate it offers at {w} \u{d7} {h}. Other monitors: check Settings > System > Display > Advanced display."), "At maximum", false);
         }
-        if self.gpu_vendor == "nvidia" && action_card(ui, "nvdrv", "NVIDIA driver settings", "Use it once after a driver install, which resets these.\nReads the global settings from NVIDIA Control Panel (power management mode, Low Latency Mode, shader cache size, V-Sync, frame cap) and sets the four that matter in one go. The previous values are kept and can be put back.", "Open", true) {
-            self.nv = None;
-            self.dialog = Some(Dialog::Nvidia);
-            self.nv_start("read", None, "Reading the driver settings...");
+        if self.gpu_vendor == "nvidia" && action_card(ui, "nvdrv", "NVIDIA driver settings", "Use it once after a driver install, which can reset these.\nReads the global settings from NVIDIA Control Panel (power management mode, Low Latency Mode, shader cache size, V-Sync, frame cap) and sets the four that matter in one go. The previous values are kept and can be put back.", "Open", true) {
+            self.open_nvidia();
         }
+    }
+
+    pub fn open_nvidia(&mut self) {
+        self.nv = None;
+        self.dialog = Some(Dialog::Nvidia);
+        self.nv_start("read", None, "Reading the driver settings...");
     }
 
     fn switch_refresh(&mut self) {

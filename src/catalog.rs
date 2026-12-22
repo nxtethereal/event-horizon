@@ -105,8 +105,6 @@ pub const RESTART: &[&str] = &["HagsOn", "MsiMode", "MsiNic", "NoMPO", "NvPstate
 pub const LOW_COUNT: &[&str] = &["SvcTrim", "LeanServices", "GroupServices", "NoSysMain", "NoIndexing", "NoBackgroundApps", "NoSyncServices",
     "NoNetDiscovery", "NoConnectedDevices", "NoUpdaterTasks", "NoVendorBloat", "NoGameBar", "NvLean", "KeepApps", "KeepAI", "KeepOneDrive", "KeepEdge", "KeepTelemetry", "KeepServices", "KeepFeatures"];
 
-pub const PROFILES: &[&str] = &["Competitive", "Lowest process count", "Light touch", "Everything safe"];
-
 /// Same classes as the engine's Get-CpuInfo.
 pub fn cpu_class(name: &str) -> &'static str {
     let has = |list: &[&str]| list.iter().any(|x| name.contains(x));

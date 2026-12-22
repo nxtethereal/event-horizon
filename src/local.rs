@@ -23,6 +23,7 @@ impl App {
 
     pub fn startup_reload(&mut self, ctx: &egui::Context) {
         self.startup = startup::read();
+        startup::mark_known(&self.startup);   // looked at now: the NEW marks stay for this session
         self.startup_read = true;
         self.startup_tasks_due = true;
         let _ = ctx;
@@ -61,14 +62,16 @@ impl App {
                     p.rect_filled(rect, 10.0, if resp.hovered() { CARD_HOT } else { CARD });
                     p.rect_stroke(rect, 10.0, Stroke::new(1.0_f32, BORDER), StrokeKind::Inside);
                     let line = if e.command.trim().is_empty() { "Nothing is recorded to run here: an empty entry, usually left behind by an app or by its own start-with-Windows setting. It starts nothing." } else { e.command.as_str() };
-                    card_text(ui, rect, rect.right() - 84.0, e.display(), e.source, line, !e.enabled);
+                    let source = if e.task.is_empty() && app.startup_new.iter().any(|n| n == e.display()) { format!("NEW  \u{b7}  {}", e.source) } else { e.source.to_owned() };
+                    card_text(ui, rect, rect.right() - 84.0, e.display(), &source, line, !e.enabled);
                     let tr = Rect::from_center_size(Pos2::new(rect.right() - 18.0 - 22.0, rect.center().y), Vec2::new(44.0, 24.0));
                     let mut child = ui.new_child(UiBuilder::new().max_rect(tr).id_salt(("su", i)));
                     let mut v = e.enabled;
                     // a task goes through the engine, so its switch waits for the engine to be free
-                    if theme::toggle(&mut child, &mut v, false, free || e.task.is_empty()).changed() { flip = Some(i); }
+                    if e.off_limits() { ui.painter().text(Pos2::new(rect.right() - 18.0, rect.center().y), Align2::RIGHT_CENTER, "anti-cheat", ui_font(11.0), FAINT); }
+                    else if theme::toggle(&mut child, &mut v, false, free || e.task.is_empty()).changed() { flip = Some(i); }
                 }
-                if resp.on_hover_cursor(CursorIcon::PointingHand).clicked() && (free || e.task.is_empty()) { flip = Some(i); }
+                if !e.off_limits() && resp.on_hover_cursor(CursorIcon::PointingHand).clicked() && (free || e.task.is_empty()) { flip = Some(i); }
                 ui.add_space(4.0);
             }
             if let Some(i) = flip {

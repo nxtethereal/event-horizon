@@ -2,9 +2,10 @@
 use std::path::PathBuf;
 
 pub fn data_dir() -> PathBuf {
+    #[cfg(not(windows))]   // the test rig only: on a real PC this folder is not up to a variable any program can set
     if let Ok(d) = std::env::var("EVENTHORIZON_DATA") { return PathBuf::from(d); }
     #[cfg(windows)]
-    { PathBuf::from(std::env::var("ProgramData").unwrap_or_else(|_| "C:\\ProgramData".into())).join("EventHorizon") }
+    { crate::native::program_data().join("EventHorizon") }
     #[cfg(not(windows))]
     { PathBuf::from("/usr/share/EventHorizon") }
 }
@@ -50,6 +51,13 @@ pub fn utc_now_iso() -> String {
     let (d, m) = (doy - (153 * mp + 2) / 5 + 1, if mp < 10 { mp + 3 } else { mp - 9 });
     let y = yoe + era * 400 + if m <= 2 { 1 } else { 0 };
     format!("{y:04}-{m:02}-{d:02}T{:02}:{:02}:{:02}Z", rem / 3600, rem % 3600 / 60, rem % 60)
+}
+
+/// Writes a file so that it is either the old text or the new one, never half of it (power loss, a crash mid-write).
+pub fn write_whole(path: &std::path::Path, text: &str) -> std::io::Result<()> {
+    let tmp = path.with_extension("tmp");
+    std::fs::write(&tmp, text)?;
+    std::fs::rename(&tmp, path).or_else(|_| { let _ = std::fs::remove_file(&tmp); std::fs::write(path, text) })
 }
 
 /// Civil date for a count of days since 1970-01-01.
@@ -107,10 +115,37 @@ pub fn refresh_hz() -> u32 {
 /// (total GB rounded, percent in use)
 pub fn ram() -> (u32, u32) { imp::ram() }
 
-/// "nvidia", "amd", "intel" or "unknown", from the display-adapter class keys.
+/// "26200.7462": the build and the update level, which goes up with every monthly update.
+pub fn windows_build() -> String {
+    if let Ok(v) = std::env::var("EVENTHORIZON_FAKE_SEEN") { return v.split(',').next().unwrap_or("").to_owned(); }
+    let k = "SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion";
+    match (imp::reg_string(k, "CurrentBuild"), imp::reg_dword(k, "UBR")) { (Some(b), Some(u)) => format!("{b}.{u}"), _ => String::new() }
+}
+
+/// The driver version of the graphics card in use, the way its maker writes it ("591.44"); empty when unknown.
+pub fn gpu_driver() -> String {
+    if let Ok(v) = std::env::var("EVENTHORIZON_FAKE_SEEN") { return v.split(',').nth(1).unwrap_or("").to_owned(); }
+    let ids = imp::present_adapters();
+    let Some(id) = ["VEN_10DE", "VEN_1002", "VEN_8086"].iter().find_map(|v| ids.iter().find(|i| i.contains(v))) else { return String::new() };
+    let Some(class) = imp::reg_string(&format!("SYSTEM\\CurrentControlSet\\Enum\\{id}"), "Driver") else { return String::new() };
+    let version = imp::reg_string(&format!("SYSTEM\\CurrentControlSet\\Control\\Class\\{class}"), "DriverVersion").unwrap_or_default();
+    if id.contains("VEN_10DE") { nvidia_version(&version) } else { version }
+}
+
+/// "32.0.15.9144" -> "591.44", the number NVIDIA puts on the download.
+pub fn nvidia_version(windows: &str) -> String {
+    let digits: String = windows.split('.').skip(2).collect::<String>().chars().filter(|c| c.is_ascii_digit()).collect();
+    if digits.len() < 5 { return windows.to_owned(); }
+    let d = &digits[digits.len() - 5..];
+    format!("{}.{}", &d[..3], &d[3..])
+}
+
+/// "nvidia", "amd", "intel" or "unknown", from the graphics cards that are in the PC now. The driver keys in the registry
+/// outlive the card they were made for, so after a swap from one maker to the other they name both: only a fallback.
 pub fn gpu_vendor() -> &'static str {
-    if std::env::var("EVENTHORIZON_FAKE_GPU").is_ok() { return "nvidia"; }
-    let ids = imp::display_adapter_ids();
+    if let Ok(v) = std::env::var("EVENTHORIZON_FAKE_GPU") { return match v.as_str() { "amd" => "amd", "intel" => "intel", _ => "nvidia" }; }
+    let present = imp::present_adapters();
+    let ids = if present.is_empty() { imp::display_adapter_ids() } else { present };
     if ids.iter().any(|i| i.contains("VEN_10DE")) { return "nvidia"; }
     if ids.iter().any(|i| i.contains("VEN_1002")) { return "amd"; }
     if ids.iter().any(|i| i.contains("VEN_8086")) { return "intel"; }
@@ -137,6 +172,31 @@ mod imp {
             let end = buf.iter().position(|&c| c == 0).unwrap_or(buf.len());
             Some(String::from_utf16_lossy(&buf[..end]))
         }
+    }
+
+    #[link(name = "cfgmgr32")]
+    extern "system" {
+        fn CM_Get_Device_ID_List_SizeW(len: *mut u32, filter: *const u16, flags: u32) -> u32;
+        fn CM_Get_Device_ID_ListW(filter: *const u16, buffer: *mut u16, len: u32, flags: u32) -> u32;
+    }
+    /// Device ids ("PCI\\VEN_10DE&DEV_2206...") of the display adapters Windows has running or ready right now.
+    pub fn present_adapters() -> Vec<String> {
+        let class = wide("{4d36e968-e325-11ce-bfc1-08002be10318}");
+        let flags = 0x0000_0200 | 0x0000_0100;   // CM_GETIDLIST_FILTER_CLASS | CM_GETIDLIST_FILTER_PRESENT
+        unsafe {
+            let mut len = 0u32;
+            if CM_Get_Device_ID_List_SizeW(&mut len, class.as_ptr(), flags) != 0 || len < 2 { return Vec::new(); }
+            let mut buf = vec![0u16; len as usize + 2];
+            if CM_Get_Device_ID_ListW(class.as_ptr(), buf.as_mut_ptr(), len, flags) != 0 { return Vec::new(); }
+            String::from_utf16_lossy(&buf).split('\0').filter(|s| !s.is_empty()).map(|s| s.to_uppercase()).collect()
+        }
+    }
+
+    pub fn reg_dword(key: &str, value: &str) -> Option<u32> {
+        use windows_sys::Win32::System::Registry::{RegGetValueW, RRF_RT_REG_DWORD};
+        let (mut v, mut len) = (0u32, 4u32);
+        let ok = unsafe { RegGetValueW(HKEY_LOCAL_MACHINE, wide(key).as_ptr(), wide(value).as_ptr(), RRF_RT_REG_DWORD, null_mut(), &mut v as *mut u32 as *mut _, &mut len) } == ERROR_SUCCESS;
+        if ok { Some(v) } else { None }
     }
 
     pub fn display_adapter_ids() -> Vec<String> {
@@ -183,7 +243,9 @@ mod imp {
 #[cfg(not(windows))]
 mod imp {
     pub fn reg_string(_key: &str, _value: &str) -> Option<String> { None }
+    pub fn reg_dword(_key: &str, _value: &str) -> Option<u32> { None }
     pub fn display_adapter_ids() -> Vec<String> { Vec::new() }
+    pub fn present_adapters() -> Vec<String> { Vec::new() }
     pub fn refresh_hz() -> u32 { 0 }
     pub fn ram() -> (u32, u32) {
         let total = std::fs::read_to_string("/proc/meminfo").ok().and_then(|s| s.lines().next().and_then(|l| l.split_whitespace().nth(1).and_then(|n| n.parse::<f64>().ok()))).unwrap_or(0.0);
