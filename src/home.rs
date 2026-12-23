@@ -122,6 +122,7 @@ pub fn setups_text(list: &[(String, Vec<String>)]) -> String { list.iter().map(|
 pub fn setup_name(name: &str) -> String { name.chars().filter(|c| !c.is_control() && *c != '|').take(40).collect::<String>().trim().to_owned() }
 
 pub const WHATS_NEW: &[(&str, &str)] = &[
+    ("New opening", "2.4.2. You fall into the black hole now instead of just zooming at it. Click or press Esc to skip."),
     ("Fix it is quicker", "2.4.1. It used to spend about two seconds on every file type. If you reinstall Photos yourself, it gets your pictures back on the next Apply."),
     ("Text files too", "2.4.1. If the classic Notepad is missing, Fix it uses the copy that's left or brings it back."),
     ("Keyboard shortcuts work every time", "2.4.1. Quick taps of Ctrl+Tab, Ctrl+F and the rest could get missed."),

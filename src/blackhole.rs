@@ -2,18 +2,19 @@
 use eframe::egui::{self, epaint::Mesh, Color32, Painter, Pos2, Rect, Shape, Stroke};
 use std::f32::consts::{PI, TAU};
 
+pub fn glow_of(c: Color32, v: f32) -> Color32 { glow(c, v) }
 fn glow(c: Color32, v: f32) -> Color32 {
     let v = v.clamp(0.0, 1.0);
     Color32::from_rgba_premultiplied((c.r() as f32 * v) as u8, (c.g() as f32 * v) as u8, (c.b() as f32 * v) as u8, 0)
 }
 
-fn hash(n: u32) -> f32 {
+pub fn hash(n: u32) -> f32 {
     let mut x = n.wrapping_mul(0x9E3779B1) ^ 0x85EBCA6B;
     x ^= x >> 15; x = x.wrapping_mul(0x2C1B3C6D); x ^= x >> 12; x = x.wrapping_mul(0x297A2D39); x ^= x >> 15;
     (x & 0xFFFFFF) as f32 / 16777216.0
 }
 
-fn band(mesh: &mut Mesh, c: Pos2, r0: f32, r1: f32, squash: f32, a0: f32, a1: f32, seg: usize, rad: usize, col: &dyn Fn(f32, f32) -> Color32) {
+pub fn band(mesh: &mut Mesh, c: Pos2, r0: f32, r1: f32, squash: f32, a0: f32, a1: f32, seg: usize, rad: usize, col: &dyn Fn(f32, f32) -> Color32) {
     let base = mesh.vertices.len() as u32;
     for k in 0..=seg {
         let a = a0 + (a1 - a0) * k as f32 / seg as f32;
@@ -172,9 +173,9 @@ pub fn stars(p: &Painter, rect: Rect, count: u32, seed: u32, t: f32, alpha: f32)
 
 pub const INTRO_SECS: f32 = 3.3;
 
-fn ease_out(x: f32) -> f32 { let x = x.clamp(0.0, 1.0); 1.0 - (1.0 - x).powi(3) }
-fn ease_in(x: f32) -> f32 { let x = x.clamp(0.0, 1.0); x * x * x }
-fn ramp(t: f32, a: f32, b: f32) -> f32 { ((t - a) / (b - a)).clamp(0.0, 1.0) }
+pub fn ease_out(x: f32) -> f32 { let x = x.clamp(0.0, 1.0); 1.0 - (1.0 - x).powi(3) }
+pub fn ease_in(x: f32) -> f32 { let x = x.clamp(0.0, 1.0); x * x * x }
+pub fn ramp(t: f32, a: f32, b: f32) -> f32 { ((t - a) / (b - a)).clamp(0.0, 1.0) }
 
 pub fn intro(p: &Painter, full: Rect, t: f32) -> f32 {
     let reveal = ramp(t, 2.75, INTRO_SECS);

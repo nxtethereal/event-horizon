@@ -17,6 +17,7 @@ mod local;
 mod mouse;
 mod native;
 mod nvidia;
+mod opening;
 mod pages;
 mod panel;
 mod reg;

@@ -4,7 +4,7 @@ use crate::catalog::{self, Feature, FEATURES, SECTIONS};
 use crate::catalog::Kind as K;
 use crate::theme::{self, *};
 use crate::theme::Kind as Btn;
-use crate::{blackhole, sys};
+use crate::{blackhole, opening, sys};
 use eframe::egui::{self, Align, Align2, Color32, CursorIcon, Frame, Id, Layout, Margin, Pos2, Rect, RichText, Sense, Stroke, StrokeKind, Ui, UiBuilder, Vec2};
 
 const RAIL_W: f32 = 212.0;
@@ -57,14 +57,18 @@ impl eframe::App for App {
         if self.ram_read.elapsed().as_secs() >= 3 { let (g, p) = sys::ram(); self.ram_gb = g.max(self.ram_gb); self.ram_pct = p; self.ram_read = std::time::Instant::now(); }
 
         let intro_t = self.intro_time(t);
-        if !self.boot_scan && (!self.intro || intro_t > 2.6) { self.boot_scan = true; self.startup_new = crate::startup::check_new(); self.check_since(); self.start_scan(ctx, false, true); }
+        let ray = self.intro && self.opening.works();
+        if !self.boot_scan && (!self.intro || intro_t > if ray { opening::DARK } else { 2.6 }) { self.boot_scan = true; self.startup_new = crate::startup::check_new(); self.check_since(); self.start_scan(ctx, false, true); }
 
-        self.banner(ctx, t);
-        self.rail(ctx, t);
-        self.action_bar(ctx);
-        self.output(ctx);
-        egui::CentralPanel::default().frame(Frame::new().fill(WINDOW)).show(ctx, |ui| self.page(ui, t));
-        self.dialogs(ctx);
+        // nothing of the app shows until the fall is over
+        if !(ray && intro_t < opening::DARK) {
+            self.banner(ctx, t);
+            self.rail(ctx, t);
+            self.action_bar(ctx);
+            self.output(ctx);
+            egui::CentralPanel::default().frame(Frame::new().fill(WINDOW)).show(ctx, |ui| self.page(ui, t));
+            self.dialogs(ctx);
+        }
         self.sync_web(ctx, frame);
         resize_edges(ctx);
 
@@ -74,10 +78,10 @@ impl eframe::App for App {
 
         if self.intro {
             let p = ctx.layer_painter(egui::LayerId::new(egui::Order::Debug, Id::new("intro")));
-            let shown = blackhole::intro(&p, full, intro_t);
+            let done = if ray { self.opening.frame(&p, full, intro_t, ctx.pixels_per_point()) } else { blackhole::intro(&p, full, intro_t) >= 1.0 };
             let skip = ctx.input(|i| i.pointer.any_pressed() || i.key_pressed(egui::Key::Escape) || i.key_pressed(egui::Key::Enter) || i.key_pressed(egui::Key::Space));
-            if skip && self.intro_skip_at.is_none() && intro_t < 2.15 && self.intro_frozen.is_none() { self.intro_skip_at = Some(t); }
-            if shown >= 1.0 && self.intro_frozen.is_none() { self.intro = false; }
+            if skip && self.intro_skip_at.is_none() && intro_t < self.skip_to() && self.intro_frozen.is_none() { self.intro_skip_at = Some(t); }
+            if done && self.intro_frozen.is_none() { self.intro = false; }
             ctx.request_repaint();
         } else if self.busy() || (ctx.input(|i| i.focused) && !self.resting) {
             // in front: every frame, paced by the display, so the disc turns smoothly (a timer here is what made it
@@ -113,8 +117,9 @@ impl App {
 
     fn intro_time(&self, t: f32) -> f32 {
         if let Some(f) = self.intro_frozen { return f; }
-        match self.intro_skip_at { Some(at) => 2.15 + (t - at), None => t }
+        match self.intro_skip_at { Some(at) => self.skip_to() + (t - at), None => t }
     }
+    fn skip_to(&self) -> f32 { if self.opening.works() { opening::DARK } else { 2.15 } }
 
 
     fn rail(&mut self, ctx: &egui::Context, t: f32) {

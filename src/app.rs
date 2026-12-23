@@ -5,7 +5,7 @@ use eframe::egui::{self, Color32};
 use std::collections::{HashMap, HashSet};
 use std::time::Instant;
 
-pub const VERSION: &str = "2.4.1";
+pub const VERSION: &str = "2.4.2";
 pub const APP_NAME: &str = "Event Horizon";
 pub const PREVIEW: bool = false;
 
@@ -32,6 +32,7 @@ pub struct App {
     pub intro: bool,
     pub intro_frozen: Option<f32>,
     pub intro_skip_at: Option<f32>,
+    pub opening: crate::opening::Opening,
     pub cpu: String,
     pub cpu_class: &'static str,
     pub gpu_vendor: String,
@@ -176,6 +177,7 @@ impl App {
             intro: true,
             intro_frozen: std::env::var("EVENTHORIZON_INTRO_T").ok().and_then(|v| v.parse().ok()),
             intro_skip_at: None,
+            opening: crate::opening::Opening::new(),
             cpu_class: catalog::cpu_class(&cpu),
             cpu,
             gpu_vendor: sys::gpu_vendor().to_owned(), gpu_picked: String::new(),
