@@ -516,7 +516,8 @@ impl App {
 
         let width = ui.available_width() - indent;
         let (pad_x, pad_y) = (18.0, 14.0);
-        let text_w = (width - pad_x * 2.0 - 44.0 - 18.0).max(160.0);
+        const ONE_W: f32 = 78.0;
+        let text_w = (width - pad_x * 2.0 - 44.0 - 18.0 - ONE_W - 14.0).max(160.0);
         let p = ui.painter().clone();
         let dim = |c: Color32| if enabled { c } else { fade(c, 0.45) };
         let title_g = p.layout_no_wrap(f.title.to_owned(), semi(14.0), TEXT);
@@ -588,11 +589,41 @@ impl App {
         let mut child = ui.new_child(UiBuilder::new().max_rect(tr).id_salt((f.sw, "sw")));
         let changed = theme::toggle(&mut child, &mut v, f.danger, enabled && !locked).changed();
         if locked { child.interact(tr, Id::new((f.sw, "done")), Sense::hover()).on_hover_text("Done. This one can't be switched off from here."); }
+        let or = Rect::from_center_size(Pos2::new(tr.left() - 14.0 - ONE_W / 2.0, rect.center().y), Vec2::new(ONE_W, 28.0));
+        self.one_button(ui, f, or, hot);
         if changed { self.user_toggle(f, v); }
         else if title_resp.on_hover_cursor(CursorIcon::PointingHand).clicked() { self.user_toggle(f, !on); }
         ui.add_space(2.0);
     }
 
+    /// Runs this one option, or takes it back, without touching what else is flipped.
+    fn one_button(&mut self, ui: &mut Ui, f: &'static Feature, r: Rect, row_hot: bool) {
+        let running = self.one.contains(&f.sw) && self.busy();
+        let waiting = self.queue.iter().any(|q| q.0 == f.sw);
+        let Some(word) = self.one_word(f) else { return };
+        let why = if running || waiting { None } else { self.one_blocked(f) };
+        let live = !running && why.is_none();
+        let resp = ui.interact(r, Id::new((f.sw, "one")), if live { Sense::click() } else { Sense::hover() });
+        let hot = live && resp.hovered();
+        let undo = self.applied(f.sw);
+        let (edge, ink) = if undo { (BORDER, MUTED) } else if f.danger { (BORDER, DANGER) } else { (ACCENT_EDGE, ACCENT_TEXT) };
+        let k = if live || running { if row_hot || running || waiting { 1.0 } else { 0.8 } } else { 0.35 };
+        let p = ui.painter();
+        p.rect_filled(r, 7.0, if hot { NAV_HOVER } else { Color32::TRANSPARENT });
+        p.rect_stroke(r, 7.0, Stroke::new(1.0_f32, if hot { ACCENT } else { fade(edge, k) }), StrokeKind::Inside);
+        let g = p.layout_no_wrap(if running { "Working..." } else if waiting { "Waiting" } else { word }.to_owned(), ui_font(12.0), TEXT);
+        p.galley_with_override_text_color(r.center() - g.size() / 2.0, g, if hot { TEXT } else { fade(ink, k) });
+        if running { return; }
+        let tip = match why {
+            Some(w) => w,
+            None if waiting => "Runs next. Press again to take it out of the queue.".into(),
+            None if undo && f.is_part() => "Puts this one back now. It is downloaded from Microsoft.".into(),
+            None if undo => "Puts back what was there before. Only this one, right now.".into(),
+            None => match catalog::feature(f.parent).filter(|p| !self.applied(p.sw)) { Some(p) => format!("Only this one, right now, together with \u{201c}{}\u{201d}, which it is part of.", p.title), None => "Only this one, right now. Everything else stays as it is.".into() },
+        };
+        let resp = resp.on_hover_text(tip);
+        if live && resp.on_hover_cursor(CursorIcon::PointingHand).clicked() { let ctx = ui.ctx().clone(); self.press_one(&ctx, f); }
+    }
 
     fn dialogs(&mut self, ctx: &egui::Context) {
         let Some(mut dialog) = self.dialog.take() else { self.dialog_key = 0; return };

@@ -102,7 +102,7 @@ pub fn locate(page: &str) -> Option<(usize, usize)> {
 }
 
 /// Done is done: what these take out has to be installed again.
-pub const ONE_WAY: &[&str] = &["KeepApps", "KeepOneDrive", "KeepFeatures", "ReclaimDisk", "RemoveEdge", "X3dSteering", "XboxAchievements"];
+pub const ONE_WAY: &[&str] = &["KeepApps", "KeepOneDrive", "KeepFeatures", "ReclaimDisk", "RemoveEdge", "X3dSteering"];
 
 pub const RESTART: &[&str] = &["HagsOn", "MsiMode", "MsiNic", "NoMPO", "NvPstate", "AmdUlps", "GroupServices", "KeepFeatures", "RemoveDefender",
     "Reg_powerthrottle", "Reg_prefetch", "Reg_pagingexec", "NoMitigations", "NoHVCI", "NoTeredo", "NoNagle", "NoSyncServices", "NoMemoryCompression", "NoNetDiscovery",

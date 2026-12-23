@@ -1,4 +1,4 @@
-Event Horizon 2.6
+Event Horizon 2.7
 by EtherealAim (x.com/EtherealAim)
 
 Debloats Windows 11 and gets your input delay down. Anti-cheat safe.

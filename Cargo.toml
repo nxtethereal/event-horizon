@@ -1,6 +1,6 @@
 [package]
 name = "eventhorizon"
-version = "2.6.0"
+version = "2.7.0"
 edition = "2021"
 license = "AGPL-3.0-or-later"
 description = "Event Horizon: Windows 11 debloat and latency tuning"

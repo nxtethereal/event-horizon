@@ -14,7 +14,7 @@ Debloats Windows 11 and gets your input delay down. Anti-cheat safe.
 
 Then close it. It doesn't run in the background.
 
-Whatever is already applied shows as on. Flip a switch, press Apply, and only that one runs.
+Whatever is already applied shows as on. Every tweak has its own Apply or Revert button, or flip a few switches and press Apply once.
 
 Don't like a change? Switch it back off, or undo the whole run from Home > Restore.
 
@@ -52,7 +52,7 @@ cargo build --release --target x86_64-pc-windows-gnu
 python3 tools/gen_notices.py
 cp ~/.cargo/registry/src/*/webview2-com-sys-*/x64/WebView2Loader.dll dist/
 cp LICENSE dist/LICENSE.txt
-makensis -DVERSION=2.6 installer/eventhorizon.nsi
+makensis -DVERSION=2.7 installer/eventhorizon.nsi
 ```
 
 `WebView2Loader.dll` has to be next to `EventHorizon.exe`. `panel/` is OpenMouse's control panel, built from its source. `tools/pack_panel.py` makes it again from an OpenMouse checkout.

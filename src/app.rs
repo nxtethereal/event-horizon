@@ -5,12 +5,12 @@ use eframe::egui::{self, Color32};
 use std::collections::{HashMap, HashSet};
 use std::time::Instant;
 
-pub const VERSION: &str = "2.6";
+pub const VERSION: &str = "2.7";
 pub const APP_NAME: &str = "Event Horizon";
 pub const PREVIEW: bool = false;
 
 #[derive(Clone)]
-pub enum Pending { Apply, KeepTicked(&'static str), RevertAll, Engine(String, String), RestartWindows }
+pub enum Pending { Apply, One(&'static str), KeepTicked(&'static str), RevertAll, Engine(String, String), RestartWindows }
 
 pub enum Dialog {
     Confirm { title: String, text: String, yes: String, no: String, danger: bool, then: Pending },
@@ -106,6 +106,10 @@ pub struct App {
     pub snap_after: Option<[u32; 3]>,
     pub snap_forecast: Option<[u32; 2]>,
     pub run_switches: Vec<String>,
+    /// The options the run in progress is about, when it came from a button in the list.
+    pub one: Vec<&'static str>,
+    /// Pressed while another run was busy: option, on or off.
+    pub queue: Vec<(&'static str, bool)>,
     pub restart_pending: bool,
     pub restart_result: Option<[u32; 6]>,
     pub drift: Vec<&'static str>,
@@ -171,6 +175,14 @@ pub struct App {
     pub window: Option<[f32; 2]>,
 }
 
+/// What has to be read before this option goes on.
+fn warning(f: &Feature) -> Option<&'static str> {
+    if f.sw == "RemoveDefender" && f.confirm.is_empty() {
+        return Some("Turning Defender off leaves this PC with no antivirus.\n\nTamper Protection has to be switched off by hand first (Windows Security > Virus & threat protection > Manage settings), otherwise Windows ignores this.\n\nMemory Integrity and everything Vanguard checks stay on.\n\nKeep this option selected?");
+    }
+    (!f.confirm.is_empty()).then_some(f.confirm)
+}
+
 impl App {
     pub fn new(cc: &eframe::CreationContext<'_>) -> Self {
         theme::install(&cc.egui_ctx);
@@ -199,7 +211,7 @@ impl App {
             lab_lines: Vec::new(), lab_args: String::new(), lab_results: HashMap::new(), lab_keep: HashSet::new(), keep_apps: HashSet::new(), share_text: String::new(), share_copied: false, free_before: None, lab_pick: HashMap::new(), lab_state_read: false,
             match_close: HashSet::new(), match_extra: HashSet::new(), match_rec: false,
             svc_listed: false, svc_all: false, svc_filter: String::new(), clean_pick: HashMap::new(), drives: Vec::new(), drives_read: None, app_sort: 0, checks_when: String::new(), check_short: None, app_listed: false, app_filter: String::new(), app_done_name: String::new(), app_done_sid: String::new(),
-            snap_before: None, snap_after: None, snap_forecast: None, run_switches: Vec::new(), restart_pending: false, restart_result: None, drift: Vec::new(), drift_checked: false,
+            snap_before: None, snap_after: None, snap_forecast: None, run_switches: Vec::new(), one: Vec::new(), queue: Vec::new(), restart_pending: false, restart_result: None, drift: Vec::new(), drift_checked: false,
             counts_recorded: false, counts: Vec::new(), live_counts: (0, 0), live_read: None, runs: Vec::new(), runs_all: false, journal: String::new(), last_journal: String::new(), undo_pick: String::new(), startup_new: Vec::new(), since: Vec::new(), since_driver: false, tracked: 0, baseline: None, auto_apply: { let a: Vec<String> = std::env::args().collect(); if a.len() == 3 && a[1] == "--apply" { Some(a[2].clone()) } else { None } }, auto_close: false, update: None, update_rx: None, diag_rx: None, tour: if std::env::args().any(|a| a == "--tour") { Some(crate::home::Tour::new()) } else { None }, anim_t: 0.0, anim_last: Instant::now(), last_input: Instant::now(), resting: false, update_asked: false, whats_new_due: false, win_rect: None, win_max: false,
             nv: None, nv_rx: None, nv_note: (String::new(), theme::MUTED), display: None, display_read: Instant::now(), local: HashMap::new(),
             bios_rows: Vec::new(), bios_ran: false, startup: Vec::new(), startup_read: false, startup_tasks_due: false, games: Vec::new(), games_read: false, hwnd: 0,
@@ -290,13 +302,91 @@ impl App {
             return;
         }
         self.set(f.sw, v);
-        if v && (!f.confirm.is_empty() || f.sw == "RemoveDefender") {
-            let text = if f.confirm.is_empty() {
-                "Turning Defender off leaves this PC with no antivirus.\n\nTamper Protection has to be switched off by hand first (Windows Security > Virus & threat protection > Manage settings), otherwise Windows ignores this.\n\nMemory Integrity and everything Vanguard checks stay on.\n\nKeep this option selected?".to_owned()
-            } else { f.confirm.to_owned() };
-            self.dialog = Some(Dialog::Confirm { title: f.title.to_owned(), text, yes: "Keep it ticked".into(), no: "Untick".into(), danger: true, then: Pending::KeepTicked(f.sw) });
-        }
+        if v { if let Some(text) = warning(f) {
+            self.dialog = Some(Dialog::Confirm { title: f.title.to_owned(), text: text.to_owned(), yes: "Keep it ticked".into(), no: "Untick".into(), danger: true, then: Pending::KeepTicked(f.sw) });
+        } }
         self.save_settings();
+    }
+
+    /// The word on the button next to an option, or nothing when there is nothing left to do with it.
+    pub fn one_word(&self, f: &Feature) -> Option<&'static str> {
+        if self.applied(f.sw) {
+            if !self.can_go(f) { return None; }
+            return Some(if f.is_part() { self.part_link(f).unwrap_or("Put back") } else if f.is_swap() { "Put back" } else { "Revert" });
+        }
+        Some(if f.is_part() || f.sw == "RemoveEdge" || f.sw == "KeepOneDrive" { "Remove" } else if f.is_swap() { "Swap" } else if f.sw.starts_with("Install") { "Install" } else { "Apply" })
+    }
+    /// Why the button cannot be pressed now.
+    pub fn one_blocked(&self, f: &Feature) -> Option<String> {
+        if !self.ever_scanned { return Some("Still reading what is set on this PC.".into()); }
+        if self.busy() && !matches!(self.mode.as_str(), "Apply" | "Scan") { return Some("Wait for the current run to finish.".into()); }
+        if self.applied(f.sw) { return None; }
+        if let Some((_, why)) = self.part_holds().into_iter().find(|h| h.0 == f.sw) { return Some(format!("Stays, because this PC uses it: {why}.")); }
+        if f.sw == "NoWifi" && self.network() == "wifi" { return Some("This PC is on Wi-Fi.".into()); }
+        if !self.enabled(f) { return catalog::feature(f.parent).map(|p| format!("Part of \u{201c}{}\u{201d}. Apply that first.", p.title)); }
+        None
+    }
+    /// The button: this option only, now. What else is flipped stays flipped and waits for Apply.
+    pub fn press_one(&mut self, ctx: &egui::Context, f: &'static Feature) {
+        if let Some(i) = self.queue.iter().position(|q| q.0 == f.sw) { self.queue.remove(i); return; }
+        if self.one_blocked(f).is_some() || self.one.contains(&f.sw) { return; }
+        if !self.applied(f.sw) {
+            let once = "It can't be switched off again from here.";
+            let text = if let Some(t) = warning(f) { ["\n\nKeep this option selected?", "\n\nContinue with this option?", " Keep it selected?", "\n\nKeep it selected?"].iter().find_map(|q| t.strip_suffix(q)).unwrap_or(t).trim_end().to_owned() }
+                else if f.is_part() { "This comes out of Windows now. It can take a few minutes, so leave the app open.".to_owned() }
+                else if f.is_swap() { format!("The new program is downloaded from its maker through winget and gets your files{}. Stay online.", if f.sw == "Swap_sumatra" { "" } else { ", then the Windows one goes" }) }
+                else if f.sw == "KeepApps" { "The apps on the list go for every user. They come back from the Microsoft Store.".to_owned() }
+                else if f.sw == "KeepOneDrive" { format!("OneDrive goes, and it doesn't reinstall itself. Files that are only online stay at onedrive.com. {once}") }
+                else if catalog::ONE_WAY.contains(&f.sw) { once.to_owned() }
+                else { String::new() };
+            if !text.is_empty() {
+                self.dialog = Some(Dialog::Confirm { title: f.title.to_owned(), text, yes: self.one_word(f).unwrap_or("Apply").into(), no: "Cancel".into(), danger: f.danger, then: Pending::One(f.sw) });
+                return;
+            }
+        }
+        self.run_one(ctx, f.sw);
+    }
+    fn run_one(&mut self, ctx: &egui::Context, sw: &'static str) {
+        self.queue.push((sw, !self.applied(sw)));
+        if !self.busy() { self.log.clear(); self.next_in_queue(ctx); }
+    }
+    /// Everything that was pressed so far, in one run.
+    pub fn next_in_queue(&mut self, ctx: &egui::Context) {
+        let list: Vec<(&'static str, bool)> = std::mem::take(&mut self.queue).into_iter().filter(|(sw, on)| self.applied(sw) != *on).collect();
+        if list.is_empty() || self.busy() { return; }
+        let args = self.one_args(&list);
+        self.one = self.run_switches.iter().filter_map(|s| catalog::feature(s.trim_start_matches('-'))).map(|f| f.sw).collect();
+        let (open, status) = (self.console_open, self.run_words("Applying", "Reverting"));
+        // the first run ever also notes where the counts started
+        let count = if sys::data_dir().join("baseline.txt").exists() { "" } else { " -Benchmark" };
+        let more = !self.log.is_empty();
+        self.run_engine(ctx, "Apply", &format!("{args} -Quick{count}"), more, false);
+        self.console_open = open;
+        if self.busy() { self.status = status; } else { self.one.clear(); }
+    }
+    /// What the engine is told for these options alone. The rest of the selection is put aside meanwhile.
+    fn one_args(&mut self, list: &[(&'static str, bool)]) -> String {
+        let (sel, off) = (self.sel.clone(), std::mem::take(&mut self.off));
+        for v in self.sel.values_mut() { *v = false; }
+        let mut rivals: Vec<&'static str> = Vec::new();
+        for (sw, on) in list {
+            let Some(f) = catalog::feature(sw) else { continue };
+            if *on {
+                if !f.group.is_empty() { for o in FEATURES.iter().filter(|o| o.group == f.group && o.sw != f.sw) { self.sel.insert(o.sw, false); rivals.push(o.sw); } }
+                self.sel.insert(f.sw, true);
+                if !f.parent.is_empty() { if let Some(p) = catalog::feature(f.parent) { if !self.applied(p.sw) { self.sel.insert(p.sw, true); } } }
+                for c in FEATURES.iter().filter(|c| c.parent == f.sw) { if !self.applied(c.sw) && sel.get(c.sw) == Some(&true) { self.sel.insert(c.sw, true); } }
+            } else {
+                self.off.insert(f.sw);
+                for c in FEATURES.iter().filter(|c| c.parent == f.sw) { if self.applied(c.sw) && self.can_go(c) { self.off.insert(c.sw); } }
+            }
+        }
+        self.needs_restart = self.restart_count() > 0;
+        self.run_switches = self.ticked().iter().map(|f| f.sw.to_owned()).chain(self.going().iter().map(|f| format!("-{}", f.sw))).collect();
+        let args = self.build_args();
+        self.sel = sel; self.off = off;
+        for o in rivals { self.sel.insert(o, false); }
+        args
     }
 
     pub fn ticked(&self) -> Vec<&'static Feature> {
@@ -326,6 +416,7 @@ impl App {
             if f.is_reg() { if on { reg.push(f.reg_id()); } continue; }
             if f.is_part() { if on { parts.push(&f.sw[5..]); } continue; }
             if f.is_swap() { if on { swaps.push(&f.sw[5..]); } continue; }
+            if f.sw == "XboxAchievements" { if on || self.applied(f.sw) && (want("KeepTelemetry") || want("KeepServices")) { a.push(format!("-{}", f.sw)); } continue; }
             if !f.parent.is_empty() {
                 if f.inverted { if runs(f.parent) && !on { a.push(format!("-{}", f.sw)); } }
                 else if on { a.push(format!("-{}", f.sw)); }
@@ -372,7 +463,7 @@ impl App {
         self.push("", theme::FAINT);
         self.status = format!("{mode}...");
         let stale: &[&str] = match mode { "Process list" => &["PROC", "PROCSUM"], "Hardware read-out" => &["SPEC"], "Update info" => &["UPD"], "Service list" => &["SVC", "SVCSUM"],
-            "Startup tasks" => &["STASK"], "Leftover scan" => &["CLEAN"], "Biggest files" => &["BIG"], "Program list" => &["APP", "QUAR"], "Uninstall" => &["APPDONE"], "Leftover search" => &["LEFT"], "Undo" => &["UNDONE"], "Scan" => &["PARTHOLD", "PARTMARK", "BLOAT", "NOOPEN", "SWAPASK"], "Apply" => &["REDO", "HELD"], "Revert" => &["HELD"], _ => &[] };
+            "Startup tasks" => &["STASK"], "Leftover scan" => &["CLEAN"], "Biggest files" => &["BIG"], "Program list" => &["APP", "QUAR"], "Uninstall" => &["APPDONE"], "Leftover search" => &["LEFT"], "Undo" => &["UNDONE"], "Scan" => &["PARTHOLD", "PARTMARK", "BLOAT", "NOOPEN", "SWAPASK"], "Apply" => &["REDO", "HELD", "STOCK"], "Revert" => &["HELD", "STOCK"], _ => &[] };
         for k in stale { self.rows.remove(*k); }
         match engine::start(ctx, mode, args) {
             Ok(run) => self.run = Some(run),
@@ -445,7 +536,7 @@ impl App {
             "OK" => theme::GOOD,
             "WARN" => { self.warnings += 1; theme::WARN }
             "ERR" | "ERROR" => { self.errors += 1; theme::DANGER }
-            "STEP" => { self.status = format!("{}:  {}", self.mode, engine::unstamp(text).trim_end_matches('.')); theme::ACCENT_TEXT }
+            "STEP" => { if self.one.is_empty() { self.status = format!("{}:  {}", self.mode, engine::unstamp(text).trim_end_matches('.')); } theme::ACCENT_TEXT }
             "DRY" => theme::DRY,
             "INFO" => theme::MUTED,
             "STEP_" => theme::MUTED,
@@ -473,6 +564,7 @@ impl App {
         }
         self.finished_run(ctx);
         if let Some(s) = sticky { self.status = s; }
+        if !self.busy() && !self.queue.is_empty() { self.next_in_queue(ctx); }
     }
 
     fn finished_run(&mut self, ctx: &egui::Context) {
@@ -497,17 +589,19 @@ impl App {
                 // removing or adding apps changes more than the options themselves, so that needs a full look
                 let deep = |sw: &str| { let sw = sw.trim_start_matches('-'); sw.starts_with("Part_") || sw.starts_with("Swap_") || sw.starts_with("Install") || matches!(sw, "KeepApps" | "KeepFeatures" | "KeepOneDrive" | "RemoveEdge" | "NoGameBar" | "ReclaimDisk") };
                 let quick = mode == "Apply" && self.errors == 0 && self.read_back > 50 && !self.run_switches.iter().any(|s| deep(s));
-                let small = quick && self.run_switches.len() <= 5 && !self.auto_close;
+                let single = !std::mem::take(&mut self.one).is_empty();
+                let small = quick && (single || self.run_switches.len() <= 5) && !self.auto_close;
                 if mode == "Apply" && self.errors == 0 {
                     let again: Vec<String> = self.rows("REDO").iter().filter_map(|r| r.first().cloned()).collect();
                     for sw in self.run_switches.clone() { if let Some(f) = catalog::feature(&sw) { self.sel.insert(f.sw, again.iter().any(|a| a == f.sw)); } }
-                    self.off.clear();
+                    for sw in self.run_switches.clone() { if let Some(f) = sw.strip_prefix('-').and_then(catalog::feature) { self.off.remove(f.sw); } }
                     self.save_settings();
                 }
                 let restart = if self.needs_restart { "  Restart to finish." } else { "" };
                 self.status = format!("{mode} finished{tail}.{restart}");
                 self.after_change_run(&mode, small);
-                if small { self.status = format!("{}{restart}", self.run_words()); }
+                if small { let not = self.not_taken(); self.status = if not.is_empty() { format!("{}{restart}", self.run_words("Switched on", "Switched off")) } else { format!("Not in place yet: {}. Restart and scan again, or press Show for the reason.", not.join(", ")) }; }
+                if let Some(f) = self.rows("STOCK").first().and_then(|r| r.first()).and_then(|s| catalog::feature(s)) { self.status = format!("{}: that is how Windows comes, so there is nothing to go back to.", f.title); }
                 if let Some(h) = self.held_words() { self.status.push_str("  "); self.status.push_str(&h); }
                 crate::native::file_types_changed();
                 if quick { self.settle(); self.apply_hardware_rules(); }
@@ -538,13 +632,22 @@ impl App {
     }
 
 
-    /// "Mouse acceleration off is on." or "3 on, 1 off."
-    fn run_words(&self) -> String {
+    /// What was asked for but did not read back that way.
+    fn not_taken(&self) -> Vec<&'static str> {
+        let held: Vec<&String> = self.rows("HELD").iter().chain(self.rows("STOCK")).filter_map(|r| r.first()).collect();
+        self.run_switches.iter().filter_map(|s| {
+            let (sw, want) = match s.strip_prefix('-') { Some(o) => (o, "1"), None => (s.as_str(), "0") };
+            let f = catalog::feature(sw)?;
+            (self.detected.get(f.sw).map(|d| d == want).unwrap_or(false) && !held.iter().any(|h| h.as_str() == f.sw)).then_some(f.title)
+        }).collect()
+    }
+    /// "Switched on: Mouse acceleration off."
+    fn run_words(&self, on_word: &str, off_word: &str) -> String {
         let title = |s: &str| catalog::feature(s).map(|f| f.title).unwrap_or("").to_owned();
         let (off, on): (Vec<&String>, Vec<&String>) = self.run_switches.iter().partition(|s| s.starts_with('-'));
         let mut out = Vec::new();
-        if !on.is_empty() { out.push(format!("Switched on: {}.", on.iter().map(|s| title(s)).collect::<Vec<_>>().join(", "))); }
-        if !off.is_empty() { out.push(format!("Switched off: {}.", off.iter().map(|s| title(&s[1..])).collect::<Vec<_>>().join(", "))); }
+        if !on.is_empty() { out.push(format!("{on_word}: {}.", on.iter().map(|s| title(s)).collect::<Vec<_>>().join(", "))); }
+        if !off.is_empty() { out.push(format!("{off_word}: {}.", off.iter().map(|s| title(&s[1..])).collect::<Vec<_>>().join(", "))); }
         out.join("  ")
     }
     fn held_words(&self) -> Option<String> {
@@ -588,6 +691,7 @@ impl App {
                 self.run_engine(ctx, "Revert", &format!("-RevertTweaks '{}'", sel.join(",")), false, false);
             }
             Pending::RestartWindows => { self.save_settings(); crate::native::restart_windows(); ctx.send_viewport_cmd(egui::ViewportCommand::Close); }
+            Pending::One(sw) => self.run_one(ctx, sw),
             Pending::KeepTicked(_) => {}
             Pending::Engine(mode, args) => { if mode == "Undo" {
                     let pick = args.split("-UndoFile").nth(1).map(|s| s.trim().trim_matches(['\'', '"']).to_owned()).unwrap_or_default();
@@ -853,4 +957,72 @@ fn parse_changes(text: &str) -> HashMap<String, Vec<String>> {
 
 impl Drop for App {
     fn drop(&mut self) { self.web = None; omlink::stop(); }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn app() -> App {
+        std::env::set_var("EVENTHORIZON_DATA", std::env::temp_dir().join("eh-test"));
+        let mut a = App::new(&eframe::CreationContext::_new_kittest(egui::Context::default()));
+        for f in FEATURES { a.sel.insert(f.sw, false); a.detected.insert(f.sw, "0".into()); }
+        a.off.clear();
+        a.hw.insert("wired".into(), "1".into());
+        a.ever_scanned = true;
+        a
+    }
+
+    /// Every option on its own, both ways. EH_ARGS_OUT writes the lines down for the engine tests.
+    #[test]
+    fn one_at_a_time() {
+        let mut out = String::new();
+        for f in FEATURES {
+            let mut a = app();
+            a.gpu_vendor = if f.vendor.is_empty() { "nvidia".into() } else { f.vendor.into() };
+            if a.hidden(f) { continue; }
+            // something else is flipped both ways and has to stay out of it
+            let other = if f.sw == "DarkMode" { "TaskbarLeft" } else { "DarkMode" };
+            let gone = if f.sw == "LongPaths" { "ShowSeconds" } else { "LongPaths" };
+            a.sel.insert(catalog::feature(other).unwrap().sw, true);
+            a.detected.insert(catalog::feature(gone).unwrap().sw, "1".into());
+            a.off.insert(catalog::feature(gone).unwrap().sw);
+            assert!(a.one_word(f).is_some(), "{}", f.sw);
+            let on = a.one_args(&[(f.sw, true)]);
+            assert_eq!(a.run_switches.last().map(|s| s.as_str()).filter(|_| f.parent.is_empty()).unwrap_or(f.sw), f.sw);
+            assert!(!on.contains(other) && !on.contains("SwitchOff"), "{}: {on}", f.sw);
+            assert!(a.on(other) && a.off.contains(gone), "{}: the rest was lost", f.sw);
+            a.detected.insert(f.sw, "1".into());
+            if let Some(p) = catalog::feature(f.parent) { a.detected.insert(p.sw, "1".into()); }
+            let off = if a.can_go(f) {
+                let off = a.one_args(&[(f.sw, false)]);
+                assert_eq!(a.run_switches, vec![format!("-{}", f.sw)]);
+                assert!(off.contains(&format!("-SwitchOff '{}'", f.sw)) && !off.contains(&format!("-{other}")), "{}: {off}", f.sw);
+                assert!(off.contains("-StillOn '") && off.contains(gone), "{}: {off}", f.sw);
+                off
+            } else { assert!(a.one_word(f).is_none() || f.is_part(), "{}", f.sw); String::new() };
+            out.push_str(&format!("{}\t{on}\t{off}\n", f.sw));
+        }
+        if let Ok(p) = std::env::var("EH_ARGS_OUT") { std::fs::write(p, out).unwrap(); }
+    }
+
+    #[test]
+    fn rivals_and_families() {
+        let mut a = app();
+        a.sel.insert("DnsCloudflare", true);
+        let s = a.one_args(&[("DnsGoogle", true)]);
+        assert!(s.contains("-DnsProvider google") && !a.on("DnsCloudflare"));
+        let s = a.one_args(&[("DnsGoogle", true), ("DnsQuad9", true)]);
+        assert!(s.contains("quad9") && !s.contains("google"), "{s}");
+        // a sub-option brings its parent along only when that is not in place yet
+        let s = a.one_args(&[("NoIndexing", true)]);
+        assert!(s.contains("-LeanServices") && s.contains("-NoIndexing") && s.contains("-NoSysMain:$false"), "{s}");
+        a.detected.insert("LeanServices", "1".into());
+        let s = a.one_args(&[("NoIndexing", true)]);
+        assert!(!s.contains("-LeanServices") && s.contains("-NoIndexing"), "{s}");
+        // the achievements switch is remembered when telemetry is run later
+        a.detected.insert("XboxAchievements", "1".into());
+        assert!(a.one_args(&[("KeepTelemetry", true)]).contains("-XboxAchievements"));
+        assert!(!a.one_args(&[("SnappyUI", true)]).contains("-XboxAchievements"));
+    }
 }

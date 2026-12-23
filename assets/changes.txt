@@ -8,6 +8,7 @@ HKLM\SYSTEM\CurrentControlSet\Control\Session Manager\Power  HiberbootEnabled = 
 HKLM\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Multimedia\SystemProfile  SystemResponsiveness = 10
 HKLM\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Multimedia\SystemProfile  NetworkThrottlingIndex = -1
 HKCU\Software\Microsoft\DirectX\UserGpuPreferences  DirectXUserGlobalSettings = VRROptimizeEnable=0;SwapEffectUpgradeEnable=1;
+HKCU\System\GameConfigStore  GameDVR_Enabled = 0
 HKCU\Software\Microsoft\Windows\CurrentVersion\GameDVR  HistoricalCaptureEnabled = 0
 HKCU\Software\Microsoft\Multimedia\Audio  UserDuckingPreference = 3
 turn off USB selective suspend + PCIe link power saving
@@ -222,6 +223,8 @@ TASK disable \Microsoft\Windows\Maps\MapsUpdateTask
 TASK disable \Microsoft\Windows\Maps\MapsToastTask
 TASK disable \Microsoft\Windows\Shell\FamilySafetyMonitor
 TASK disable \Microsoft\Windows\Shell\FamilySafetyRefreshTask
+service DiagTrack -> disabled
+service dmwappushservice -> disabled
 
 [KeepAI]
 HKLM\SOFTWARE\Policies\Microsoft\Windows\WindowsAI  AllowRecallEnablement = 0

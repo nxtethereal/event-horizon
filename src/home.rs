@@ -122,6 +122,9 @@ pub fn setups_text(list: &[(String, Vec<String>)]) -> String { list.iter().map(|
 pub fn setup_name(name: &str) -> String { name.chars().filter(|c| !c.is_control() && *c != '|').take(40).collect::<String>().trim().to_owned() }
 
 pub const WHATS_NEW: &[(&str, &str)] = &[
+    ("A button next to every tweak", "2.7. Apply or Revert runs just that one, straight away. Anything else you've flipped stays put and waits for the big Apply. Press a few in a row and they queue up."),
+    ("Your own settings come back", "2.7. Revert puts back what you had set before, like your own menu delay, DNS servers or power plan, not just what Windows ships with."),
+    ("Fixed", "2.7. Frame-time tweaks turns Game DVR off by itself now. Telemetry on its own stops the service too. Keep Xbox achievements stays on after you apply it."),
     ("Only runs what you change", "2.6. Anything already applied shows as on. Flip one switch, press Apply, and only that one runs. No full scan afterwards either."),
     ("Switch things back off", "2.6. Flip an applied tweak off and it goes back to what you had before. Works for the big bundles too, like Gaming tweaks."),
     ("Faster", "2.6. Scans and file types used to crawl on some PCs. A restore point is made once a day instead of on every run."),
