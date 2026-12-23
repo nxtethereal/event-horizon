@@ -1,5 +1,5 @@
-//! Pages that are tools rather than lists of switches: actions on the tweak tabs, Restore, PC check, My PC,
-//! Processes with match mode, and the Lab.
+//! Pages that are tools rather than lists of switches: actions on the tweak tabs, Restore, PC check, My PC, Processes
+//! with match mode, and the Lab.
 use crate::app::{App, Dialog, Pending};
 use crate::catalog;
 use crate::theme::{self, *};
@@ -7,10 +7,8 @@ use crate::theme::Kind as Btn;
 use crate::{engine, sys};
 use eframe::egui::{self, Align2, Color32, CursorIcon, Id, Pos2, Rect, RichText, Sense, Stroke, StrokeKind, Ui, UiBuilder, Vec2};
 
-/// A tool: what it is for, what the button does, and the button. Returns true when the button is pressed.
 pub fn action_card(ui: &mut Ui, id: &str, title: &str, desc: &str, button: &str, enabled: bool) -> bool { action_card2(ui, id, title, desc, button, enabled, "") == 1 }
 
-/// The same with an optional quieter second button under the first. 0 = nothing pressed, 1 = the first, 2 = the second.
 pub fn action_card2(ui: &mut Ui, id: &str, title: &str, desc: &str, button: &str, enabled: bool, second: &str) -> u8 {
     let p = ui.painter().clone();
     let width = ui.available_width();
@@ -51,7 +49,6 @@ fn blurb(ui: &mut Ui, text: &str) {
     ui.add_space(10.0);
 }
 
-/// One line of a read-out: a coloured state, a name, the detail, and optionally a link on the right.
 pub fn state_row(ui: &mut Ui, id: Id, state: &str, name: &str, detail: &str, link: Option<&str>) -> bool {
     let p = ui.painter().clone();
     let width = ui.available_width();
@@ -122,7 +119,6 @@ impl App {
         self.dialog = Some(Dialog::Confirm { title: title.into(), text: text.into(), yes: yes.into(), no: "Cancel".into(), danger, then: Pending::Engine(mode.into(), args.into()) });
     }
 
-    // ---------------------------------------------------------------- tools above and below the switches on a tweak tab
 
     pub fn top_actions(&mut self, ui: &mut Ui, page: &str) {
         let ctx = ui.ctx().clone();
@@ -197,7 +193,6 @@ impl App {
         }
     }
 
-    // ---------------------------------------------------------------- Home > Restore
 
     pub fn restore_page(&mut self, ui: &mut Ui) {
         let ctx = ui.ctx().clone();
@@ -209,8 +204,8 @@ impl App {
             if action_card(ui, "r2", "Revert everything that is applied", "Use it to go back to stock Windows settings in one go.\nTakes every tweak the scan marks APPLIED that can be reset individually and puts it back to what Windows ships. Bundles that removed apps or changed whole sets of services are not included; Undo and System Restore cover those. This is undoable.", "Revert all", free) {
                 app.dialog = Some(Dialog::Confirm { title: "Revert everything that is applied".into(), text: "Put every tweak marked APPLIED back to the Windows default?\n\nThis is undoable with Undo last run.".into(), yes: "Revert all".into(), no: "Cancel".into(), danger: false, then: Pending::RevertAll });
             }
-            if action_card(ui, "r3", "Undo last run", "Use it straight after an Apply or a Revert you regret.\nReplays the most recent undo journal backwards: registry values, services, power plan, network adapter, DNS and device power settings go back to what they were before that run. Removed apps and optional features are not reinstalled.", "Undo last run", free) {
-                app.ask("Undo last run", "Undo the registry, service, power plan, network and device changes from the last run?\n\nRemoved apps and features are not reinstalled.", "Undo", false, "Undo", "-Undo");
+            if action_card(ui, "r3", "Undo last run", "Use it straight after an Apply or a Revert you regret.\nReplays the most recent undo journal backwards: registry values, services, power plan, network adapter, DNS and device power settings go back to what they were before that run. What the Strip Windows tab removed is downloaded again; apps from the bloat list are not reinstalled.", "Undo last run", free) {
+                app.ask("Undo last run", "Undo the registry, service, power plan, network and device changes from the last run?\n\nWhat the Strip Windows tab removed is downloaded again, so stay online. Apps from the bloat list are not reinstalled.", "Undo", false, "Undo", "-Undo");
             }
             ui.add_space(4.0);
             app.runs_list(ui);
@@ -241,7 +236,6 @@ impl App {
         });
     }
 
-    // ---------------------------------------------------------------- Home > PC check
 
     pub fn check_page(&mut self, ui: &mut Ui) {
         let ctx = ui.ctx().clone();
@@ -283,7 +277,6 @@ impl App {
         });
     }
 
-    // ---------------------------------------------------------------- Home > My PC
 
     pub fn mypc_page(&mut self, ui: &mut Ui) {
         let ctx = ui.ctx().clone();
@@ -314,7 +307,6 @@ impl App {
         });
     }
 
-    // ---------------------------------------------------------------- Tools > Processes, with match mode
 
     pub fn processes_page(&mut self, ui: &mut Ui) {
         let ctx = ui.ctx().clone();
@@ -365,12 +357,10 @@ impl App {
         });
     }
 
-    /// The plan has arrived: let the user pick what match mode closes and stops.
     pub fn open_match_dialog(&mut self) {
         self.dialog = Some(Dialog::Match { close: self.match_close.clone(), stop: true, extra: self.match_extra.clone(), rec: self.match_rec });
     }
 
-    /// Starts match mode with what was ticked in the dialog.
     pub fn start_match(&mut self, ctx: &egui::Context, close: Vec<String>, stop: bool, extra: Vec<String>, rec: bool) {
         self.match_close = close.iter().cloned().collect(); self.match_extra = extra.iter().cloned().collect(); self.match_rec = rec;
         self.save_settings();
@@ -386,7 +376,6 @@ impl App {
         self.run_engine(ctx, "Match mode", args.trim(), false, false);
     }
 
-    // ---------------------------------------------------------------- Diagnose > Lab
 
     fn lab_button(&self, key: &str, default: &'static str) -> String {
         match key {
@@ -405,9 +394,8 @@ impl App {
         }
     }
 
-    /// The two tools that run inside the app: started on a thread of their own, shown from what they report.
     fn local_press(&mut self, tool: &'static LabTool) {
-        if let Some((_, stop)) = self.local.get(tool.key) { stop.store(true, std::sync::atomic::Ordering::Relaxed); return; }   // running: the button says Stop
+        if let Some((_, stop)) = self.local.get(tool.key) { stop.store(true, std::sync::atomic::Ordering::Relaxed); return; }
         let shared: crate::labtools::Shared = Default::default();
         let stop = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
         match tool.key {
@@ -453,7 +441,6 @@ impl App {
         self.run_engine(ctx, mode, args, true, true);
     }
 
-    /// A lab run ended: keep what it said on its card, and re-read which lab settings are applied if it changed one.
     pub fn lab_finished(&mut self, ctx: &egui::Context) {
         let title = self.mode.trim_start_matches("Lab: ").to_owned();
         if let Some(tool) = LAB.iter().find(|t| t.title == title) {
@@ -469,7 +456,6 @@ impl App {
         if changed { self.run_engine(ctx, "Lab state", "-LabState", true, true); }
     }
 
-    /// One engine-driven tool: its card shows what it is for until it has run, then what it found.
     pub fn tool_card(&mut self, ui: &mut Ui, ctx: &egui::Context, tool: &'static LabTool) {
         if tool.key == "corecheck" || tool.key == "wake" {
             let mut finished: Option<String> = None;
@@ -483,7 +469,6 @@ impl App {
         }
         let running = self.busy() && self.mode == format!("Lab: {}", tool.title);
         let mut text = if running { "Working...".to_owned() } else { self.lab_results.get(tool.key).cloned().unwrap_or_else(|| tool.blurb.to_owned()) };
-        // the findings are listed one by one under the card, so the card itself only carries the summary
         if tool.key == "tweaks" && !running && !self.rows("TWK").is_empty() { text = text.lines().last().unwrap_or("").to_owned(); }
         let button = self.lab_button(tool.key, tool.button);
         if action_card(ui, tool.key, tool.title, &text, &button, !self.busy()) { self.lab_press(ctx, tool); }
@@ -502,7 +487,6 @@ impl App {
         });
     }
 
-    /// What the leftover scan found, one row each: tick what goes back to the Windows default, keep the rest.
     fn lab_findings(&mut self, ui: &mut Ui, ctx: &egui::Context) {
         let rows: Vec<Vec<String>> = self.rows("TWK").iter().filter(|r| r.len() >= 6).cloned().collect();
         if rows.is_empty() { return; }
@@ -526,7 +510,6 @@ impl App {
             let word = if kept { "KEPT BY YOU" } else { match sev { "harm" => "COSTS PERFORMANCE", "note" => "FOR YOUR INFORMATION", _ => "DOES NOTHING" } };
             p.text(Pos2::new(tr.right() + 10.0, rect.top() + 20.5), Align2::LEFT_CENTER, word, semi(10.0), if kept { ACCENT_TEXT } else { col });
             p.galley(Pos2::new(rect.left() + 32.0, rect.top() + 32.0), dg, MUTED);
-            // right-hand side: put back (ticked) or keep
             let rx = rect.right() - 16.0;
             if !fixable {
                 p.text(Pos2::new(rx, rect.center().y), Align2::RIGHT_CENTER, "not changed from here", ui_font(11.5), FAINT);
@@ -566,7 +549,6 @@ impl App {
     }
 }
 
-/// Which tab holds the setting behind a PC-check finding.
 fn check_fix(name: &str) -> Option<&'static str> {
     let map: &[(&str, &str)] = &[("Game Mode", "Performance"), ("Fast Startup", "Performance"), ("Mouse acceleration", "Performance"), ("GPU scheduling (HAGS)", "GPU & display"),
         ("Display refresh", "GPU & display"), ("GPU driver", "GPU & display"), ("X3D power plan", "CPU & X3D"), ("CPU type", "CPU & X3D"), ("RAM", "BIOS"), ("Resizable BAR", "BIOS"),
@@ -590,7 +572,6 @@ pub fn parse_check(text: &str) -> Option<(String, String, String)> {
     None
 }
 
-/// Lines a lab card shows: the readable ones, without the log's time stamp and category column.
 pub fn lab_line(level: &str, text: &str) -> Option<String> {
     if !matches!(level, "OK" | "WARN" | "INFO" | "ERR" | "ERROR") { return None; }
     let s = engine::unstamp(text);

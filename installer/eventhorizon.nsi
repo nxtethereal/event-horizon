@@ -1,4 +1,4 @@
-; Event Horizon installer. Build:  makensis -DVERSION=2.2.0 installer/eventhorizon.nsi
+; Event Horizon installer. Build:  makensis -DVERSION=2.3.0 installer/eventhorizon.nsi
 ; Puts the program in Program Files with a Start Menu shortcut and an entry in Installed apps. Nothing else:
 ; no service, no start-up entry, no scheduled task. Settings, logs and undo journals live in ProgramData\EventHorizon
 ; and are left alone by an update.
@@ -9,7 +9,7 @@ Unicode true
 !include "x64.nsh"
 
 !ifndef VERSION
-  !define VERSION "2.2.0"
+  !define VERSION "2.3.0"
 !endif
 !define APP "Event Horizon"
 !define EXE "EventHorizon.exe"

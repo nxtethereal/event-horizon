@@ -1,10 +1,10 @@
 //! The handful of Windows calls the app makes itself: file dialogs, clipboard, display mode, counts, window corners.
-//! Each has a stand-in for the test rig so the pages that use them can be exercised there.
 use std::path::PathBuf;
 
 pub struct Display { pub ok: bool, pub width: u32, pub height: u32, pub hz: u32, pub max_hz: u32 }
 
-/// Windows reports a mode's refresh rate rounded down, so a 359.97 Hz mode reads as 359. For display only: the rate it is sold as.
+/// Windows reports a mode's refresh rate rounded down, so a 359.97 Hz mode reads as 359. For display only: the rate
+/// it is sold as.
 pub fn nominal(hz: u32) -> u32 {
     const SOLD: [u32; 23] = [24, 30, 50, 60, 75, 90, 100, 120, 144, 165, 170, 175, 180, 200, 240, 280, 300, 360, 390, 480, 500, 540, 600];
     if SOLD.contains(&(hz + 1)) { hz + 1 } else { hz }
@@ -17,15 +17,12 @@ fn fake_display() -> Option<Display> {
     Some(Display { ok: true, width: n[0], height: n[1], hz: n[2], max_hz: n[3] })
 }
 
-/// The primary display: what it runs at, and the highest refresh rate it offers at this resolution.
 pub fn display() -> Display { fake_display().unwrap_or_else(imp::display) }
-/// Switches the primary display to `hz` at the current resolution.
 pub fn set_refresh(hz: u32) -> Result<(), String> { if fake_display().is_some() { return Ok(()); } imp::set_refresh(hz) }
 
 pub fn fixed_drives() -> Vec<String> { imp::fixed_drives() }
 /// (free, total) bytes of a drive ("C:\\"). None when it cannot be read.
 pub fn drive_space(root: &str) -> Option<(u64, u64)> { imp::drive_space(root) }
-/// "Programs (*.exe)", "*.exe". None when the dialog was cancelled.
 pub fn pick_file(owner: isize, title: &str, label: &str, pattern: &str) -> Option<String> { imp::file_dialog(owner, title, label, pattern, "", false) }
 pub fn save_file(owner: isize, title: &str, label: &str, pattern: &str, name: &str) -> Option<String> { imp::file_dialog(owner, title, label, pattern, name, true) }
 pub fn clipboard_text() -> Option<String> { if let Ok(f) = std::env::var("EVENTHORIZON_FAKE_CLIPBOARD") { return Some(f); } imp::clipboard_text() }
@@ -33,39 +30,27 @@ pub fn desktop_dir() -> PathBuf { imp::desktop_dir() }
 /// C:\Windows, asked of Windows itself. The WINDIR variable can be changed by any program the user runs, and this app
 /// starts things as administrator from there.
 pub fn windows_dir() -> PathBuf { static D: std::sync::OnceLock<PathBuf> = std::sync::OnceLock::new(); D.get_or_init(imp::windows_dir).clone() }
-/// C:\ProgramData, asked of Windows itself for the same reason.
 pub fn program_data() -> PathBuf { static D: std::sync::OnceLock<PathBuf> = std::sync::OnceLock::new(); D.get_or_init(imp::program_data).clone() }
-/// Makes a folder writable by administrators only (everyone may still read it). The app keeps the engine script, the undo
-/// journals and downloaded updates in one, and all three are used with administrator rights. Ok(true) = it was changed.
+/// Makes a folder writable by administrators only (everyone may still read it). The app keeps the engine script, the
+/// undo journals and downloaded updates in one, and all three are used with administrator rights.
 pub fn lock_down(dir: &std::path::Path) -> Result<bool, String> { imp::lock_down(dir) }
 pub fn process_count() -> u32 { imp::process_count() }
-/// Running Windows services, or 0 when they cannot be counted.
 pub fn services_running() -> u32 { imp::services_running() }
 pub fn round_corners(hwnd: isize) { imp::round_corners(hwnd) }
-/// A fault Windows itself raises (bad memory access, stack overflow) leaves a crash note like a Rust panic does:
-/// the exception code and where in the program it happened.
+/// A fault Windows itself raises (bad memory access, stack overflow) leaves a crash note like a Rust panic does: the
+/// exception code and where in the program it happened.
 pub fn note_faults() { imp::note_faults() }
-/// For --tour: watches the calling (window) thread. If `beat` (milliseconds since start, set every frame) stops moving
-/// for eight seconds, where that thread is stuck is written to tour-hang.txt.
 pub fn watch_this_thread(beat: std::sync::Arc<std::sync::atomic::AtomicU64>, started: std::time::Instant) { imp::watch_this_thread(beat, started) }
-/// Flashes the taskbar button until the window is brought to the front.
 pub fn flash(hwnd: isize) { imp::flash(hwnd) }
 /// 2 when every core runs two threads (SMT / Hyper-Threading with no efficiency cores in the mix), otherwise 1.
 pub fn threads_per_core() -> u32 { imp::threads_per_core() }
-/// Keeps the calling thread on one logical CPU.
 pub fn pin_thread(cpu: u32) -> bool { imp::pin_thread(cpu) }
-/// Opens a web address in the default browser.
 pub fn open_url(url: &str) -> bool { imp::open_url(url) }
-/// Fetches a file over HTTPS with Windows' own downloader (system proxy and certificates, nothing bundled).
 pub fn download(url: &str, to: &std::path::Path) -> Result<(), String> { imp::download(url, to) }
 pub fn restart_windows() { imp::restart_windows() }
-/// False when another copy of the app (this version or 1.x) already has the window open.
 pub fn single_instance(wait: bool) -> bool { imp::single_instance(wait) }
-/// A plain Windows message box, for the moments before the app's own window exists.
 pub fn message(title: &str, text: &str) { imp::message(title, text) }
-/// Milliseconds since Windows started.
 pub fn uptime_ms() -> u64 { if std::env::var("EVENTHORIZON_FAKE_RESTARTED").is_ok() { return 60_000; } imp::uptime_ms() }
-/// Local date and time: (year, month, day, hour, minute, second).
 pub fn local_now() -> (u32, u32, u32, u32, u32, u32) { imp::local_now() }
 
 #[cfg(windows)]
@@ -83,7 +68,6 @@ mod imp {
         String::from_utf16_lossy(std::slice::from_raw_parts(p, n))
     }
 
-    // ---- display
     use windows_sys::Win32::Graphics::Gdi::{ChangeDisplaySettingsExW, EnumDisplaySettingsW, DEVMODEW, ENUM_CURRENT_SETTINGS};
     fn blank() -> DEVMODEW { let mut d: DEVMODEW = unsafe { std::mem::zeroed() }; d.dmSize = std::mem::size_of::<DEVMODEW>() as u16; d }
     fn interlaced(m: &DEVMODEW) -> bool { unsafe { m.Anonymous2.dmDisplayFlags & 2 != 0 } }
@@ -113,7 +97,7 @@ mod imp {
                 let mut m = blank();
                 if EnumDisplaySettingsW(null(), i, &mut m) == 0 { break; }
                 if !same_mode(&m, &cur) || m.dmDisplayFrequency != hz { continue; }
-                m.dmFields = 0x0004_0000 | 0x0008_0000 | 0x0010_0000 | 0x0040_0000;   // bits per pixel, width, height, frequency
+                m.dmFields = 0x0004_0000 | 0x0008_0000 | 0x0010_0000 | 0x0040_0000;
                 let r = ChangeDisplaySettingsExW(null(), &m, null_mut(), 2, null());      // CDS_TEST
                 if r != 0 { return Err(format!("the graphics driver refused that mode (code {r})")); }
                 let r = ChangeDisplaySettingsExW(null(), &m, null_mut(), 1, null());      // CDS_UPDATEREGISTRY
@@ -123,7 +107,6 @@ mod imp {
         Err("that refresh rate is not offered at this resolution".into())
     }
 
-    // ---- drives
     pub fn fixed_drives() -> Vec<String> {
         use windows_sys::Win32::Storage::FileSystem::{GetDriveTypeW, GetLogicalDrives};
         let mut out = Vec::new();
@@ -142,7 +125,6 @@ mod imp {
         if unsafe { GetDiskFreeSpaceExW(wide(root).as_ptr(), &mut free, &mut total, null_mut()) } != 0 && total > 0 { Some((free, total)) } else { None }
     }
 
-    // ---- open / save dialogs
     pub fn file_dialog(owner: isize, title: &str, label: &str, pattern: &str, name: &str, save: bool) -> Option<String> {
         use windows_sys::Win32::UI::Controls::Dialogs::{GetOpenFileNameW, GetSaveFileNameW, OPENFILENAMEW};
         let mut filter: Vec<u16> = Vec::new();
@@ -161,7 +143,8 @@ mod imp {
             o.nMaxFile = file.len() as u32;
             o.lpstrTitle = title.as_ptr();
             o.lpstrDefExt = ext.as_ptr();
-            // explorer style, keep the working directory, paths must exist; open: the file must exist; save: ask before overwriting
+            // explorer style, keep the working directory, paths must exist; open: the file must exist; save: ask
+            // before overwriting
             o.Flags = 0x0008_0000 | 0x0000_0008 | 0x0000_0800 | 0x0000_0004 | if save { 0x0000_0002 } else { 0x0000_1000 };
             let ok = if save { GetSaveFileNameW(&mut o) } else { GetOpenFileNameW(&mut o) };
             if ok == 0 { return None; }
@@ -170,7 +153,6 @@ mod imp {
         if end == 0 { None } else { Some(String::from_utf16_lossy(&file[..end])) }
     }
 
-    // ---- clipboard
     pub fn clipboard_text() -> Option<String> {
         use windows_sys::Win32::System::DataExchange::{CloseClipboard, GetClipboardData, OpenClipboard};
         use windows_sys::Win32::System::Memory::{GlobalLock, GlobalUnlock};
@@ -187,7 +169,6 @@ mod imp {
         }
     }
 
-    // ---- desktop folder (follows OneDrive's redirection)
     pub fn desktop_dir() -> PathBuf {
         use windows_sys::Win32::System::Com::CoTaskMemFree;
         use windows_sys::Win32::UI::Shell::{FOLDERID_Desktop, SHGetKnownFolderPath};
@@ -220,12 +201,8 @@ mod imp {
         }
     }
 
-    // ---- who may write to the app's folder
-    /// Owner: Administrators. SYSTEM and Administrators: everything. Users: read. Nothing inherited from ProgramData,
-    /// which lets any program create files.
     const ADMIN_ONLY: &str = "O:BAD:P(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)(A;OICI;0x1200a9;;;BU)";
 
-    /// "O:BAD:PAI(...)" for a folder: its owner and who may do what.
     unsafe fn sddl(dir: &std::path::Path) -> Option<String> {
         use windows_sys::Win32::Foundation::LocalFree;
         use windows_sys::Win32::Security::Authorization::{ConvertSecurityDescriptorToStringSecurityDescriptorW, GetNamedSecurityInfoW, SE_FILE_OBJECT};
@@ -241,7 +218,6 @@ mod imp {
         out
     }
 
-    /// Administrators may take over a folder whatever its access list says; the right is there but has to be switched on.
     unsafe fn may_take_ownership() {
         use windows_sys::Win32::Security::{AdjustTokenPrivileges, LookupPrivilegeValueW, SE_PRIVILEGE_ENABLED, TOKEN_ADJUST_PRIVILEGES, TOKEN_PRIVILEGES};
         use windows_sys::Win32::System::Threading::{GetCurrentProcess, OpenProcessToken};
@@ -260,18 +236,17 @@ mod imp {
         use windows_sys::Win32::Foundation::LocalFree;
         use windows_sys::Win32::Security::Authorization::{ConvertStringSecurityDescriptorToSecurityDescriptorW, SetNamedSecurityInfoW, SE_FILE_OBJECT};
         use windows_sys::Win32::Security::{GetSecurityDescriptorDacl, GetSecurityDescriptorOwner, DACL_SECURITY_INFORMATION, OWNER_SECURITY_INFORMATION, PROTECTED_DACL_SECURITY_INFORMATION};
-        // a link planted where the folder should be would send everything somewhere else: remove the link, never what it points to
+        // a link planted where the folder should be would send everything somewhere else: remove the link, never what
+        // it points to
         if let Ok(m) = std::fs::symlink_metadata(dir) { use std::os::windows::fs::MetadataExt; if m.file_attributes() & 0x400 != 0 { std::fs::remove_dir(dir).map_err(|e| format!("a link is in the way of {}: {e}", dir.display()))?; } }
         std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
         unsafe {
-            // done already on an earlier start? Only an administrator can have set this owner.
             if let Some(now) = sddl(dir) { if now.starts_with("O:BA") && now.contains("D:P") { return Ok(false); } }
             let mut sd = null_mut();
             if ConvertStringSecurityDescriptorToSecurityDescriptorW(wide(ADMIN_ONLY).as_ptr(), 1, &mut sd, null_mut()) == 0 { return Err(format!("code {}", GetLastError())); }
             let (mut owner, mut dacl, mut present, mut defaulted) = (null_mut(), null_mut(), 0, 0);
             let read = GetSecurityDescriptorOwner(sd, &mut owner, &mut defaulted) != 0 && GetSecurityDescriptorDacl(sd, &mut present, &mut dacl, &mut defaulted) != 0;
             may_take_ownership();
-            // the owner first, then the access list, which goes down to everything already in the folder that inherits
             let name = wide(&dir.to_string_lossy());
             let mut r = if read { SetNamedSecurityInfoW(name.as_ptr(), SE_FILE_OBJECT, OWNER_SECURITY_INFORMATION, owner, null_mut(), null(), null()) } else { GetLastError() };
             if r == 0 { r = SetNamedSecurityInfoW(name.as_ptr(), SE_FILE_OBJECT, DACL_SECURITY_INFORMATION | PROTECTED_DACL_SECURITY_INFORMATION, null_mut(), null_mut(), dacl, null()); }
@@ -280,7 +255,6 @@ mod imp {
         }
     }
 
-    // ---- counts
     pub fn process_count() -> u32 {
         use windows_sys::Win32::System::ProcessStatus::K32EnumProcesses;
         let mut ids = vec![0u32; 16384];
@@ -308,7 +282,6 @@ mod imp {
         }
     }
 
-    // ---- window corners (Windows 11 rounds framed windows by itself; ours has no frame, so it is asked for)
     pub fn round_corners(hwnd: isize) {
         use windows_sys::Win32::Graphics::Dwm::DwmSetWindowAttribute;
         if hwnd == 0 { return; }
@@ -370,7 +343,6 @@ mod imp {
         unsafe { FlashWindowEx(&info); }
     }
 
-    // ---- CPU layout
     pub fn threads_per_core() -> u32 {
         use windows_sys::Win32::System::SystemInformation::{GetLogicalProcessorInformationEx, SYSTEM_LOGICAL_PROCESSOR_INFORMATION_EX};
         unsafe {
@@ -396,13 +368,11 @@ mod imp {
         unsafe { SetThreadAffinityMask(GetCurrentThread(), 1usize << cpu) != 0 }
     }
 
-    // ---- web
     pub fn open_url(url: &str) -> bool {
         use windows_sys::Win32::UI::Shell::ShellExecuteW;
         if !(url.starts_with("https://") || url.starts_with("http://") || url.starts_with("ms-settings:")) { return false; }
-        // This app runs as administrator. Handing the address to Explorer starts the browser the normal way instead of
-        // as an administrator's program; only if Explorer cannot be started is the address opened directly.
-        // The address goes in quotes: Explorer reads a bare = or , as a separator and opens a folder window instead.
+        // This app runs as administrator. Handing the address to Explorer starts the browser the normal way instead
+        // of as an administrator's program; only if Explorer cannot be started is the address opened directly.
         if !url.contains(['"', ' ']) {
             use std::os::windows::process::CommandExt;
             if std::process::Command::new(super::windows_dir().join("explorer.exe")).raw_arg(format!("\"{url}\"")).spawn().is_ok() { return true; }
@@ -413,7 +383,6 @@ mod imp {
     pub fn download(url: &str, to: &std::path::Path) -> Result<(), String> {
         use windows_sys::Win32::System::Com::Urlmon::URLDownloadToFileW;
         if !url.starts_with("https://") { return Err("only https addresses are fetched".into()); }
-        // the downloader is a COM component and this runs on a worker thread, so COM is switched on for the call
         let hr = unsafe {
             use windows_sys::Win32::System::Com::{CoInitializeEx, CoUninitialize};
             let com = CoInitializeEx(null(), 2);   // COINIT_APARTMENTTHREADED
@@ -432,9 +401,8 @@ mod imp {
             // the same name 1.x uses, so the two never run side by side on one settings file
             let h = CreateMutexW(null(), 1, wide("Global\\EventHorizon.App").as_ptr());
             if h.is_null() { return true; }
-            if GetLastError() != ERROR_ALREADY_EXISTS { return true; }   // ours: kept until the process ends
+            if GetLastError() != ERROR_ALREADY_EXISTS { return true; }
             if !wait { return false; }
-            // started by the installer after an update: the previous copy may still be closing
             let r = WaitForSingleObject(h, 15000);
             r == 0 || r == 0x80   // WAIT_OBJECT_0 or WAIT_ABANDONED
         }
@@ -460,9 +428,11 @@ mod imp {
     pub fn display() -> Display { Display { ok: false, width: 0, height: 0, hz: 0, max_hz: 0 } }
     pub fn set_refresh(_hz: u32) -> Result<(), String> { Err("not on Windows".into()) }
     pub fn fixed_drives() -> Vec<String> { vec!["C:\\".into(), "D:\\".into()] }
-    pub fn drive_space(root: &str) -> Option<(u64, u64)> { Some(if root.starts_with('C') { (38 << 30, 931 << 30) } else { (612 << 30, 1863 << 30) }) }
+    pub fn drive_space(root: &str) -> Option<(u64, u64)> {
+        static CALLS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+        let more = if std::env::var("EVENTHORIZON_FAKE_FREE").is_ok() { CALLS.fetch_add(1, std::sync::atomic::Ordering::Relaxed) * 3_650_000_000 } else { 0 };
+        Some(if root.starts_with('C') { ((38 << 30) + more, 931 << 30) } else { (612 << 30, 1863 << 30) }) }
     pub fn file_dialog(_o: isize, _t: &str, _l: &str, _p: &str, name: &str, save: bool) -> Option<String> {
-        // the rig: a path can be fed in to stand for the user's pick
         std::env::var(if save { "EVENTHORIZON_FAKE_SAVE" } else { "EVENTHORIZON_FAKE_PICK" }).ok().map(|d| if save && !name.is_empty() && d.ends_with('/') { format!("{d}{name}") } else { d })
     }
     pub fn clipboard_text() -> Option<String> { None }
@@ -480,7 +450,6 @@ mod imp {
     pub fn pin_thread(_cpu: u32) -> bool { true }
     pub fn open_url(url: &str) -> bool { let _ = std::fs::write("/tmp/eh-last-url.txt", url); true }
     pub fn download(url: &str, to: &std::path::Path) -> Result<(), String> {
-        // the rig: "downloads" are copied from a folder standing in for the web
         let Ok(dir) = std::env::var("EVENTHORIZON_FAKE_WEB") else { return Err("no connection on the test rig".into()) };
         let name = url.split('?').next().unwrap_or(url).rsplit('/').next().unwrap_or("");
         std::fs::copy(std::path::Path::new(&dir).join(name), to).map(|_| ()).map_err(|e| e.to_string())

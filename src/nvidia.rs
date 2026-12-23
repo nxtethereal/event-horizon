@@ -9,7 +9,7 @@ use std::collections::BTreeMap;
 
 pub const POWER_MODE: u32 = 0x1057_EB71;    // PREFERRED_PSTATE: 0 normal, 1 prefer maximum performance, 5 optimal power
 pub const PRE_RENDER: u32 = 0x007B_A09E;    // PRERENDERLIMIT: frames queued ahead of the GPU, 0 = the application decides
-pub const LOW_LATENCY: u32 = 0x0005_F543;   // what the control panel shows for Low Latency Mode: 0 off, 1 on, 2 ultra
+pub const LOW_LATENCY: u32 = 0x0005_F543;
 pub const SHADER_CACHE: u32 = 0x00AC_8497;  // PS_SHADERDISKCACHE_MAX_SIZE in MB, 0xFFFFFFFF = unlimited
 pub const VSYNC: u32 = 0x00A8_79CF;         // VSYNCMODE
 pub const FRAME_CAP: u32 = 0x1083_5002;     // FRL_FPS: 0 = off
@@ -27,17 +27,13 @@ fn read_before() -> BTreeMap<u32, String> {
     d
 }
 
-/// What the driver side has to offer. The real one talks to nvapi64.dll; the rig's keeps values in a file.
 trait Driver {
-    /// Ok(Some(v)) = read, Ok(None) = not overridden in the profile, Err(code) = an NVAPI error
     fn get(&mut self, id: u32) -> Result<Option<u32>, i32>;
     fn set(&mut self, id: u32, value: u32) -> i32;
     fn restore(&mut self, id: u32) -> i32;
     fn save(&mut self) -> Result<(), String>;
 }
 
-/// Helper entry point: EventHorizon.exe --nv <result file> read | set id=value,... | undo
-/// Every verb ends by writing the current state of all settings, read back from the driver.
 pub fn helper(args: &[String]) {
     let Some(out_file) = args.first() else { return };
     let verb = args.get(1).map(|s| s.as_str()).unwrap_or("read");
@@ -52,7 +48,7 @@ pub fn helper(args: &[String]) {
                 for pair in args[2].split(',') {
                     let Some((k, v)) = pair.split_once('=') else { continue };
                     let (Some(id), Some(value)) = (parse_hex(k), parse_hex(v)) else { continue };
-                    if !ALL.contains(&id) { continue; }   // only the settings this window owns
+                    if !ALL.contains(&id) { continue; }
                     if !before.contains_key(&id) {
                         match s.get(id) {
                             Ok(Some(old)) => { before.insert(id, hex(old)); grew = true; }
@@ -80,7 +76,6 @@ pub fn helper(args: &[String]) {
         }
     }
     let _ = std::fs::write(out_file, lines.join("\r\n") + "\r\n");
-    // a plain record of what was asked and what the driver answered, for the support report
     let log = sys::data_dir().join("nvidia.log");
     if std::fs::metadata(&log).map(|m| m.len() > 64 * 1024).unwrap_or(false) { let _ = std::fs::remove_file(&log); }
     use std::io::Write;
@@ -89,12 +84,11 @@ pub fn helper(args: &[String]) {
     }
 }
 
-// ---------------------------------------------------------------- window side
 
 #[derive(Default, Clone, Debug)]
 pub struct State {
-    pub error: Option<String>,            // None when the read worked
-    pub values: BTreeMap<u32, String>,    // "0x........", "default" or "error n"
+    pub error: Option<String>,
+    pub values: BTreeMap<u32, String>,
     pub failures: Vec<String>,
     pub can_undo: bool,
 }
@@ -115,7 +109,6 @@ impl State {
         st
     }
 
-    // ---- what each value means, in the control panel's own words
     pub fn power_text(&self) -> String {
         match self.has(POWER_MODE) { None => if self.is_default(POWER_MODE) { "Driver default".into() } else { "Not readable".into() },
             Some(1) => "Prefer maximum performance".into(), Some(0) => "Normal".into(), Some(5) => "Optimal power".into(), Some(3) => "Prefer consistent performance".into(), Some(2) => "Driver controlled".into(), Some(v) => format!("Custom ({v})") }
@@ -152,7 +145,6 @@ impl State {
     }
 }
 
-/// Runs the helper and reads what it wrote. Blocking: call it off the UI thread.
 pub fn run(verb: &str, argument: Option<&str>) -> State {
     let stamp = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_nanos()).unwrap_or(0);
     let out = std::env::temp_dir().join(format!("eh-nv-{}-{stamp}.txt", std::process::id()));
@@ -163,7 +155,7 @@ pub fn run(verb: &str, argument: Option<&str>) -> State {
             cmd.arg("--nv").arg(&out).arg(verb);
             if let Some(a) = argument { cmd.arg(a); }
             #[cfg(windows)]
-            { use std::os::windows::process::CommandExt; cmd.creation_flags(0x0800_0000); }   // no console window
+            { use std::os::windows::process::CommandExt; cmd.creation_flags(0x0800_0000); }
             match cmd.spawn() {
                 Err(e) => State { error: Some(format!("The NVIDIA settings helper could not start ({e}).")), ..Default::default() },
                 Ok(mut child) => {
@@ -210,7 +202,6 @@ mod imp {
     use std::ffi::c_void;
     use windows_sys::Win32::System::LibraryLoader::{GetProcAddress, LoadLibraryW};
 
-    // NVDRS_SETTING (version 1, packed to 4): version, name[2048 x u16], id, type, location, two flags, predefined value, current value
     const STRUCT_SIZE: usize = 12320;
     const OFF_ID: usize = 4100;
     const OFF_TYPE: usize = 4104;
@@ -284,7 +275,6 @@ mod imp {
 
 #[cfg(not(windows))]
 mod imp {
-    //! The rig's stand-in driver: values live in a file, so set / undo / read can be exercised end to end.
     use super::{Driver, NOT_FOUND};
     use std::collections::BTreeMap;
     pub struct Session { v: BTreeMap<u32, u32>, path: std::path::PathBuf }

@@ -1,17 +1,15 @@
-//! What launches at sign-in. Switching an entry off writes the same "StartupApproved" flag Task Manager writes,
-//! so nothing is deleted and it can be switched straight back on. Programs that start from a scheduled task are
-//! listed and switched by the engine (-StartupTasks, -StartupTaskSet) and join this list when they arrive.
+//! What launches at sign-in.
 use crate::reg::{self, Hive};
 
 #[derive(Clone, Debug)]
 pub struct Entry {
-    pub name: String,            // value name, or shortcut file name
-    pub command: String,         // what it runs
-    pub source: &'static str,    // where it is registered, in plain words
+    pub name: String,
+    pub command: String,
+    pub source: &'static str,
     pub enabled: bool,
-    pub machine: bool,           // the approved flag lives under HKLM
-    pub approved: String,        // StartupApproved sub key holding the flag; empty for a scheduled task
-    pub task: String,            // set for a scheduled task: its full path in Task Scheduler
+    pub machine: bool,
+    pub approved: String,
+    pub task: String,
 }
 
 impl Entry {
@@ -27,10 +25,8 @@ const RUN: &str = "Software\\Microsoft\\Windows\\CurrentVersion\\Run";
 const RUN32: &str = "SOFTWARE\\WOW6432Node\\Microsoft\\Windows\\CurrentVersion\\Run";
 const APPROVED: &str = "Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\StartupApproved\\";
 
-/// No flag, or an even first byte (02 / 06) = enabled. Odd (03 / 07) = switched off.
 pub fn flag_enabled(flag: Option<&[u8]>) -> bool { flag.and_then(|b| b.first()).map(|b| b & 1 == 0).unwrap_or(true) }
 
-/// The 12 bytes Task Manager writes: 02 or 03, then (for off) the moment it was switched off as a Windows file time.
 pub fn flag_bytes(enabled: bool, unix_secs: u64) -> [u8; 12] {
     let mut d = [0u8; 12];
     d[0] = if enabled { 2 } else { 3 };
@@ -75,24 +71,20 @@ pub fn read() -> Vec<Entry> {
     list
 }
 
-/// A row the engine sent for a scheduled task: full path | name | enabled | command.
 pub fn from_task(f: &[String]) -> Option<Entry> {
     if f.len() < 3 || !f[0].starts_with('\\') { return None; }
     Some(Entry { name: f[1].clone(), command: f.get(3..).map(|r| r.join("|")).unwrap_or_default(), source: "Scheduled task at sign-in", enabled: f[2].trim() == "1", machine: true, approved: String::new(), task: f[0].clone() })
 }
 
-/// One line per entry that identifies it from one session to the next.
 fn key(e: &Entry) -> String { format!("{}|{}", e.source, e.name).replace(['\r', '\n'], " ") }
 fn known_file() -> std::path::PathBuf { crate::sys::data_dir().join("startup-known.txt") }
 
-/// Which of these were not there when the list was last looked at. None: it was never looked at, so nothing counts as new.
 pub fn unseen(now: &[Entry], known: Option<&str>) -> Vec<String> {
     let Some(known) = known else { return Vec::new() };
     let seen: std::collections::HashSet<&str> = known.lines().map(|l| l.trim_end()).collect();
     now.iter().filter(|e| e.enabled && !e.command.trim().is_empty() && !seen.contains(key(e).as_str())).map(|e| e.display().to_owned()).collect()
 }
 
-/// At start: what has added itself since. The very first time only notes what is there.
 pub fn check_new() -> Vec<String> {
     let now = read();
     let known = std::fs::read_to_string(known_file()).ok();
@@ -105,7 +97,6 @@ pub fn mark_known(now: &[Entry]) {
     let _ = crate::sys::write_whole(&known_file(), &now.iter().map(|e| key(e) + "\r\n").collect::<String>());
 }
 
-/// Registry and startup-folder entries only; a scheduled task goes through the engine.
 pub fn set(e: &mut Entry, enabled: bool) -> Result<(), String> {
     if e.approved.is_empty() { return Err("this one is a scheduled task".into()); }
     if e.off_limits() { return Err("it belongs to an anti-cheat, which this app leaves alone".into()); }

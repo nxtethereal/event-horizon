@@ -10,7 +10,6 @@ use eframe::egui::{self, Align, Align2, Color32, CursorIcon, Frame, Id, Layout, 
 const RAIL_W: f32 = 212.0;
 const BANNER_H: f32 = 88.0;
 
-/// Seconds without a key or the pointer before the window stops animating.
 const REST_AFTER_SECS: u64 = 30;
 
 impl eframe::App for App {
@@ -26,7 +25,6 @@ impl eframe::App for App {
         self.nv_pump();
         self.update_pump(ctx);
         self.tour_step(ctx);
-        // where the window is, for next time
         let vp = ctx.input(|i| i.viewport().clone());
         let (maxed, mini) = (vp.maximized.unwrap_or(false), vp.minimized.unwrap_or(false));
         if let (Some(o), Some(inner)) = (vp.outer_rect, vp.inner_rect) { if !maxed && !mini && inner.width() >= 900.0 { self.win_rect = Some([o.left(), o.top(), inner.width(), inner.height()]); } }
@@ -38,9 +36,9 @@ impl eframe::App for App {
             self.shortcuts(ctx);
         }
         if self.hwnd == 0 { self.hwnd = crate::webpanel::hwnd_of(frame); crate::native::round_corners(self.hwnd); }
-        // The clock the disc and the stars turn on. It advances by drawn time only (a long gap counts as a quarter second),
-        // and after half a minute without input, with nothing running, the window rests: nothing moves and nothing is
-        // redrawn until the pointer or a key wakes it. An open tweak tool should not keep the graphics card busy.
+        // The clock the disc and the stars turn on. It advances by drawn time only (a long gap counts as a quarter
+        // second), and after half a minute without input, with nothing running, the window rests: nothing moves and
+        // nothing is redrawn until the pointer or a key wakes it.
         let now = std::time::Instant::now();
         if ctx.input(|i| !i.events.is_empty() || i.pointer.any_down()) { self.last_input = now; }
         let waiting = self.busy() || self.intro || self.diag_rx.is_some() || self.update_rx.is_some() || self.poll_rx.is_some() || !self.local.is_empty() || self.tour.is_some() || self.dialog.is_some();
@@ -51,7 +49,6 @@ impl eframe::App for App {
         let t = self.anim_t;
         if self.ram_read.elapsed().as_secs() >= 3 { let (g, p) = sys::ram(); self.ram_gb = g.max(self.ram_gb); self.ram_pct = p; self.ram_read = std::time::Instant::now(); }
 
-        // first scan starts by itself once the opening is out of the way
         let intro_t = self.intro_time(t);
         if !self.boot_scan && (!self.intro || intro_t > 2.6) { self.boot_scan = true; self.startup_new = crate::startup::check_new(); self.check_since(); self.start_scan(ctx, false, true); }
 
@@ -64,7 +61,6 @@ impl eframe::App for App {
         self.sync_web(ctx, frame);
         resize_edges(ctx);
 
-        // a hairline around the borderless window
         let full = ctx.screen_rect();
         let top = ctx.layer_painter(egui::LayerId::new(egui::Order::Foreground, Id::new("frame")));
         top.rect_stroke(full, 0.0, Stroke::new(1.0_f32, BORDER), StrokeKind::Inside);
@@ -77,28 +73,28 @@ impl eframe::App for App {
             if shown >= 1.0 && self.intro_frozen.is_none() { self.intro = false; }
             ctx.request_repaint();
         } else if self.busy() || (ctx.input(|i| i.focused) && !self.resting) {
-            // in front: every frame, paced by the display, so the disc turns smoothly (a timer here is what made it stutter)
+            // in front: every frame, paced by the display, so the disc turns smoothly (a timer here is what made it
+            // stutter)
             ctx.request_repaint();
         } else {
-            ctx.request_repaint_after(std::time::Duration::from_millis(2000));  // in the background or resting: nothing moves, nothing is drawn
+            ctx.request_repaint_after(std::time::Duration::from_millis(2000));
         }
     }
 }
 
 impl App {
-    /// Keys that work anywhere in the window (Ctrl+F is handled by the search box itself).
     fn shortcuts(&mut self, ctx: &egui::Context) {
         if self.dialog.is_some() { return; }
         let (f5, apply, tab, back, esc, digit) = ctx.input(|i| {
             let digit = [egui::Key::Num1, egui::Key::Num2, egui::Key::Num3, egui::Key::Num4, egui::Key::Num5, egui::Key::Num6].iter().position(|k| i.modifiers.command && i.key_pressed(*k));
             (i.key_pressed(egui::Key::F5), i.modifiers.command && i.key_pressed(egui::Key::Enter), i.modifiers.command && !i.modifiers.shift && i.key_pressed(egui::Key::Tab), i.modifiers.command && i.modifiers.shift && i.key_pressed(egui::Key::Tab), i.key_pressed(egui::Key::Escape), digit)
         });
+        if ctx.input(|i| i.key_pressed(egui::Key::F1)) { self.dialog = Some(Dialog::List { title: "Keyboard shortcuts".into(), items: crate::home::SHORTCUTS }); }
         if f5 && !self.busy() { self.start_scan(ctx, false, false); }
         if apply && !self.busy() { self.ask_apply(); }
         if esc && !self.search.is_empty() { self.search.clear(); }
         if let Some(s) = digit { let t = self.tabs[s]; self.go(s, t); }
         if tab || back {
-            // through every tab of every section, in order
             let all: Vec<(usize, usize)> = SECTIONS.iter().enumerate().flat_map(|(s, sec)| (0..sec.tabs.len()).map(move |t| (s, t))).collect();
             let at = all.iter().position(|x| *x == (self.section, self.tabs[self.section])).unwrap_or(0);
             let next = all[(at + if tab { 1 } else { all.len() - 1 }) % all.len()];
@@ -106,13 +102,11 @@ impl App {
         }
     }
 
-    /// Seconds into the opening. A click or a key jumps straight to the fall through the horizon.
     fn intro_time(&self, t: f32) -> f32 {
         if let Some(f) = self.intro_frozen { return f; }
         match self.intro_skip_at { Some(at) => 2.15 + (t - at), None => t }
     }
 
-    // ---------------------------------------------------------------- sidebar
 
     fn rail(&mut self, ctx: &egui::Context, t: f32) {
         egui::SidePanel::left("rail").exact_width(RAIL_W).resizable(false).show_separator_line(false).frame(Frame::new().fill(SIDEBAR)).show(ctx, |ui| {
@@ -125,20 +119,17 @@ impl App {
                 let resp = ui.interact(r, Id::new(("sec", i)), Sense::click()).on_hover_cursor(CursorIcon::PointingHand);
                 let active = self.section == i && !self.searching();
                 if active { p.rect_filled(r, 10.0, NAV_ON); } else if resp.hovered() { p.rect_filled(r, 10.0, NAV_HOVER); }
-                // an orbit for the section you are in, a point for the others
                 let dot = Pos2::new(r.left() + 20.0, r.center().y);
                 if active {
                     p.circle_stroke(dot, 5.5, Stroke::new(1.5_f32, ACCENT));
                     p.circle_filled(dot, 1.8, ACCENT);
                 } else { p.circle_filled(dot, 2.0, if resp.hovered() { MUTED } else { FAINT }); }
                 p.text(Pos2::new(r.left() + 40.0, r.center().y), Align2::LEFT_CENTER, sec.name, if active { semi(13.5) } else { ui_font(13.5) }, if active { TEXT } else { MUTED });
-                // ticked options in this section
                 let n: usize = sec.tabs.iter().filter(|tb| tb.kind == K::Tweaks).map(|tb| self.page_count(tb.page).0).sum();
                 if n > 0 { p.text(Pos2::new(r.right() - 14.0, r.center().y), Align2::RIGHT_CENTER, n.to_string(), ui_font(11.0), if active { ACCENT_TEXT } else { FAINT }); }
                 if resp.clicked() { let tab = self.tabs[i]; self.go(i, tab); }
                 y += 44.0;
             }
-            // the corner says which version this is, or that a newer one is out; a click shows what changed
             let (foot, col) = match &self.update { Some(u) => (format!("Update {} available", u.version), ACCENT_TEXT), None => (format!("{APP_NAME}  \u{b7}  v{VERSION}{}", if crate::app::PREVIEW { " preview" } else { "" }), FAINT) };
             let fr = Rect::from_min_size(Pos2::new(rect.left() + 14.0, rect.bottom() - 36.0), Vec2::new(RAIL_W - 28.0, 28.0));
             let fresp = ui.interact(fr, Id::new("foot"), Sense::click()).on_hover_cursor(CursorIcon::PointingHand);
@@ -147,7 +138,6 @@ impl App {
         });
     }
 
-    // ---------------------------------------------------------------- banner: the hole, the name and this PC across the top
 
     fn banner(&mut self, ctx: &egui::Context, t: f32) {
         egui::TopBottomPanel::top("banner").exact_height(BANNER_H).show_separator_line(false).frame(Frame::new().fill(Color32::from_rgb(5, 6, 9))).show(ctx, |ui| {
@@ -155,7 +145,6 @@ impl App {
             drag_area(ui, rect, "top-drag");
             let p = ui.painter().with_clip_rect(rect);
             blackhole::stars(&p, rect, 110, 17, t, 0.7);
-            // no star behind the name: one between two words reads as punctuation
             p.rect_filled(Rect::from_min_max(Pos2::new(rect.left() + 118.0, rect.center().y - 24.0), Pos2::new(rect.left() + 262.0, rect.center().y + 24.0)), 0.0, Color32::from_rgb(5, 6, 9));
             let c = Pos2::new(rect.left() + 60.0, rect.center().y);
             blackhole::draw(&p, c, 15.0, if self.busy() { t * 5.0 } else { t * 0.6 }, if self.busy() { 1.0 } else { 0.92 }, 0.6);
@@ -164,7 +153,6 @@ impl App {
             p.line_segment([rect.left_bottom(), rect.right_bottom()], Stroke::new(1.0_f32, Color32::from_rgb(20, 24, 31)));
             let rect = Rect::from_min_max(Pos2::new(rect.left() + 276.0, rect.center().y - 27.0), Pos2::new(rect.right(), rect.center().y + 27.0));
 
-            // search
             let box_r = Rect::from_min_size(Pos2::new(rect.left() + 24.0, rect.top() + 11.0), Vec2::new(250.0, 32.0));
             p.rect_filled(box_r, 8.0, Color32::from_rgba_unmultiplied(18, 21, 27, 220));
             p.rect_stroke(box_r, 8.0, Stroke::new(1.0_f32, BORDER), StrokeKind::Inside);
@@ -172,7 +160,6 @@ impl App {
             let resp = inner.add(egui::TextEdit::singleline(&mut self.search).hint_text(RichText::new("Search tweaks and tools").color(FAINT)).frame(false).desired_width(226.0).font(ui_font(12.5)));
             if ctx.input(|i| i.modifiers.command && i.key_pressed(egui::Key::F)) { resp.request_focus(); }
 
-            // window buttons, right to left
             let mut x = rect.right() - 8.0;
             let maxed = ctx.input(|i| i.viewport().maximized.unwrap_or(false));
             for (i, kind) in ["close", "max", "min"].iter().enumerate() {
@@ -196,7 +183,6 @@ impl App {
                 x -= 42.0;
             }
 
-            // this PC: CPU, GPU, memory in use
             x -= 10.0;
             let gpu = self.gpu_chip();
             let chips = [format!("RAM {}% of {} GB", self.ram_pct, self.ram_gb), gpu, sys::short_cpu(&self.cpu)];
@@ -215,17 +201,16 @@ impl App {
         });
     }
 
+    pub fn gpu_short(&self) -> String { self.hw_text("gpuname").replace("NVIDIA GeForce ", "").replace("AMD Radeon ", "Radeon ").replace("(TM)", "").replace("Intel(R) ", "Intel ").trim().to_owned() }
     fn gpu_chip(&self) -> String {
-        let name = self.hw_text("gpuname");
-        if name.is_empty() { return String::new(); }
-        let short = name.replace("NVIDIA GeForce ", "").replace("AMD Radeon ", "Radeon ").replace("(TM)", "").replace("Intel(R) ", "Intel ");
+        let short = self.gpu_short();
+        if short.is_empty() { return short; }
         match self.hw_text("gpuvram").parse::<f64>() {
-            Ok(b) if b > 0.0 => format!("{}  \u{b7}  {:.0} GB", short.trim(), b / 1073741824.0),
-            _ => short.trim().to_owned(),
+            Ok(b) if b > 0.0 => format!("{short}  \u{b7}  {:.0} GB", b / 1073741824.0),
+            _ => short,
         }
     }
 
-    // ---------------------------------------------------------------- bottom: actions
 
     fn action_bar(&mut self, ctx: &egui::Context) {
         egui::TopBottomPanel::bottom("bar").exact_height(66.0).show_separator_line(false).frame(Frame::new().fill(WINDOW)).show(ctx, |ui| {
@@ -235,7 +220,7 @@ impl App {
             let ui = &mut row;
             let busy = self.busy();
             let prof = theme::button(ui, "Profile     ", Btn::Plain, !busy, 110.0);
-            {   // the caret is drawn: the UI font has no glyph for it
+            {
                 let c = Pos2::new(prof.rect.right() - 24.0, prof.rect.center().y + 1.0);
                 ui.painter().add(egui::Shape::convex_polygon(vec![c + Vec2::new(-4.0, -2.5), c + Vec2::new(4.0, -2.5), c + Vec2::new(0.0, 3.0)], MUTED, Stroke::NONE));
             }
@@ -244,12 +229,14 @@ impl App {
             egui::popup::popup_above_or_below_widget(ui, pid, &prof, egui::AboveOrBelow::Above, egui::PopupCloseBehavior::CloseOnClick, |ui| {
                 ui.set_min_width(320.0);
                 for (name, what) in [("Competitive", "The recommended setup for competitive play"), ("Lowest process count", "Competitive plus everything that lowers the counts"),
+                                     ("Lightest Windows", "Lowest count, minus Edge and Windows parts"),
                                      ("Light touch", "Privacy and clutter only, nothing that changes behaviour"), ("Everything safe", "Every option without a warning or a hardware effect")] {
                     if menu_item(ui, name, what) { self.apply_profile(name, None); }
                 }
                 ui.add_space(2.0);
                 if menu_item(ui, "Clear everything", "Untick every option") { self.apply_profile("None", None); }
                 ui.separator();
+                if menu_item(ui, "My setups...", "Save what is ticked under a name, or load one") { self.dialog = Some(Dialog::Setups { name: String::new() }); }
                 if menu_item(ui, "Copy share code", "Your ticked options as one line of text for a chat") { self.copy_share_code(ctx); }
                 if menu_item(ui, "Paste share code", "Tick what a code on the clipboard lists") { self.paste_share_code(); }
                 if menu_item(ui, "Export my selection...", "Save the ticked options to a small file") { self.export_selection(); }
@@ -268,7 +255,6 @@ impl App {
         });
     }
 
-    // ---------------------------------------------------------------- output: one status line, the log behind it
 
     fn output(&mut self, ctx: &egui::Context) {
         let h = if self.console_open { 250.0 } else { 38.0 };
@@ -279,7 +265,6 @@ impl App {
             let line = Rect::from_min_size(rect.min, Vec2::new(rect.width(), 38.0));
             p.text(Pos2::new(line.left() + 24.0, line.center().y), Align2::LEFT_CENTER, "OUTPUT", semi(10.0), FAINT);
             if self.busy() {
-                // a short arc that orbits while the engine works
                 let c = Pos2::new(line.left() + 86.0, line.center().y);
                 let a = ctx.input(|i| i.time) as f32 * 5.0;
                 p.circle_stroke(c, 5.5, Stroke::new(1.2_f32, BORDER));
@@ -318,30 +303,39 @@ impl App {
         });
     }
 
-    // ---------------------------------------------------------------- the page
 
     fn page(&mut self, ui: &mut Ui, t: f32) {
         let rect = ui.max_rect();
         let p = ui.painter().clone();
         blackhole::stars(&p.with_clip_rect(rect), rect, 130, 29, t, 0.4);
-        // tab strip
         let strip = Rect::from_min_size(rect.min, Vec2::new(rect.width(), 48.0));
         let mut x = strip.left() + 28.0;
         let sec = &SECTIONS[self.section];
+        let (gap, short) = {
+            let room = strip.width() - 28.0 - 16.0;
+            let width = |short: bool| -> f32 { sec.tabs.iter().enumerate().map(|(i, tab)| {
+                let active = self.tabs[self.section] == i && !self.searching();
+                let c = tab_count(tab.kind == K::Tweaks, self.page_count(tab.page), self.narrowed(), short && !active);
+                p.layout_no_wrap(tab_name(tab.name, short), if active { semi(13.0) } else { ui_font(13.0) }, TEXT).size().x + if c.is_empty() { 0.0 } else { p.layout_no_wrap(c, ui_font(10.5), FAINT).size().x + 7.0 }
+            }).sum() };
+            let gaps = sec.tabs.len().saturating_sub(1).max(1) as f32;
+            let short = (room - width(false)) / gaps < 17.0;
+            (((room - width(short)) / gaps).clamp(12.0, 30.0), short)
+        };
         for (i, tab) in sec.tabs.iter().enumerate() {
             let active = self.tabs[self.section] == i && !self.searching();
-            let g = p.layout_no_wrap(tab.name.to_owned(), if active { semi(13.0) } else { ui_font(13.0) }, TEXT);
-            let count = if tab.kind == K::Tweaks { let (n, all) = self.page_count(tab.page); if n > 0 || self.narrowed() { format!("{n}/{all}") } else { String::new() } } else { String::new() };
+            let g = p.layout_no_wrap(tab_name(tab.name, short), if active { semi(13.0) } else { ui_font(13.0) }, TEXT);
+            let count = tab_count(tab.kind == K::Tweaks, self.page_count(tab.page), self.narrowed(), short && !active);
             let cg = p.layout_no_wrap(count.clone(), ui_font(10.5), FAINT);
             let w = g.size().x + if count.is_empty() { 0.0 } else { cg.size().x + 7.0 };
-            let r = Rect::from_min_size(Pos2::new(x - 8.0, strip.top() + 6.0), Vec2::new(w + 16.0, 36.0));
+            let r = Rect::from_min_size(Pos2::new(x - gap.min(16.0) / 2.0, strip.top() + 6.0), Vec2::new(w + gap.min(16.0), 36.0));
             let resp = ui.interact(r, Id::new(("tab", self.section, i)), Sense::click()).on_hover_cursor(CursorIcon::PointingHand);
             let col = if active { TEXT } else if resp.hovered() { ACCENT_HOT } else { MUTED };
             p.galley_with_override_text_color(Pos2::new(x, r.center().y - g.size().y / 2.0), g.clone(), col);
             if !count.is_empty() { p.galley_with_override_text_color(Pos2::new(x + g.size().x + 7.0, r.center().y - cg.size().y / 2.0 + 1.0), cg, if active { ACCENT_TEXT } else { FAINT }); }
             if active { p.rect_filled(Rect::from_min_size(Pos2::new(x, strip.bottom() - 2.0), Vec2::new(w, 2.0)), 1.0, ACCENT); }
             if resp.clicked() { self.go(self.section, i); }
-            x += w + 30.0;
+            x += w + gap;
         }
         p.line_segment([strip.left_bottom(), strip.right_bottom()], Stroke::new(1.0_f32, Color32::from_rgb(20, 24, 31)));
 
@@ -378,11 +372,9 @@ impl App {
         }).inner
     }
 
-    // ---------------------------------------------------------------- Home > Overview
 
     fn overview(&mut self, ui: &mut Ui, t: f32) {
         let area = ui.max_rect();
-        // the hole itself, to the right, behind the page
         let p = ui.painter().with_clip_rect(area);
         let c = Pos2::new(area.right() - (area.width() * 0.26).max(190.0), area.top() + 230.0);
         blackhole::stars(&p, area, 90, 5, t, 0.5);
@@ -392,8 +384,8 @@ impl App {
             let col_w = (ui.available_width() * 0.5).clamp(380.0, 560.0);
             ui.allocate_ui_with_layout(Vec2::new(col_w, 0.0), Layout::top_down(Align::Min), |ui| {
                 ui.add_space(26.0);
-                let applied = FEATURES.iter().filter(|f| !app.hidden(f) && app.detected.get(f.sw).map(|d| d == "1").unwrap_or(false)).count();
-                let checkable = FEATURES.iter().filter(|f| !app.hidden(f) && app.detected.get(f.sw).map(|d| d != "?").unwrap_or(false)).count();
+                let applied = FEATURES.iter().filter(|f| !f.is_part() && !app.hidden(f) && app.detected.get(f.sw).map(|d| d == "1").unwrap_or(false)).count();
+                let checkable = FEATURES.iter().filter(|f| !f.is_part() && !app.hidden(f) && app.detected.get(f.sw).map(|d| d != "?").unwrap_or(false)).count();
                 let head = if app.busy() && app.mode == "Scan" { "Reading this PC".to_owned() } else if !app.ever_scanned { "Not scanned yet".to_owned() } else { format!("{applied} of {checkable} tweaks applied") };
                 ui.label(RichText::new(head).font(semi(28.0)).color(TEXT));
                 ui.add_space(4.0);
@@ -414,7 +406,7 @@ impl App {
                 let n = app.ticked().len();
                 let r = app.restart_count();
                 let display = app.display_line();
-                for (k, v) in [("Ticked to apply", format!("{n} option{}", if n == 1 { "" } else { "s" })), ("Need a restart", r.to_string()), ("Display", display), ("Last applied", app.runs.first().map(|r| r.when.clone()).unwrap_or_else(|| "Never".into())), ("PC check", match &app.check_short { None => "not run yet".to_owned(), Some((0, when)) => format!("nothing to look at  \u{b7}  {when}"), Some((n, when)) => format!("{n} thing{} to look at  \u{b7}  {when}", if *n == 1 { "" } else { "s" }) }), ("Before first Apply", app.baseline_text()),
+                for (k, v) in [("Ticked to apply", format!("{n} option{}", if n == 1 { "" } else { "s" })), ("Need a restart", r.to_string()), ("Windows parts", { let (all, gone) = FEATURES.iter().filter(|f| f.is_part()).fold((0, 0), |a, f| match app.detected.get(f.sw).map(|d| d.as_str()) { Some("1") => (a.0 + 1, a.1 + 1), Some("0") => (a.0 + 1, a.1), _ => a }); if all == 0 { "not scanned yet".to_owned() } else { format!("{gone} of {all} removed or not installed") } }), ("Display", display), ("Last applied", app.runs.first().map(|r| r.when.clone()).unwrap_or_else(|| "Never".into())), ("PC check", match &app.check_short { None => "not run yet".to_owned(), Some((0, when)) => format!("nothing to look at  \u{b7}  {when}"), Some((n, when)) => format!("{n} thing{} to look at  \u{b7}  {when}", if *n == 1 { "" } else { "s" }) }), ("Before first Apply", app.baseline_text()),
                                ("This PC", if app.hw_is("handheld") { format!("{}: Game Bar, hibernate and the maker's app are kept", app.hw.get("handheldname").map(|s| s.as_str()).unwrap_or("handheld")) }
                                            else if app.hw_is("laptop") { "laptop: power plan and hibernate are kept".to_owned() } else if app.ever_scanned { "desktop".to_owned() } else { "not scanned yet".to_owned() }),
                                ("Graphics", { let v = match app.gpu_vendor.as_str() { "nvidia" => "NVIDIA options shown", "amd" => "AMD options shown", "intel" => "Intel: no vendor-specific options", _ => "no vendor-specific options" };
@@ -427,9 +419,9 @@ impl App {
                 ui.add_space(16.0);
                 app.trend_panel(ui);
                 ui.add_space(16.0);
-                ui.label(RichText::new("NEVER TOUCHED  \u{b7}  unless you opt in on Debloat > Advanced").font(semi(10.0)).color(FAINT));
+                ui.label(RichText::new("NEVER TOUCHED  \u{b7}  unless you opt in on Debloat > Advanced or Strip Windows").font(semi(10.0)).color(FAINT));
                 ui.add_space(2.0);
-                for line in ["Secure Boot, TPM and IOMMU", "Exploit Protection and boot settings (bcdedit)", "Riot Vanguard, Microsoft Store, Xbox app",
+                for line in ["Secure Boot, TPM and IOMMU", "Exploit Protection and boot settings (bcdedit)", "Riot Vanguard and other anti-cheat", "Microsoft Store and Xbox stay unless you tick them on the Strip Windows tab",
                              "Windows Update stays on unless you switch it off on the Advanced tab, which also stops Store and Xbox installs", "Your files, drivers and installed programs",
                              "Memory Integrity and CPU mitigations stay on unless you tick them on the Advanced tab", "Timer resolution: not changed, because forcing it can do more harm than good"] {
                     ui.add(egui::Label::new(RichText::new(format!("\u{b7}  {line}")).font(ui_font(12.0)).color(MUTED)).wrap());
@@ -439,13 +431,11 @@ impl App {
         });
     }
 
-    // ---------------------------------------------------------------- a tab of tweaks
 
     fn tweaks_page(&mut self, ui: &mut Ui, tab: &'static catalog::Tab) {
         self.page_scroll(ui, tab.page, |app, ui| {
             ui.label(RichText::new(tab.blurb).font(ui_font(12.5)).color(MUTED));
             ui.add_space(8.0);
-            // this tab: select all / clear on the left, the Show filter on the right
             ui.allocate_ui_with_layout(Vec2::new(ui.available_width(), 34.0), Layout::left_to_right(Align::Center), |ui| {
                 ui.label(RichText::new("This tab:").font(ui_font(11.5)).color(FAINT));
                 if theme::button(ui, "Select all", Btn::Plain, true, 0.0).clicked() { app.apply_profile("Select all", Some(tab.page)); }
@@ -457,10 +447,30 @@ impl App {
             });
             app.top_actions(ui, tab.page);
             ui.add_space(4.0);
-            let on_page: Vec<&'static Feature> = FEATURES.iter().filter(|f| f.page == tab.page).collect();
+            let mut on_page: Vec<&'static Feature> = FEATURES.iter().filter(|f| f.page == tab.page).collect();
+            on_page.sort_by_key(|f| catalog::place(f));
             let mut any = false;
+            let mut last = usize::MAX;
             for f in on_page.iter().filter(|f| f.parent.is_empty() || !on_page.iter().any(|p| p.sw == f.parent)) {
-                if app.shown(f) { any = true; app.feature_card(ui, f, 0.0); }
+                let children = on_page.iter().filter(|c| c.parent == f.sw).any(|c| app.shown(c));
+                let group = catalog::place(f).0;
+                if group != last && group < catalog::GROUPS.len() && (app.shown(f) || children) {
+                    last = group;
+                    ui.add_space(6.0);
+                    ui.allocate_ui_with_layout(Vec2::new(ui.available_width(), 18.0), Layout::left_to_right(Align::Center), |ui| {
+                        ui.label(RichText::new(catalog::GROUPS[group].1).font(semi(10.0)).color(FAINT));
+                        ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                            ui.add_space(4.0);
+                            let some = catalog::GROUPS[group].2.iter().any(|s| app.on(s));
+                            let l = ui.add(egui::Label::new(RichText::new(if some { "Untick group" } else { "Tick group" }).font(ui_font(11.5)).color(ACCENT_TEXT)).sense(Sense::click()).selectable(false)).on_hover_cursor(CursorIcon::PointingHand);
+                            if l.clicked() { app.tick_group(group, !some); }
+                        });
+                    });
+                }
+                if app.shown(f) {
+                    any = true;
+                    app.feature_card(ui, f, 0.0);
+                }
                 for child in on_page.iter().filter(|c| c.parent == f.sw) {
                     if app.shown(child) { any = true; app.feature_card(ui, child, 28.0); }
                 }
@@ -473,7 +483,6 @@ impl App {
         });
     }
 
-    /// One tweak: title, what it does, what it is used for, the switch. Laid out by hand so the height is exact.
     pub fn feature_card(&mut self, ui: &mut Ui, f: &'static Feature, indent: f32) {
         let on = self.on(f.sw);
         let enabled = self.enabled(f);
@@ -506,7 +515,6 @@ impl App {
         p.rect_stroke(rect, 10.0, Stroke::new(1.0_f32, if on && enabled { ACCENT_EDGE } else { BORDER }), StrokeKind::Inside);
         if indent > 0.0 { p.line_segment([Pos2::new(outer.left() + 12.0, rect.top() + 4.0), Pos2::new(outer.left() + 12.0, rect.bottom() - 4.0)], Stroke::new(1.0_f32, BORDER)); }
 
-        // title row: title, state words, and what it is used for at the right-hand end
         let (x, mut y) = (rect.left() + pad_x, rect.top() + pad_y);
         let title_r = Rect::from_min_size(Pos2::new(x, y), title_g.size());
         let title_resp = ui.interact(title_r, Id::new((f.sw, "title")), if enabled { Sense::click() } else { Sense::hover() });
@@ -516,9 +524,8 @@ impl App {
         let mut word = |text: &str, col: Color32| { let r = p.text(Pos2::new(tx, ty), Align2::LEFT_CENTER, text, semi(10.0), col); tx = r.right() + 9.0; };
         if f.danger { word(if f.anticheat { "ANTI-CHEAT RISK" } else { "RISK" }, DANGER); } else if f.rec { word("COMPETITIVE", dim(ACCENT_TEXT)); }
         if let Some((note, col)) = self.notes.get(f.sw) { word(note, *col); }
-        match detected.as_str() { "1" => word("APPLIED", GOOD), "?" => word("CAN'T TELL", FAINT), _ => {} }
+        match detected.as_str() { "1" if f.is_part() => word("NOT INSTALLED", GOOD), "1" => word("APPLIED", GOOD), "?" => word("CAN'T TELL", FAINT), _ => {} }
         if on && enabled && catalog::RESTART.contains(&f.sw) { word("NEEDS RESTART", FAINT); }
-        // away from its tab a sub-option is not sitting under the switch it depends on, so it says which one that is
         if self.searching() && !enabled { if let Some(p) = catalog::feature(f.parent) { word(&format!("PART OF \u{201c}{}\u{201d}: TICK THAT FIRST", p.title.to_uppercase()), FAINT); } }
         if !f.used_for.is_empty() {
             let first = f.used_for.chars().next().unwrap();
@@ -541,8 +548,18 @@ impl App {
                 if resp.clicked() { if open { self.expanded.remove(f.sw); } else { self.expanded.insert(f.sw); } }
                 lx = r.right() + 20.0;
             }
-            if detected == "1" {
-                let g = p.layout_no_wrap("Revert to default".to_owned(), ui_font(11.5), ACCENT_TEXT);
+            if f.sw == "KeepApps" {
+                let kept = self.keep_apps.len();
+                let g = p.layout_no_wrap(if kept == 0 { "Choose apps".to_owned() } else { format!("Choose apps ({kept} kept)") }, ui_font(11.5), ACCENT_TEXT);
+                let r = Rect::from_min_size(Pos2::new(lx, y), Vec2::new(g.size().x, 16.0));
+                let resp = ui.interact(r.expand(3.0), Id::new((f.sw, "apps")), Sense::click()).on_hover_cursor(CursorIcon::PointingHand);
+                p.galley_with_override_text_color(r.min, g, if resp.hovered() { ACCENT_HOT } else { ACCENT_TEXT });
+                if resp.clicked() { self.dialog = Some(Dialog::Apps { keep: self.keep_apps.clone() }); }
+                lx = r.right() + 20.0;
+            }
+            let back = if detected != "1" { None } else if f.is_part() { self.part_link(f) } else { Some("Revert to default") };
+            if let Some(back) = back {
+                let g = p.layout_no_wrap(back.to_owned(), ui_font(11.5), ACCENT_TEXT);
                 let r = Rect::from_min_size(Pos2::new(lx, y), Vec2::new(g.size().x, 16.0));
                 let resp = ui.interact(r.expand(3.0), Id::new((f.sw, "revert")), Sense::click()).on_hover_cursor(CursorIcon::PointingHand);
                 p.galley_with_override_text_color(r.min, g, if resp.hovered() { ACCENT_HOT } else { ACCENT_TEXT });
@@ -561,11 +578,11 @@ impl App {
         ui.add_space(2.0);
     }
 
-    // ---------------------------------------------------------------- dialogs
 
     fn dialogs(&mut self, ctx: &egui::Context) {
         let Some(mut dialog) = self.dialog.take() else { self.dialog_key = 0; return };
-        // every window that opens gets an id of its own; otherwise it inherits the size of whichever one was open before it
+        // every window that opens gets an id of its own; otherwise it inherits the size of whichever one was open
+        // before it
         let key = { use std::hash::{Hash, Hasher}; let mut h = std::collections::hash_map::DefaultHasher::new(); std::mem::discriminant(&dialog).hash(&mut h); if let Dialog::Confirm { title, text, .. } = &dialog { title.hash(&mut h); text.len().hash(&mut h); } h.finish() | 1 };
         if key != self.dialog_key { self.dialog_key = key; self.dialog_gen += 1; }
         let mut start_match: Option<(Vec<String>, bool, Vec<String>, bool)> = None;
@@ -574,7 +591,9 @@ impl App {
         let mut hz_act: Option<(bool, u32, u32)> = None;
         let (nv, nv_busy, nv_note) = (self.nv.clone(), self.nv_rx.is_some(), self.nv_note.clone());
         let update = self.update.clone();
-        let mut after: Option<&'static str> = None;   // what a button in a summary or update window asked for
+        let (share, copied) = (self.share_text.clone(), self.share_copied);
+        let mut copy = false;
+        let mut after: Option<&'static str> = None;
         let programs: Vec<Vec<String>> = self.rows("PROC").iter().filter(|f| f.len() >= 6 && f[4] == "1").cloned().collect();
         let services: Vec<Vec<String>> = self.rows("SES").iter().filter(|f| f.len() >= 2).cloned().collect();
         let helpers: Vec<Vec<String>> = self.rows("SES3").iter().filter(|f| f.len() >= 2).take(8).cloned().collect();
@@ -582,10 +601,13 @@ impl App {
         let mut keep = true;
         let mut act: Option<(bool, Pending)> = None;
         let mut preview = false;
-        // the run this summary is about, if it left a journal
         let changed_run = self.runs.iter().position(|r| !self.last_journal.is_empty() && r.file == self.last_journal);
         let mut flips: Vec<(&'static str, bool)> = Vec::new();
         let ticks: std::collections::HashMap<&'static str, bool> = self.sel.clone();
+        let mut apps: Option<std::collections::HashSet<String>> = None;
+        let mut setup: Option<(char, String)> = None;
+        let setups = if matches!(dialog, Dialog::Setups { .. }) { crate::home::read_setups() } else { Vec::new() };
+        let here: std::collections::HashSet<String> = if matches!(dialog, Dialog::Apps { .. }) { self.rows("BLOAT").iter().filter_map(|r| r.first().cloned()).collect() } else { Default::default() };
         let modal = egui::Modal::new(Id::new(("dialog", self.dialog_gen))).backdrop_color(Color32::from_black_alpha(150)).frame(frame).show(ctx, |ui| {
             match &mut dialog {
                 Dialog::Confirm { title, text, yes, no, danger, then } => {
@@ -648,7 +670,7 @@ impl App {
                 }
                 Dialog::Nvidia => { nv_act = crate::gpu::nvidia_dialog(ui, nv.as_ref(), nv_busy, &nv_note); }
                 Dialog::Finish { mode, errors, notes, delta, note, restart } => {
-                    ui.set_width(640.0);
+                    ui.set_width(720.0);
                     ui.label(RichText::new(format!("{mode} finished")).font(semi(18.0)).color(TEXT));
                     ui.add_space(6.0);
                     let result = if *errors > 0 { format!("{errors} error(s). Open the output at the bottom (Show) or the log to see which step failed.") } else if *notes > 0 { format!("Completed with {notes} note(s); they are listed in the output.") } else { "Everything completed cleanly.".to_owned() };
@@ -667,7 +689,8 @@ impl App {
                         if *restart && theme::button(ui, "Restart now", Btn::Primary, true, 130.0).clicked() { after = Some("restart"); }
                         if theme::button(ui, &format!("Close {APP_NAME}"), if *restart { Btn::Plain } else { Btn::Primary }, true, 180.0).clicked() { after = Some("close"); }
                         if theme::button(ui, "Keep it open", Btn::Plain, true, 120.0).clicked() { after = Some("keep"); }
-                        if changed_run.is_some() && theme::button(ui, "What changed", Btn::Quiet, true, 110.0).clicked() { after = Some("changed"); }
+                        if changed_run.is_some() && theme::button(ui, "What changed", Btn::Quiet, true, 0.0).clicked() { after = Some("changed"); }
+                        if !share.is_empty() && theme::button(ui, if copied { "Copied" } else { "Copy result" }, Btn::Quiet, true, 0.0).on_hover_text(share.as_str()).clicked() { copy = true; }
                     });
                 }
                 Dialog::Update => {
@@ -701,6 +724,63 @@ impl App {
                     });
                     ui.add_space(8.0);
                     ui.with_layout(Layout::right_to_left(Align::Center), |ui| { if theme::button(ui, "Close", Btn::Primary, true, 100.0).clicked() { keep = false; } });
+                }
+                Dialog::Apps { keep: kept } => {
+                    ui.set_width(560.0);
+                    ui.label(RichText::new("Which apps go").font(semi(18.0)).color(TEXT));
+                    ui.add(egui::Label::new(RichText::new("Ticked apps are uninstalled when Remove bloat apps is applied. Untick the ones you use. Your choice is remembered and the scan goes by it.").font(ui_font(12.0)).color(MUTED)).wrap());
+                    ui.add_space(8.0);
+                    let known = !here.is_empty();
+                    let installed = |a: &(&str, &[&str])| a.1.iter().any(|p| here.contains(*p));
+                    egui::ScrollArea::vertical().max_height((ui.ctx().screen_rect().height() - 320.0).clamp(200.0, 460.0)).auto_shrink([false, true]).show(ui, |ui| {
+                        let mut list: Vec<&(&str, &[&str])> = crate::home::BLOAT_APPS.iter().collect();
+                        list.sort_by_key(|a| !installed(a));
+                        for a in list {
+                            let mut go = !kept.contains(a.0);
+                            if check_row(ui, &mut go, a.0, if !known { "" } else if installed(a) { "on this PC" } else { "not installed" }) { if go { kept.remove(a.0); } else { kept.insert(a.0.to_owned()); } }
+                        }
+                    });
+                    ui.add_space(12.0);
+                    ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                        if theme::button(ui, "Save", Btn::Primary, true, 100.0).clicked() { apps = Some(kept.clone()); }
+                        if theme::button(ui, "Cancel", Btn::Plain, true, 96.0).clicked() { keep = false; }
+                        if theme::button(ui, if kept.is_empty() { "Untick all" } else { "Tick all" }, Btn::Quiet, true, 0.0).clicked() { if kept.is_empty() { *kept = crate::home::BLOAT_APPS.iter().map(|a| a.0.to_owned()).collect(); } else { kept.clear(); } }
+                    });
+                }
+                Dialog::Setups { name } => {
+                    ui.set_width(560.0);
+                    ui.label(RichText::new("My setups").font(semi(18.0)).color(TEXT));
+                    ui.add(egui::Label::new(RichText::new("Keep what is ticked now under a name and bring it back later. Loading one ticks it and changes nothing on the PC until you press Apply.").font(ui_font(12.0)).color(MUTED)).wrap());
+                    ui.add_space(10.0);
+                    let n = ticks.values().filter(|v| **v).count();
+                    ui.allocate_ui_with_layout(Vec2::new(ui.available_width(), 36.0), Layout::left_to_right(Align::Center), |ui| {
+                        let (r, _) = ui.allocate_exact_size(Vec2::new(ui.available_width() - 150.0, 34.0), Sense::hover());
+                        ui.painter().rect_filled(r, 8.0, Color32::from_rgb(12, 14, 19));
+                        ui.painter().rect_stroke(r, 8.0, Stroke::new(1.0_f32, BORDER), StrokeKind::Inside);
+                        let mut inner = ui.new_child(UiBuilder::new().max_rect(r.shrink2(Vec2::new(12.0, 7.0))).layout(Layout::left_to_right(Align::Center)));
+                        let e = inner.add(egui::TextEdit::singleline(name).char_limit(40).hint_text(RichText::new("Name, for example Tournament").color(FAINT)).frame(false).desired_width(r.width() - 26.0).font(ui_font(12.5)));
+                        let enter = e.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
+                        let ok = n > 0 && !name.trim().is_empty();
+                        let have = setups.iter().any(|s| s.0.eq_ignore_ascii_case(name.trim()));
+                        if (theme::button(ui, if have { "Replace" } else { "Save" }, Btn::Primary, ok, 130.0).clicked() || enter) && ok { setup = Some(('s', name.trim().to_owned())); }
+                    });
+                    ui.label(RichText::new(if n == 0 { "Nothing is ticked, so there is nothing to save yet.".to_owned() } else { format!("{n} option{} ticked now.", if n == 1 { "" } else { "s" }) }).font(ui_font(11.5)).color(FAINT));
+                    ui.add_space(8.0);
+                    egui::ScrollArea::vertical().max_height(300.0).auto_shrink([false, true]).show(ui, |ui| {
+                        if setups.is_empty() { ui.label(RichText::new("No setups saved yet.").font(ui_font(12.5)).color(MUTED)); }
+                        for (label, list) in &setups {
+                            ui.allocate_ui_with_layout(Vec2::new(ui.available_width(), 38.0), Layout::right_to_left(Align::Center), |ui| {
+                                if theme::button(ui, "Delete", Btn::Quiet, true, 0.0).clicked() { setup = Some(('d', label.clone())); }
+                                if theme::button(ui, "Load", Btn::Plain, true, 84.0).clicked() { setup = Some(('l', label.clone())); }
+                                ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
+                                    ui.label(RichText::new(label.as_str()).font(semi(13.0)).color(TEXT));
+                                    ui.label(RichText::new(format!("{} options", list.len())).font(ui_font(11.5)).color(FAINT));
+                                });
+                            });
+                        }
+                    });
+                    ui.add_space(8.0);
+                    ui.with_layout(Layout::right_to_left(Align::Center), |ui| { if theme::button(ui, "Close", Btn::Plain, true, 100.0).clicked() { keep = false; } });
                 }
                 Dialog::KeepHz { hz, old, until } => {
                     ui.set_width(420.0);
@@ -773,12 +853,18 @@ impl App {
         if modal.should_close() && start_match.is_none() && leftovers.is_none() && !matches!(dialog, Dialog::Leftovers { .. } | Dialog::KeepHz { .. }) { if let Dialog::Confirm { then, .. } = &dialog { if act.is_none() { act = Some((false, then.clone())); } } else { keep = false; } }
         for (sw, on) in flips {
             self.set(sw, on);
-            // a sub-option cannot go without the switch it belongs to: they move together
             if on { if let Some(p) = catalog::feature(sw).and_then(|f| catalog::feature(f.parent)) { self.set(p.sw, true); } }
             else { for c in FEATURES.iter().filter(|c| c.parent == sw) { self.sel.insert(c.sw, false); } }
             self.save_settings();
         }
+        if let Some(list) = apps { self.set_keep_apps(ctx, list); return; }
+        if let Some((what, name)) = setup {
+            match what { 's' => self.save_setup(&name), 'd' => self.delete_setup(&name), _ => { self.load_setup(&name); return; } }
+            self.dialog = Some(Dialog::Setups { name: String::new() });
+            return;
+        }
         if let Some((keep_it, hz, old)) = hz_act { self.keep_hz(keep_it, hz, old); return; }
+        if copy { ctx.copy_text(self.share_text.clone()); self.share_copied = true; }
         match after {
             Some("restart") => { self.confirmed(ctx, Pending::RestartWindows); return; }
             Some("close") => { self.save_settings(); ctx.send_viewport_cmd(egui::ViewportCommand::Close); return; }
@@ -802,7 +888,6 @@ impl App {
     }
 }
 
-/// The text of a dialog: it scrolls when it is taller than the window has room for, so the buttons stay in reach.
 fn long_text(ui: &mut Ui, text: &str) {
     let max = (ui.ctx().screen_rect().height() - 260.0).max(180.0);
     egui::ScrollArea::vertical().id_salt("dialog-text").max_height(max).auto_shrink([false, true]).show(ui, |ui| {
@@ -817,7 +902,6 @@ fn row(ui: &mut Ui, left: &str, right: &str, col: Color32) {
     });
 }
 
-/// A tick box with a label and a faint note at the right. Returns true when it was flipped.
 fn check_row(ui: &mut Ui, on: &mut bool, label: &str, right: &str) -> bool {
     let (rect, resp) = ui.allocate_exact_size(Vec2::new(ui.available_width(), 30.0), Sense::click());
     let p = ui.painter().clone();
@@ -834,6 +918,12 @@ fn check_row(ui: &mut Ui, on: &mut bool, label: &str, right: &str) -> bool {
     clicked
 }
 
+fn tab_name(name: &str, short: bool) -> String { if short { name.split(" & ").next().unwrap_or(name).to_owned() } else { name.to_owned() } }
+
+fn tab_count(tweaks: bool, (n, all): (usize, usize), narrowed: bool, short: bool) -> String {
+    if !tweaks || n == 0 && !narrowed { String::new() } else if short { n.to_string() } else { format!("{n}/{all}") }
+}
+
 fn menu_item(ui: &mut Ui, name: &str, what: &str) -> bool {
     let (rect, resp) = ui.allocate_exact_size(Vec2::new(ui.available_width().max(320.0), 42.0), Sense::click());
     if resp.hovered() { ui.painter().rect_filled(rect, 8.0, NAV_ON); }
@@ -842,10 +932,8 @@ fn menu_item(ui: &mut Ui, name: &str, what: &str) -> bool {
     resp.on_hover_cursor(CursorIcon::PointingHand).clicked()
 }
 
-/// All / Not applied / Applied / Ticked.
 fn segmented(ui: &mut Ui, value: &mut usize, labels: &[&str]) { segmented_id(ui, "seg", value, labels) }
 
-/// A row of choices where one is picked. `id` keeps two of them on one page apart.
 pub fn segmented_id(ui: &mut Ui, id: &str, value: &mut usize, labels: &[&str]) {
     let widths: Vec<f32> = labels.iter().map(|l| ui.painter().layout_no_wrap((*l).to_owned(), ui_font(12.0), TEXT).size().x + 26.0).collect();
     let total: f32 = widths.iter().sum::<f32>() + 6.0;
@@ -865,7 +953,6 @@ pub fn segmented_id(ui: &mut Ui, id: &str, value: &mut usize, labels: &[&str]) {
     }
 }
 
-/// The window has no title bar of its own: these strips move it, and a double click maximises.
 fn drag_area(ui: &mut Ui, rect: Rect, id: &str) {
     let resp = ui.interact(rect, Id::new(id), Sense::click_and_drag());
     if resp.double_clicked() {
@@ -876,7 +963,6 @@ fn drag_area(ui: &mut Ui, rect: Rect, id: &str) {
     }
 }
 
-/// Resize from the edges of the borderless window.
 fn resize_edges(ctx: &egui::Context) {
     use egui::viewport::ResizeDirection as D;
     if ctx.input(|i| i.viewport().maximized.unwrap_or(false)) { return; }

@@ -1,126 +1,13 @@
 ﻿<#
-=====================================================================
- Event Horizon engine  -  Aggressive-but-safe Windows 11 Pro debloat
-                        (Vanguard / anti-cheat safe by design)
-=====================================================================
- Target : Windows 11 Pro x64, 24H2 / 25H2
- Shell  : Windows PowerShell 5.1 (in-box). Also runs in 7.x.
- Admin  : Required.
+  Event Horizon engine. Every read and every change the app makes goes through this script.
+  Windows 11 x64, 24H2 / 25H2, Windows PowerShell 5.1, administrator.
 
- ANTI-CHEAT CONTRACT - this script NEVER touches:
-   - Secure Boot, TPM, UEFI settings
-   - VBS / IOMMU / DeviceGuard keys (Memory Integrity only if you pass -NoHVCI yourself)
-   - bcdedit (testsigning, nointegritychecks, hypervisorlaunchtype, nx)
-   - Exploit Protection system defaults (CFG, DEP, ASLR, SEHOP, heap)
-   - vgc / vgk (Vanguard), Xbox services, Windows Update, Store plumbing
- Those are exactly what Riot Vanguard checks. Run -VanguardCheck any time
- to see a PASS/FAIL list for this machine.
+  Never touched: Secure Boot, TPM, UEFI settings, IOMMU, Exploit Protection, vgc / vgk.
+  Only when asked for by name: Memory Integrity (-NoHVCI), Windows Update (-NoWindowsUpdate),
+  the Store and Xbox services (-RemoveParts), left-over boot timer flags (-TweakFix).
 
- What it does by default (no functionality lost):
-   - Removes bloat Appx (keeps Store, Xbox app + sign-in, winget).
-   - Removes Xbox Game Bar and silences the ms-gamingoverlay popup.
-   - Telemetry, ads, suggestions, Bing-in-Start, widgets: off.
-   - Recall / Windows AI / Click To Do / Copilot / Paint+Notepad AI: off.
-   - Disables dead-weight services and telemetry scheduled tasks.
-   - Removes dead optional features (Steps Recorder, Fax and Scan, ...).
-   - Uninstalls OneDrive. Debloats (keeps) Edge.
-   - Journals every registry/service change for -Undo.
-
- -LeanServices      SysMain, indexer, background apps, location, memory
-                      compression, diagnostics, AutoPlay, file-sharing host off,
-                      services grouped. Skips SysMain + compression on PCs with
-                      under 16 GB RAM or a hard-disk system drive.
-
- SKIP A CORE SECTION: -KeepApps -KeepTelemetry -KeepAI -KeepServices -KeepFeatures
-   -KeepOneDrive -KeepEdge.  Inside -GamingTweaks: -KeepPowerPlan -KeepMouseAccel.
- PERSONAL (opt-in): -DarkMode -TaskbarLeft -CleanTaskbar -ShowHiddenFiles -OpenToThisPC
-   -NoRecentItems -LongPaths -NoStoreAutoUpdates
-
- ONE-SWITCH PRESET:
-   -Minimal           required-things-only gaming desktop. Turns on:
-                      -NoHibernate -ReclaimDisk -NoSysMain -NoIndexing
-                      -NoBackgroundApps -Aggressive -GroupServices -GamingTweaks
-                      -SnappyUI -NoVendorBloat
-                      plus diagnostics / AutoPlay / file-sharing-host services off.
-                      NOT included (depends on your hardware - add yourself):
-                      -NoPrinting  -NoBluetooth  -NoWifi
-
-   -GamingTweaks      input / frame-time settings that have a real mechanism:
-                      mouse acceleration off, Sticky/Filter/Toggle key popups off,
-                      Game Mode on, Fast Startup off, MMCSS background reserve
-                      20% -> 10%, Ultimate Performance power plan, USB selective
-                      suspend + PCIe link power saving off.
-                      Deliberately NOT here (placebo or anti-cheat risk): timer /
-                      bcdedit hacks, Win32PrioritySeparation, input queue sizes,
-                      TCP "no delay" keys, priority overrides on the game exe,
-                      Spectre mitigations off, VBS/HVCI off.
-   -GroupServices     packs services back into shared svchost processes: big
-                      drop in process count, small RAM saving, zero FPS change
-                      v4 adds to -GamingTweaks: flip-model presentation for
-                      windowed / borderless DX10-11 games (lower frame latency),
-                      no volume ducking when a voice call starts, and -NicTweaks.
-   -InputTweaks       input path, on top of -GamingTweaks: mouse and keyboard never
-                      powered down when idle ("allow the computer to turn off this
-                      device" unticked on USB / HID devices), shortest key-repeat
-                      delay and fastest repeat rate (typing feel; raw game input is
-                      unaffected). Part of -Minimal.
-   -NicTweaks         wired NIC only: Energy-Efficient / Green Ethernet, DMA
-                      coalescing, gigabit auto-downshift and interrupt moderation off. Lower, steadier network latency
-                      for a little more CPU during big downloads. The adapter
-                      restarts once (a few seconds offline). Part of -GamingTweaks.
-   -SnappyUI          desktop feel, not FPS: no menu delay, no startup-app delay,
-                      no folder-type sniffing in Explorer, transparency and
-                      minimise/maximise animations off, classic right-click menu.
-   -NoVendorBloat     stops Windows auto-installing manufacturer apps for your
-                      hardware, and stops the motherboard firmware injecting its
-                      installer at boot (Armoury Crate and friends).
-   -NoDriverUpdates   Windows Update stops delivering drivers, so it can never
-                      swap your GPU driver behind your back. NOT in -Minimal:
-                      you then install chipset / GPU / LAN drivers yourself.
-   -NoBluetooth       Bluetooth stack off
-   -NoWifi            Wi-Fi service off (refuses if you are on Wi-Fi right now)
-   -XboxAchievements  leave the Windows telemetry service (DiagTrack) running.
-                      Xbox achievements on PC are delivered through it; with it
-                      disabled (the default here) some Xbox / Game Pass games stop
-                      unlocking achievements. Everything else Xbox still works.
-   -KeepGameBar       keep Xbox Game Bar. Forced automatically on dual-CCD Ryzen
-                      (7900X3D/7950X3D/9900X/9950X family): AMD's core parking
-                      needs Game Bar + the Balanced plan, so both are left alone.
-
- Opt-in switches (each one trades away something real):
-   -NoHibernate       hibernate + Fast Startup off, deletes hiberfil.sys
-   -ReclaimDisk       reserved storage off + WinSxS cleanup (updates already
-                      installed can no longer be uninstalled) + temp purge
-   -NoIndexing        Windows Search indexer off (file search gets slower)
-   -NoSysMain         SysMain/Superfetch off (fine on SSD). SysMain also runs
-                      memory compression, so this turns that off too.
-   -NoMemoryCompression  memory compression off (Disable-MMAgent), reboot to
-                      apply. No FPS gain while RAM is free; when RAM runs short
-                      Windows pages to the SSD instead of compressing.
-                      GUARD: inside -Minimal, both of the above are skipped on
-                      PCs with under 16 GB RAM or a hard-disk system drive.
-                      Passing either switch yourself always applies it.
-   -NoPrinting        Print Spooler off (no printers, no Print-to-PDF)
-   -NoBackgroundApps  Store apps may not run in the background
-   -Aggressive        location service, legacy Media Player, PowerShell ISE
-   -InstallBrave      install Brave (winget, fallback official installer), then
-                      apply -DebloatBrave
-   -DebloatBrave      "stripped Brave" by policy (part of -Minimal; harmless if
-                      Brave is not installed, and applies if it is added later):
-                      Rewards, Wallet, VPN, Leo AI, Tor, News, Talk, Playlist and
-                      Brave's usage pings off; no running in the background after
-                      the window closes; Memory Saver on (idle tabs are unloaded).
-                      Brave will show "managed by your organization" - that is
-                      these policies. -Undo removes them.
-   -RemoveDefender -IAcceptDefenderRisk   see warning in that section
-
- USAGE (ADMIN PowerShell):
-   .\StripWin11.ps1 -DryRun            preview, change nothing
-   .\StripWin11.ps1 -Report            processes + RAM + Vanguard check
-   .\StripWin11.ps1 -VanguardCheck     Vanguard check only
-   .\StripWin11.ps1 -Benchmark         debloat and print before/after
-   .\StripWin11.ps1 -Undo              revert registry/service changes
-=====================================================================
+  Every registry, service and power-plan change is written to an undo journal first (-Undo).
+  -DryRun previews, -Detect reads the current state, -VanguardCheck lists what Vanguard looks at.
 #>
 
 [CmdletBinding()]
@@ -173,6 +60,8 @@ param(
     [switch]$CompactExplorer,
     [switch]$CloudflareDNS,
     [string]$RegTweaks = '',
+    [string]$RemoveParts = '',
+    [string]$KeepBloat = '',
     [switch]$InstallFirefox,
     [switch]$InstallChrome,
     [switch]$InstallOperaGX,
@@ -228,7 +117,7 @@ param(
     [switch]$GroupServices,
     [switch]$NoBluetooth,
     [switch]$NoWifi,
-    [switch]$KeepGameBar,          # old name, accepted and ignored: Game Bar is now only touched by -NoGameBar
+    [switch]$KeepGameBar,
     [switch]$NoGameBar,
     [switch]$ForceGameBarRemoval,
     [switch]$XboxAchievements,
@@ -291,9 +180,7 @@ param(
     [string]$LogDir = "$env:ProgramData\EventHorizon"
 )
 
-# 32-bit PowerShell on 64-bit Windows silently breaks this script: HKLM\SOFTWARE writes land in the 32-bit view
-# (WOW6432Node) where Windows ignores them, restore points fail with "Provider load failure", and 64-bit-only
-# cmdlets and system files are missing. If that is how we were started, start again in the 64-bit one.
+# 32-bit PowerShell writes HKLM\SOFTWARE into a view Windows ignores, so start again in the 64-bit one.
 if ([Environment]::Is64BitOperatingSystem -and -not [Environment]::Is64BitProcess -and $env:OS -eq 'Windows_NT' -and $PSCommandPath) {
     $ps64 = Join-Path $env:WINDIR 'Sysnative\WindowsPowerShell\v1.0\powershell.exe'
     if (Test-Path $ps64) {
@@ -312,12 +199,10 @@ $ErrorActionPreference = 'Continue'
 $script:Changes = New-Object System.Collections.ArrayList
 $script:GuidRx = '[0-9a-fA-F]{8}-(?:[0-9a-fA-F]{4}-){3}[0-9a-fA-F]{12}'
 
-# Presets and parent switches turn other switches on, unless that switch was passed
-# explicitly (so -LeanServices -NoIndexing:$false keeps the indexer).
+# Presets and parent switches turn other switches on, unless that switch was passed explicitly (so -LeanServices
+# -NoIndexing:$false keeps the indexer).
 $script:Bound = $PSBoundParameters
 
-# One WMI query per class per run. Several of these (the video controller above all) take hundreds of
-# milliseconds each on real hardware and were being asked for three or four times in one scan.
 $script:CimOnce = @{}
 function Get-CimOnce([string]$Class, [switch]$Stop) {
     if (-not $script:CimOnce.ContainsKey($Class)) {
@@ -348,13 +233,11 @@ $script:NeverTouch = @(
     'CryptSvc','TBS','Winmgmt','EventLog','BFE','mpssvc','WpnService','iphlpsvc'
 )
 
-$script:SvcMark     = 'HKLM:\SOFTWARE\EventHorizon\Services'        # services turned off by this app: name = start type before
-$script:SvcTrimMark = 'HKLM:\SOFTWARE\EventHorizon\ServicesTrim'    # the ones "Unused services off" turned off
+$script:SvcMark     = 'HKLM:\SOFTWARE\EventHorizon\Services'
+$script:SvcTrimMark = 'HKLM:\SOFTWARE\EventHorizon\ServicesTrim'
 $script:SvcTrimKeep = 'HKLM:\SOFTWARE\EventHorizon\ServicesKeep'    # never offered again: Windows protects it, or it was turned back on by hand
 
-# ------------------------------------------------------------------
 # Plumbing
-# ------------------------------------------------------------------
 function Get-DimmName { param($Module, $All)
     $loc = "$($Module.DeviceLocator)".Trim(); $bank = "$($Module.BankLabel)".Trim()
     if ($bank -and @($All | Where-Object { "$($_.DeviceLocator)".Trim() -eq $loc }).Count -gt 1) { return "$loc ($bank)" }
@@ -370,7 +253,7 @@ function Write-Line { param([string]$Msg,[string]$Level='INFO')
         'DRY'  { $color = 'Magenta' }
     }
     $stamp = (Get-Date).ToString('HH:mm:ss')
-    if ($env:EVENTHORIZON_APP -or $env:ETHEREALTWEAKS_APP) { Write-Host "@@$Level@@[$stamp] $Msg" }   # the app colours by level
+    if ($env:EVENTHORIZON_APP -or $env:ETHEREALTWEAKS_APP) { Write-Host "@@$Level@@[$stamp] $Msg" }
     else { Write-Host "[$stamp] $Msg" -ForegroundColor $color }
     try { Add-Content -Path $script:LogFile -Value "[$stamp][$Level] $Msg" -ErrorAction SilentlyContinue } catch {}
 }
@@ -392,9 +275,8 @@ function Get-Snapshot {
     }
 }
 
-# What a restart will leave running, worked out from what is switched off but still running now. A disabled service does
-# not start again, and a process goes with it when every service it hosts is disabled. Services set to manual are counted
-# as staying, so this errs towards the higher number.
+# What a restart will leave running, worked out from what is switched off but still running now. Services set to
+# manual are counted as staying, so this errs towards the higher number.
 function Get-RestartForecast {
     $r = [pscustomobject]@{ Ok = $false; GoneServices = 0; GoneProcesses = 0 }
     try {
@@ -406,7 +288,6 @@ function Get-RestartForecast {
             $off = $false
             try { $off = ((Get-ItemProperty -Path "$root\$($s.Name)" -Name Start -ErrorAction Stop).Start -eq 4) } catch {}
             if (-not $off -and "$($s.Name)" -match '^(.+)_[0-9a-f]{4,8}$') {
-                # per-user service: this sign-in's copy is rebuilt from its template at the next sign-in
                 try { $off = ((Get-ItemProperty -Path "$root\$($Matches[1])" -Name Start -ErrorAction Stop).Start -eq 4) } catch {}
             }
             if ($off) { $r.GoneServices++ }
@@ -432,16 +313,8 @@ function Show-Snapshot { param($Snap,[string]$Label)
 }
 
 function Get-CpuInfo {
-    # Dual-CCD Ryzen parts steer games onto one CCD through Game Mode + Xbox Game Bar
-    # + the Balanced plan. Strip any of those and the game lands on the wrong cores.
     $name = ''
     try { $name = "$((Get-CimOnce Win32_Processor | Select-Object -First 1).Name)" } catch {}
-    # Class:
-    #   x3d-dual      two CCDs, V-Cache on one  (7900X3D 7950X3D 9900X3D 9950X3D 9965X3D, HX3D laptops)
-    #   x3d-dualcache two CCDs, V-Cache on both (9950X3D2)
-    #   ryzen-park    two CCDs, no V-Cache, but AMD still parks one CCD in games (9900X 9950X)
-    #   x3d-single    one CCD with V-Cache (5800X3D 7800X3D 9800X3D ...): nothing to steer
-    #   amd / intel / other
     $class = 'other'
     if     ($name -match '9950X3D2')                                       { $class = 'x3d-dualcache' }
     elseif ($name -match '(7900X3D|7950X3D|9900X3D|9950X3D|9965X3D|HX3D)') { $class = 'x3d-dual' }
@@ -456,7 +329,6 @@ function Get-CpuInfo {
 }
 
 function Get-SvchostServiceNames {
-    # Every service that runs inside svchost.exe.
     Get-ChildItem -Path 'HKLM:\SYSTEM\CurrentControlSet\Services' -ErrorAction SilentlyContinue | ForEach-Object {
         $ip = $null
         try { $ip = "$((Get-ItemProperty -Path $_.PSPath -Name ImagePath -ErrorAction Stop).ImagePath)" } catch {}
@@ -465,7 +337,6 @@ function Get-SvchostServiceNames {
 }
 
 function Get-FsutilValue {
-    # Reads the number fsutil reports for a setting, e.g. "DisableLastAccess = 2".
     param([string[]]$QueryArgs)
     $out = ''
     try { $out = (& fsutil.exe @QueryArgs 2>$null) -join ' ' } catch {}
@@ -474,7 +345,6 @@ function Get-FsutilValue {
 }
 
 function Test-SystemDiskIsHdd {
-    # True only when Windows itself says the system drive is a spinning disk.
     try {
         $part = Get-Partition -DriveLetter ("$env:SystemDrive".TrimEnd(':')) -ErrorAction Stop
         $disk = Get-PhysicalDisk -ErrorAction Stop | Where-Object { "$($_.DeviceId)" -eq "$($part.DiskNumber)" }
@@ -489,10 +359,10 @@ function Get-ActivePowerScheme {
     return $null
 }
 
-# ---- Power-plan values (journaled) ---------------------------------
+# Power-plan values (journaled)
 function Get-PowerValue { param([string]$Sub,[string]$Setting,[string]$Mode='AC')
-    # /qh also lists hidden settings. The labels are translated on non-English Windows, so
-    # nothing is matched by name: the last two 0x values printed are always AC then DC.
+    # /qh also lists hidden settings. The labels are translated on non-English Windows, so nothing is matched by name:
+    # the last two 0x values printed are always AC then DC.
     try {
         $t = (& powercfg.exe /qh SCHEME_CURRENT $Sub $Setting 2>$null) -join "`n"
         $hex = [regex]::Matches($t, '0x([0-9a-fA-F]{8})')
@@ -514,12 +384,12 @@ function Set-PowerValue { param([string]$Sub,[string]$Setting,[int]$Value,[strin
     return $true
 }
 
-# ---- Undo journal -------------------------------------------------
+# Undo journal
 function Save-Undo { param([hashtable]$Entry) [void]$script:Changes.Add($Entry) }
 
 # Journals and quarantine records are replayed with administrator rights, so they have to come from an administrator.
-# Files this app writes belong to Administrators (or whatever this elevated session creates files as); one that a normal
-# program dropped into the folder belongs to the user account and is refused.
+# Files this app writes belong to Administrators (or whatever this elevated session creates files as); one that a
+# normal program dropped into the folder belongs to the user account and is refused.
 function Test-TrustedFile { param([string]$Path)
     if ($env:OS -ne 'Windows_NT') { return $true }
     try {
@@ -536,7 +406,7 @@ function Write-UndoJournal {
     Write-Line "Undo journal written: $path" 'OK'
 }
 
-# ---- Registry helpers (journaled) ---------------------------------
+# Registry helpers (journaled)
 function Get-RegSubKeyNames {
     param([string]$Path)
     try { return @(Get-ChildItem -Path $Path -ErrorAction Stop | ForEach-Object { $_.PSChildName }) } catch { return @() }
@@ -554,7 +424,6 @@ function Get-ValueType($Value, [string]$Fallback = 'DWord') {
     if ($Value -is [long] -or $Value -is [uint64]) { return 'QWord' }
     return 'DWord'
 }
-# Was this value there already, in the same type? Then the run did not change it, and it does not belong in the undo journal.
 function Test-SameValue($Old, $New, [string]$Type) {
     if ($null -eq $Old) { return $false }
     if ((Get-ValueType $Old $Type) -ne $Type) { return $false }
@@ -569,7 +438,7 @@ function Remove-RegValue { param([string]$Path,[string]$Name)
         $item = Get-ItemProperty -Path $Path -ErrorAction Stop
         if ($item.PSObject.Properties.Name -contains $Name) { $old = $item.$Name; $had = $true }
     } catch {}
-    if (-not $had) { return }   # already at default (absent)
+    if (-not $had) { return }
     if ($DryRun) { Write-Line "REG  would reset $Path :: $Name (delete -> Windows default)" 'DRY'; return }
     try {
         Remove-ItemProperty -Path $Path -Name $Name -ErrorAction Stop
@@ -614,7 +483,6 @@ function Restore-Reg { param($e)
     $isDefault = ($e.name -eq '(Default)')
     if ($e.hadValue) {
         $val = $e.oldValue
-        # journals written before 2.2 call every value a Revert removed a number, text ones included
         $type = "$($e.type)"; if ($type -eq 'DWord' -and $val -is [string]) { $type = 'String' }
         if ($type -eq 'DWord') { $n = [int64]$val; if ($n -gt 2147483647) { $n -= 4294967296 }; $val = [int]$n } elseif ($type -eq 'QWord') { $val = [long]$val } elseif ($type -eq 'Binary') { $val = [byte[]]$val } elseif ($type -eq 'MultiString') { $val = [string[]]$val }
         if ($isDefault) { Set-Item -Path $e.path -Value $val }
@@ -635,8 +503,8 @@ function Remove-RegKey { param([string]$Path)
     Write-Line "REG  deleted key $Path" 'OK'
 }
 
-# ---- Service helpers (journaled, guarded) -------------------------
-# Why a restore point failed, in words. This app never touches the services System Restore needs, so name what is actually off.
+# Service helpers (journaled, guarded)
+# Why a restore point failed. This app never touches the services System Restore needs, so name what is off.
 function Get-RestoreFailureReason { param([string]$Message)
     $why = @()
     foreach ($s in 'VSS','swprv') {
@@ -666,7 +534,8 @@ function Disable-Svc { param([string]$Name)
         Save-Undo @{ kind='svc'; name=$Name; oldStart=$oldStart }
         Write-Line "SVC  disabled $Name" 'OK'
     } catch {
-        # The registry key is locked for some services. Ask the service manager instead; it may be allowed where we are not.
+        # The registry key is locked for some services. Ask the service manager instead; it may be allowed where we
+        # are not.
         $ok = $false
         try { & sc.exe config $Name start= disabled 2>$null | Out-Null; $ok = ($LASTEXITCODE -eq 0) } catch {}
         if ($ok) { Save-Undo @{ kind='svc'; name=$Name; oldStart=$oldStart }; Write-Line "SVC  disabled $Name" 'OK' }
@@ -674,8 +543,7 @@ function Disable-Svc { param([string]$Name)
     }
 }
 
-# Disables a service that the engine otherwise never touches. Only for an option the user ticked knowing it reaches one
-# (Windows Update off). Journaled like any other; a service Windows will not let go is left alone without an error.
+# Disables a service that the engine otherwise never touches.
 function Disable-SvcExplicit { param([string]$Name)
     $key = "HKLM:\SYSTEM\CurrentControlSet\Services\$Name"
     if (-not (Test-Path $key)) { return }
@@ -699,7 +567,7 @@ function Restore-Svc { param($e)
     }
 }
 
-# ---- Scheduled task / Appx / feature helpers ----------------------
+# Scheduled task / Appx / feature helpers
 function Disable-Task { param([string]$Path,[string]$Name)
     $t = Get-ScheduledTask -TaskPath $Path -TaskName $Name -ErrorAction SilentlyContinue
     if (-not $t) { return }
@@ -710,7 +578,6 @@ function Disable-Task { param([string]$Path,[string]$Name)
     } catch { Write-Line "TASK could not disable $Name" 'WARN' }
 }
 
-# The all-users package list takes a second or more to enumerate. Ask once per run, not once per app.
 $script:AppxAll = $null
 $script:ProvCache = $null
 function Get-AppxAllOnce {
@@ -721,7 +588,7 @@ function Get-AppxAllOnce {
 function Remove-App { param([string]$Pattern)
     $hit = @(Get-AppxAllOnce | Where-Object { $_.Name -like $Pattern })
     if ($hit.Count -eq 0) { $hit = $null }
-    else { $script:AppxAll = @($script:AppxAll | Where-Object { $_.Name -notlike $Pattern }) }   # about to change: later lookups ask Windows again
+    else { $script:AppxAll = @($script:AppxAll | Where-Object { $_.Name -notlike $Pattern }) }
     if ($null -eq $script:ProvCache) { $script:ProvCache = @(); try { $script:ProvCache = @(Get-AppxProvisionedPackage -Online -ErrorAction Stop) } catch {} }
     $prov = $script:ProvCache | Where-Object { $_.DisplayName -like $Pattern }
     if (-not $hit -and -not $prov) { return }
@@ -737,7 +604,6 @@ function Remove-App { param([string]$Pattern)
     foreach ($p in $prov) {
         try { Remove-AppxProvisionedPackage -Online -PackageName $p.PackageName -ErrorAction SilentlyContinue | Out-Null } catch {}
     }
-    # Check it actually went, and try once more per user before believing it.
     $left = @(Get-AppxPackage -AllUsers $Pattern -ErrorAction SilentlyContinue)
     foreach ($pkg in $left) {
         if (-not $pkg.PackageFullName) { continue }
@@ -775,8 +641,8 @@ function Disable-Feature { param([string]$Name)
     } catch { Write-Line "FEAT could not disable $Name" 'WARN' }
 }
 
-# ---- Vanguard compliance check (read-only) ------------------------
-# A battery alone is not proof of a laptop: a desktop on a USB UPS reports one too. The chassis type decides; the battery is the fallback.
+# Vanguard compliance check (read-only)
+# A desktop on a USB UPS reports a battery too, so the chassis type decides and the battery is the fallback.
 function Test-IsLaptop {
     try {
         $types = @(Get-CimOnce Win32_SystemEnclosure -Stop | ForEach-Object { $_.ChassisTypes } | Where-Object { $_ })
@@ -787,10 +653,6 @@ function Test-IsLaptop {
     return $false
 }
 
-# A gaming handheld is a battery PC with needs of its own: the Xbox button, the quick settings and Xbox mode open through
-# Game Bar, the maker's app sets the power limit and maps the controls, the screen is a touch screen and the graphics are
-# integrated. Returns the device's name, or '' when this PC is not one. The makers' model names decide; Windows' own
-# "gaming handheld" marker and the hand-held chassis type only count on a battery PC.
 function Get-HandheldName {
     $cs = $null; try { $cs = Get-CimOnce Win32_ComputerSystem } catch {}
     $csp = $null; try { $csp = Get-CimOnce Win32_ComputerSystemProduct } catch {}
@@ -818,7 +680,6 @@ function Get-HandheldName {
     return ''
 }
 
-# The graphics card that matters: the present adapter with the most dedicated memory, a real card before an integrated one.
 function Get-MainGpu {
     $base = 'HKLM:\SYSTEM\CurrentControlSet\Control\Class\{4d36e968-e325-11ce-bfc1-08002be10318}'
     $present = @(); try { $present = @(Get-CimOnce Win32_VideoController -Stop | Where-Object { $_.Name }) } catch {}
@@ -829,7 +690,7 @@ function Get-MainGpu {
             $k = "{0}\{1:D4}" -f $base, $i
             if (-not (Test-Path $k)) { continue }
             if ("$(Read-DetValLive $k 'DriverDesc')" -ne "$($v.Name)") { continue }
-            $q = Read-DetValLive $k 'HardwareInformation.qwMemorySize'       # the driver's own 64-bit figure
+            $q = Read-DetValLive $k 'HardwareInformation.qwMemorySize'
             if ($q -is [byte[]]) { if ($q.Length -ge 8) { $q = [BitConverter]::ToInt64($q, 0) } else { $q = 0 } }
             try { if ([int64]$q -gt $bytes) { $bytes = [int64]$q } } catch {}
         }
@@ -841,11 +702,7 @@ function Get-MainGpu {
     $best
 }
 
-# Resizable BAR and Above 4G Decoding are BIOS switches Windows cannot read. What it can see is the result:
-# how much of the card's memory the CPU can address at once (Device Manager > Resources shows the same ranges).
-# Memory windows Windows actually gave a device, from its allocated-resource list in the registry. Unlike the WMI
-# class, this includes windows of 4 GB and more (which is exactly what Resizable BAR creates). Returns sizes in bytes,
-# or nothing if the list is missing or does not look right.
+# Windows cannot read the Resizable BAR switch. How much card memory the CPU can address shows the result.
 function Get-AllocatedMemoryRanges { param([string]$PnpId, [byte[]]$Raw)
     $out = @()
     try {
@@ -874,8 +731,6 @@ function Get-AllocatedMemoryRanges { param([string]$PnpId, [byte[]]$Raw)
     return $out
 }
 
-# State: 'on' (a window over 256 MB is mapped), 'off' (the classic 256 MB window is there), 'hidden' (Windows lists no
-# main window at all, which is what the old WMI list shows once the window is 4 GB or more), '' (could not read).
 function Get-RebarState { param($Gpu)
     $r = [pscustomobject]@{ Known = $false; Rebar = $false; Above4G = $false; BarMB = 0; Capable = $false; State = '' }
     if (-not $Gpu) { return $r }
@@ -897,7 +752,7 @@ function Get-RebarState { param($Gpu)
         $r.Known = $true; $r.BarMB = [int]($largest / 1MB)
         if ($largest -gt 256MB) { $r.State = 'on'; $r.Rebar = $true }
         elseif ($largest -ge 128MB -or $exact) { $r.State = 'off' }
-        else { $r.State = 'hidden' }       # WMI list with only the small control windows: the big one is there but too large for this list
+        else { $r.State = 'hidden' }
     }
     if (-not $r.Above4G) { try { if (@(Get-CimInstance Win32_DeviceMemoryAddress -ErrorAction Stop | Where-Object { [uint64]$_.StartingAddress -ge 4GB }).Count -gt 0) { $r.Above4G = $true } } catch {} }
     $r
@@ -933,7 +788,6 @@ function Show-HandheldChecks {
     }
 }
 
-# Integrated graphics have no memory of their own: what Windows shows as video memory is RAM set aside at boot.
 function Show-IgpuChecks { param($Gpu)
     $ram = 0; try { $ram = [math]::Round((Get-CimOnce Win32_ComputerSystem).TotalPhysicalMemory / 1GB, 1) } catch {}
     if ($Gpu.Bytes -gt 0) {
@@ -944,7 +798,6 @@ function Show-IgpuChecks { param($Gpu)
     } else {
         Show-Check 'Graphics memory' 'INFO' "$($Gpu.Name) is integrated: it uses the PC's own memory. How much is set aside is changed in the maker's app or the BIOS (UMA frame buffer), not in Windows."
     }
-    # one socketed module means single-channel memory, which integrated graphics feel more than anything else
     try {
         $mods = @(Get-CimOnce Win32_PhysicalMemory | Where-Object { $_.Capacity })
         $socketed = @($mods | Where-Object { $_.FormFactor -in 8, 12 })
@@ -1003,17 +856,14 @@ function Test-Vanguard {
     Write-Line "Vanguard / anti-cheat compliance (read-only):" 'STEP'
     $fails = 0
 
-    # Windows build (25H2 = 26200) - needed for Vanguard on-demand mode
     $build = [int](Get-CimOnce Win32_OperatingSystem).BuildNumber
     if ($build -ge 26200) { Show-Check 'Windows build' 'PASS' "$build (25H2+, on-demand capable)" }
     else { Show-Check 'Windows build' 'WARN' "$build (works, but on-demand mode needs 25H2)" }
 
-    # Secure Boot
     $sb = $false
     try { $sb = [bool](Confirm-SecureBootUEFI -ErrorAction Stop) } catch { $sb = $false }
     if ($sb) { Show-Check 'Secure Boot' 'PASS' 'on' } else { Show-Check 'Secure Boot' 'FAIL' 'OFF or legacy BIOS (VAN9001/9003)'; $fails++ }
 
-    # TPM 2.0
     $tpmOk = $false; $tpmVer = 'not found'
     try {
         $tpm = Get-CimInstance -Namespace 'root\cimv2\Security\MicrosoftTpm' -ClassName Win32_Tpm -ErrorAction Stop
@@ -1021,7 +871,6 @@ function Test-Vanguard {
     } catch {}
     if ($tpmOk) { Show-Check 'TPM 2.0' 'PASS' $tpmVer } else { Show-Check 'TPM 2.0' 'FAIL' "$tpmVer (VAN9001/9090)"; $fails++ }
 
-    # VBS + HVCI (Memory Integrity) + DMA
     $vbs = $false; $hvci = $false; $dma = $false
     try {
         $dg = Get-CimInstance -Namespace 'root\Microsoft\Windows\DeviceGuard' -ClassName Win32_DeviceGuard -ErrorAction Stop
@@ -1040,7 +889,6 @@ function Test-Vanguard {
     if ($bcd -match '(?im)^nointegritychecks\s+Yes') { Show-Check 'Driver signature checks' 'FAIL' 'DISABLED - run: bcdedit /set nointegritychecks off'; $fails++ } else { Show-Check 'Driver signature checks' 'PASS' 'enforced' }
     if ($bcd -match '(?im)^hypervisorlaunchtype\s+Off') { Show-Check 'Hypervisor launch' 'WARN' 'off - VBS/HVCI cannot run' } else { Show-Check 'Hypervisor launch' 'PASS' 'default' }
 
-    # Exploit Protection system defaults (VAN9002)
     try {
         $m = Get-ProcessMitigation -System -ErrorAction Stop
         $off = @()
@@ -1054,7 +902,6 @@ function Test-Vanguard {
         else { Show-Check 'Exploit Protection' 'PASS' 'system defaults intact' }
     } catch { Show-Check 'Exploit Protection' 'INFO' 'could not query' }
 
-    # Vanguard services
     foreach ($s in 'vgc','vgk') {
         $key = "HKLM:\SYSTEM\CurrentControlSet\Services\$s"
         if (-not (Test-Path $key)) { Show-Check "Vanguard $s" 'INFO' 'not installed'; continue }
@@ -1067,8 +914,7 @@ function Test-Vanguard {
     return $fails
 }
 
-# ---- Rig check (read-only) ----------------------------------------
-# The settings that move FPS and input lag far more than any registry value.
+# Rig check (read-only)
 function Show-RigCheck {
     Write-Line "Rig check (read-only):" 'STEP'
 
@@ -1100,7 +946,6 @@ function Show-RigCheck {
 
     try { Show-HandheldChecks } catch {}
 
-    # Graphics card: which port the monitor is on, how the slot is running, and Resizable BAR
     $mainGpu = $null; try { $mainGpu = Get-MainGpu } catch {}
     if ($mainGpu -and $mainGpu.Integrated) { try { Show-IgpuChecks $mainGpu } catch {} }
     if ($mainGpu -and -not $mainGpu.Integrated) {
@@ -1129,7 +974,6 @@ function Show-RigCheck {
         try { [void](Show-RebarChecks $mainGpu) } catch {}
     }
 
-    # Monitor actually running at its refresh rate?
     try {
         foreach ($v in @(Get-CimOnce Win32_VideoController -Stop)) {
             if (-not $v.CurrentRefreshRate) { continue }
@@ -1140,7 +984,6 @@ function Show-RigCheck {
         }
     } catch { Show-Check 'Display refresh' 'INFO' 'could not query' }
 
-    # RAM: two sticks, and not stuck at the default (non-XMP/EXPO) speed?
     try {
         $dimms = @(Get-CimOnce Win32_PhysicalMemory -Stop)
         if ($dimms.Count -gt 0) {
@@ -1155,35 +998,29 @@ function Show-RigCheck {
         }
     } catch { Show-Check 'RAM' 'INFO' 'could not query' }
 
-    # Mouse acceleration
     $ms = $null
     try { $ms = (Get-ItemProperty -Path 'HKCU:\Control Panel\Mouse' -Name MouseSpeed -ErrorAction Stop).MouseSpeed } catch {}
     if ("$ms" -eq '0') { Show-Check 'Mouse acceleration' 'PASS' 'off' }
     else { Show-Check 'Mouse acceleration' 'WARN' 'ON (fixed by Frame-time tweaks, Performance page)' }
 
-    # Game Mode (absent value = on)
     $gm = $null
     try { $gm = (Get-ItemProperty -Path 'HKCU:\Software\Microsoft\GameBar' -Name AutoGameModeEnabled -ErrorAction Stop).AutoGameModeEnabled } catch {}
     if ($gm -eq 0) { Show-Check 'Game Mode' 'WARN' 'OFF (fixed by Frame-time tweaks, Performance page)' } else { Show-Check 'Game Mode' 'PASS' 'on' }
 
-    # Fast Startup
     $fs = $null
     try { $fs = (Get-ItemProperty -Path 'HKLM:\SYSTEM\CurrentControlSet\Control\Session Manager\Power' -Name HiberbootEnabled -ErrorAction Stop).HiberbootEnabled } catch {}
     if ($fs -eq 1) { Show-Check 'Fast Startup' 'WARN' 'on - boots are not clean (fixed by Frame-time tweaks, Performance page)' } else { Show-Check 'Fast Startup' 'PASS' 'off' }
 
-    # GPU scheduling: informational, neither setting is universally better
     $hags = $null
     try { $hags = (Get-ItemProperty -Path 'HKLM:\SYSTEM\CurrentControlSet\Control\GraphicsDrivers' -Name HwSchMode -ErrorAction Stop).HwSchMode } catch {}
     if ($hags -eq 2) { Show-Check 'GPU scheduling (HAGS)' 'INFO' 'on' } elseif ($hags -eq 1) { Show-Check 'GPU scheduling (HAGS)' 'INFO' 'off' }
 
-    # Memory compression: informational
     $mc = $null
     try { $mc = (Get-MMAgent -ErrorAction Stop).MemoryCompression } catch {}
     if ($mc -eq $true) { Show-Check 'Memory compression' 'INFO' 'on' }
     elseif ($mc -eq $false) { Show-Check 'Memory compression' 'INFO' 'off' }
     else { Show-Check 'Memory compression' 'INFO' 'off (SysMain is not running)' }
 
-    # BitLocker on the system drive: software encryption taxes every read and write
     try {
         $bl = Get-CimInstance -Namespace 'root/CIMV2/Security/MicrosoftVolumeEncryption' -ClassName Win32_EncryptableVolume -ErrorAction Stop |
               Where-Object { "$($_.DriveLetter)" -eq "$env:SystemDrive" } | Select-Object -First 1
@@ -1191,7 +1028,6 @@ function Show-RigCheck {
         elseif ("$($bl.EncryptionMethod)" -eq '5') { Show-Check 'Drive encryption' 'PASS' 'hardware-encrypted by the SSD itself (no CPU cost)' }
         else { Show-Check 'Drive encryption' 'WARN' 'system drive uses software BitLocker, which costs SSD speed (worst on random reads). Keep it if this PC could be stolen; otherwise Settings > Privacy & security > Device encryption' }
     } catch {
-        # the BitLocker WMI provider did not answer: ask the shell, which reads the same state another way
         $prot = $null
         try { $prot = (New-Object -ComObject Shell.Application).NameSpace("$env:SystemDrive\").Self.ExtendedProperty('System.Volume.BitLockerProtection') } catch {}
         if ("$prot" -eq '2') { Show-Check 'Drive encryption' 'PASS' 'system drive is not BitLocker-encrypted' }
@@ -1199,7 +1035,6 @@ function Show-RigCheck {
         else { Show-Check 'Drive encryption' 'INFO' 'could not query' }
     }
 
-    # GPU driver age
     try {
         foreach ($v in @(Get-CimOnce Win32_VideoController -Stop)) {
             if (-not $v.DriverDate -or "$($v.PNPDeviceID)" -notlike 'PCI\*') { continue }
@@ -1210,7 +1045,6 @@ function Show-RigCheck {
         }
     } catch {}
 
-    # What starts with Windows (enabled entries only)
     try {
         $starts = New-Object System.Collections.ArrayList
         $runKeys = @(
@@ -1224,7 +1058,7 @@ function Show-RigCheck {
             foreach ($pr in $item.PSObject.Properties) {
                 if ($pr.Name -like 'PS*' -or $pr.Name -eq '(default)') { continue }
                 $state = $null; try { $state = (Get-ItemProperty -Path $rk[1] -Name $pr.Name -ErrorAction Stop).($pr.Name) } catch {}
-                if ($state -is [byte[]] -and $state.Length -gt 0 -and ($state[0] % 2) -eq 1) { continue }   # odd first byte = switched off
+                if ($state -is [byte[]] -and $state.Length -gt 0 -and ($state[0] % 2) -eq 1) { continue }
                 if ($starts -notcontains $pr.Name) { [void]$starts.Add($pr.Name) }
             }
         }
@@ -1234,7 +1068,6 @@ function Show-RigCheck {
         else { Show-Check 'Startup apps' 'PASS' 'none found in the Run keys' }
     } catch {}
 
-    # System drive: room to breathe, and nothing reporting unhealthy
     try {
         $sd = Get-CimInstance Win32_LogicalDisk -Filter "DeviceID='$env:SystemDrive'" -ErrorAction Stop | Select-Object -First 1
         if ($sd -and $sd.Size) {
@@ -1257,7 +1090,6 @@ function Show-RigCheck {
         elseif ($pf.Count -gt 0 -or "$($csys.AutomaticManagedPagefile)" -eq 'True') { Show-Check 'Page file' 'PASS' 'present' }
     } catch {}
 
-    # Programs that start through a scheduled task at sign-in (they don't show in the normal startup list)
     try {
         $lt = @(Get-ScheduledTask -ErrorAction Stop | Where-Object {
             "$($_.TaskPath)" -notlike '\Microsoft\*' -and "$($_.State)" -ne 'Disabled' -and
@@ -1268,7 +1100,6 @@ function Show-RigCheck {
         }
     } catch {}
 
-    # Who is holding the RAM right now (grouped by program)
     try {
         $groups = @(Get-Process -ErrorAction Stop | Where-Object { $_.ProcessName } | Group-Object ProcessName | ForEach-Object {
             [pscustomobject]@{ Name = $_.Name; Count = $_.Count; MB = [math]::Round((($_.Group | Measure-Object WorkingSet64 -Sum).Sum) / 1MB) } })
@@ -1279,7 +1110,6 @@ function Show-RigCheck {
         }
     } catch {}
 
-    # Game Bar: say plainly whether it is still installed (Windows and the Xbox app can put it back).
     try {
         $gbar = @(Get-AppxPackage -Name 'Microsoft.XboxGamingOverlay' -ErrorAction Stop)
         if ($cpu.DualCcd) { if ($gbar.Count -gt 0) { Show-Check 'Game Bar' 'PASS' 'installed, as two-CCD Ryzen steering needs it' } else { Show-Check 'Game Bar' 'WARN' 'missing. Two-CCD Ryzen needs it to steer games onto the right cores: reinstall it from the Microsoft Store' } }
@@ -1287,7 +1117,6 @@ function Show-RigCheck {
         else { Show-Check 'Game Bar' 'PASS' 'not installed' }
     } catch {}
 
-    # Vendor control suites running right now. Each polls hardware in the background; some are known stutter sources.
     try {
         $suites = [ordered]@{
             'Armoury Crate' = '^(ArmouryCrate|ArmourySocketServer|ArmourySwAgent|LightingService|AsusCertService)'
@@ -1330,7 +1159,6 @@ function Show-RigCheck {
         }
     } catch {}
 
-    # Firmware pulling the CPU's speed down (event 37): heat, or a power limit.
     try {
         $thr = @(Get-WinEvent -FilterHashtable @{ LogName = 'System'; ProviderName = 'Microsoft-Windows-Kernel-Processor-Power'; Id = 37; StartTime = (Get-Date).AddDays(-7) } -ErrorAction SilentlyContinue)
         $times = @($thr | ForEach-Object { $_.TimeCreated.ToString('yyyyMMddHHmm') } | Select-Object -Unique).Count
@@ -1339,7 +1167,6 @@ function Show-RigCheck {
         else { Show-Check 'CPU throttling' 'PASS' 'no firmware speed limiting logged in 7 days' }
     } catch {}
 
-    # How long the last boot took (Windows records it itself) and how long the PC has been up.
     try {
         $ev = @(Get-WinEvent -LogName 'Microsoft-Windows-Diagnostics-Performance/Operational' -FilterXPath '*[System[EventID=100]]' -MaxEvents 1 -ErrorAction Stop)[0]
         $ms = 0; try { $ms = [int64]([xml]$ev.ToXml()).Event.EventData.Data.Where({ $_.Name -eq 'BootTime' })[0].'#text' } catch {}
@@ -1356,7 +1183,6 @@ function Show-RigCheck {
         else { Show-Check 'Uptime' 'PASS' ("{0:N0} h since the last restart" -f [math]::Floor($up.TotalHours)) }
     } catch {}
 
-    # Wired link that negotiated below gigabit is nearly always a bad cable or port.
     try {
         foreach ($a in @(Get-NetAdapter -Physical -ErrorAction Stop | Where-Object { $_.Status -eq 'Up' })) {
             $bps = 0; try { $bps = [int64]$a.ReceiveLinkSpeed } catch {}
@@ -1371,7 +1197,6 @@ function Show-RigCheck {
         }
     } catch {}
 
-    # A restart Windows itself is waiting for (updates, renamed files).
     try {
         $why = @()
         if (Test-Path 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\WindowsUpdate\Auto Update\RebootRequired') { $why += 'Windows Update' }
@@ -1382,22 +1207,20 @@ function Show-RigCheck {
     Write-Line "  Not checkable from here, but bigger than everything above: Reflex in-game and your mouse polling rate." 'INFO'
 }
 
-# ==================================================================
-#  Entry
-# ==================================================================
+# Entry
 if (-not (Test-Admin)) {
     Write-Host "This needs an ELEVATED PowerShell. Right-click > Run as administrator." -ForegroundColor Red
     exit 1
 }
 $oldData = "$env:ProgramData\EtherealTweaks"
 if (-not $PSBoundParameters.ContainsKey('LogDir') -and $env:ProgramData -and (Test-Path -LiteralPath $oldData) -and -not (Test-Path -LiteralPath $LogDir)) {
-    try { Move-Item -LiteralPath $oldData -Destination $LogDir -Force -ErrorAction Stop } catch {}   # keep earlier undo journals and logs
+    try { Move-Item -LiteralPath $oldData -Destination $LogDir -Force -ErrorAction Stop } catch {}
 }
 New-Item -ItemType Directory -Path $LogDir -Force | Out-Null
 $script:LogDir  = $LogDir
 $script:LogFile = Join-Path $LogDir ("run-{0}.log" -f (Get-Date -Format 'yyyyMMdd-HHmmss'))
 
-Write-Line "Event Horizon engine v20 starting. DryRun=$DryRun Minimal=$Minimal" 'STEP'
+Write-Line "Event Horizon engine v21 starting. DryRun=$DryRun Minimal=$Minimal" 'STEP'
 Write-Line ("Shell: Windows PowerShell {0}, {1}-bit" -f $PSVersionTable.PSVersion, $(if ([Environment]::Is64BitProcess) { 64 } else { 32 })) 'INFO'
 if ([Environment]::Is64BitOperatingSystem -and -not [Environment]::Is64BitProcess) { Write-Line "Running in 32-bit PowerShell on 64-bit Windows: system-wide settings will NOT take effect. Start the app normally; do not run this script from a 32-bit shell." 'WARN' }
 $os = Get-CimOnce Win32_OperatingSystem
@@ -1405,9 +1228,7 @@ $cpu = Get-CpuInfo
 Write-Line ("OS: {0}  Build {1}" -f $os.Caption, $os.BuildNumber) 'INFO'
 Write-Line ("CPU: {0}" -f $cpu.Name) 'INFO'
 
-# Memory guard. SysMain hosts memory compression; on small-RAM or hard-disk PCs both
-# earn their keep, so the -Minimal preset leaves them alone there. A switch the user
-# typed themselves always wins.
+# Small-RAM and hard-disk PCs need SysMain and memory compression, so -Minimal leaves them alone there.
 $ramGb = 0
 try { $ramGb = [math]::Round((Get-CimOnce Win32_ComputerSystem).TotalPhysicalMemory / 1GB, 1) } catch {}
 $sysHdd = Test-SystemDiskIsHdd
@@ -1421,18 +1242,14 @@ if ((($ramGb -gt 0 -and $ramGb -lt 15) -or $sysHdd) -and $LeanServices) {
     if ($kept.Count -gt 0) { Write-Line ("Under 16 GB RAM or a hard-disk system drive: keeping " + ($kept -join ' and ') + ".") 'WARN' }
 }
 
-# Game Bar decision (see Get-CpuInfo)
-# Game Bar is left alone unless -NoGameBar asks for it to go. Bloat removal on its own no longer takes it.
+# Game Bar goes only when -NoGameBar asks for it. Removing bloat apps does not take it.
 $keepGameBar = -not [bool]$NoGameBar
 if ($cpu.DualCcd -and -not $ForceGameBarRemoval) {
     if ($NoGameBar) { Write-Line "Dual-CCD Ryzen detected: Xbox Game Bar stays (AMD core parking needs it), so Game Bar off was skipped." 'WARN' }
     $keepGameBar = $true
 }
 
-# ------------------------------------------------------------------
-#  Individual registry tweaks (-RegTweaks 'id,id,...'). Shared by apply and -Detect.
-#  Each entry: Path, Name, Value, Type. 'DX:' entries are merged into the DirectX settings string.
-# ------------------------------------------------------------------
+# Single registry tweaks, for -RegTweaks and -Detect
 $script:RegTable = [ordered]@{
     gamedvr       = @(@('HKCU:\System\GameConfigStore','GameDVR_Enabled',0,'DWord'),
                       @('HKCU:\Software\Microsoft\Windows\CurrentVersion\GameDVR','AppCaptureEnabled',0,'DWord'),
@@ -1490,9 +1307,25 @@ $script:RegTable = [ordered]@{
     snapbar       = @(@('HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced','EnableSnapBar',0,'DWord'),
                       @('HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced','EnableSnapAssistFlyout',0,'DWord'))
     droptray      = @(,@('HKCU:\Software\Microsoft\Windows\CurrentVersion\CDP','DragTrayEnabled',0,'DWord'))
+    ctxshare      = @(@('HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Shell Extensions\Blocked','{e2bf9676-5f8f-435c-97eb-11607a5bedf7}','','String'),
+                  @('HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Shell Extensions\Blocked','{f81e9010-6ea4-11ce-a7ff-00aa003ca9f6}','','String'),
+                  @('HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Shell Extensions\Blocked','{596AB062-B4D2-4215-9F74-E9109B0A8153}','','String'),
+                  @('HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Shell Extensions\Blocked','{7AD84985-87B4-4a16-BE58-8B72A5B390F7}','','String'),
+                  @('HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Shell Extensions\Blocked','{1d27f844-3a1f-4410-85ac-14651078412d}','','String'))
+    ctxapps       = @(@('HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Shell Extensions\Blocked','{CB3B0003-8088-4EDE-8769-8B354AB2FF8C}','','String'),
+                  @('HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Shell Extensions\Blocked','{CA6CC9F1-867A-481E-951E-A28C5E4F01EA}','','String'),
+                  @('HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Shell Extensions\Blocked','{BFE0E2A4-C70C-4AD7-AC3D-10D1ECEBB5B4}','','String'),
+                  @('HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Shell Extensions\Blocked','{2430F218-B743-4FD6-97BF-5C76541B4AE9}','','String'),
+                  @('HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Shell Extensions\Blocked','{8AB635F8-9A67-4698-AB99-784AD929F3B4}','','String'),
+                  @('HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Shell Extensions\Blocked','{8BCF599D-B158-450F-B4C2-430932F2AF2F}','','String'))
+    nevercombine  = @(@('HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced','TaskbarGlomLevel',2,'DWord'),
+                      @('HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced','MMTaskbarGlomLevel',2,'DWord'))
+    settingshome  = @(,@('HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\Explorer','SettingsPageVisibility','hide:home','String'))
+    wallquality   = @(,@('HKCU:\Control Panel\Desktop','JPEGImportQuality',100,'DWord'))
+    numlock       = @(@('HKCU:\Control Panel\Keyboard','InitialKeyboardIndicators','2','String'),
+                      @('Registry::HKEY_USERS\.DEFAULT\Control Panel\Keyboard','InitialKeyboardIndicators','2147483650','String'))
+    verbosestatus = @(,@('HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\System','VerboseStatus',1,'DWord'))
 }
-# Entries of one tweak that apply on THIS PC. On Ryzen CPUs that steer games through
-# Game Bar, the machine-wide Game DVR policy is left alone so game detection keeps working.
 function Get-RegEntries([string]$Id) {
     $list = @($script:RegTable[$Id])
     if ($Id -eq 'gamedvr' -and $cpu.DualCcd) { $list = @($list | Where-Object { $_[0] -notlike '*\Policies\*' }) }
@@ -1512,8 +1345,6 @@ function Remove-DxSetting([string]$Name) {
     $new = ''; if ($parts.Count -gt 0) { $new = ($parts -join ';') + ';' }
     Set-Reg -Path $script:DxKey -Name 'DirectXUserGlobalSettings' -Value $new -Type String
 }
-# What Windows ships for values that exist on a stock install. Reverting writes these back;
-# anything not listed here does not exist by default, so reverting deletes it.
 $script:RegDefaults = @{
     'HKCU:\Control Panel\Mouse::MouseSpeed'       = @('1','String')
     'HKCU:\Control Panel\Mouse::MouseThreshold1'  = @('6','String')
@@ -1522,6 +1353,8 @@ $script:RegDefaults = @{
     'HKCU:\Control Panel\Mouse::MouseHoverTime'   = @('400','String')
     'HKCU:\Control Panel\Keyboard::KeyboardDelay' = @('1','String')
     'HKCU:\Control Panel\Keyboard::KeyboardSpeed' = @('31','String')
+    'HKCU:\Control Panel\Keyboard::InitialKeyboardIndicators' = @('0','String')
+    'Registry::HKEY_USERS\.DEFAULT\Control Panel\Keyboard::InitialKeyboardIndicators' = @('2147483648','String')
     'HKCU:\Control Panel\Desktop::MenuShowDelay'  = @('400','String')
     'HKCU:\Control Panel\Accessibility\StickyKeys::Flags'        = @('510','String')
     'HKCU:\Control Panel\Accessibility\Keyboard Response::Flags' = @('126','String')
@@ -1549,6 +1382,7 @@ function Test-RegTweak([string]$Id) {
         if ($e[3] -eq 'DX') { if ((Get-DxString) -notmatch "(^|;)$($e[1])=$($e[2])(;|$)") { return $false }; continue }
         $v = $null; try { $v = (Get-ItemProperty -Path $e[0] -Name $e[1] -ErrorAction Stop).($e[1]) } catch {}
         if ($null -eq $v) { return $false }
+        if ($e[0] -like '*\Shell Extensions\Blocked') { continue }
         $want = $e[2]; if ($e[3] -eq 'DWord' -and [int64]$want -eq -1) { if ([int64]$v -ne -1 -and [int64]$v -ne 4294967295) { return $false }; continue }
         if ("$v" -ne "$want") { return $false }
     }
@@ -1585,7 +1419,6 @@ function Get-NvidiaClassKeys {
     return ,$out
 }
 function Get-UpdaterTasks {
-    # Updater tasks from other vendors, outside \Microsoft\. Matched by the names those vendors use.
     $rx = '^(GoogleUpdate|GoogleUpdater|BraveSoftwareUpdate|BraveUpdate|Opera( GX)? scheduled (assistant )?Autoupdate|Adobe Acrobat Update|AdobeGCInvoker|AdobeAAMUpdater|DropboxUpdate|OneDrive Standalone Update|CCleaner(Skip)?Update|CCleaner Update|Overwolf Updater|MicrosoftOfficeUpdate|Vivaldi ?Update|ZoomUpdate|TeamViewer.*Update|Discord.*Update)'
     $out = @()
     try { $out = @(Get-ScheduledTask -ErrorAction Stop | Where-Object { "$($_.TaskPath)" -notlike '\Microsoft\*' -and "$($_.TaskName)" -match $rx }) } catch {}
@@ -1601,6 +1434,291 @@ function Get-TcpInterfaceKeys {
     return ,$out
 }
 function Read-DetValLive([string]$Path,[string]$Name) { try { (Get-ItemProperty -Path $Path -Name $Name -ErrorAction Stop).$Name } catch { $null } }
+
+# Parts of Windows, for -RemoveParts
+$script:PartMark = 'HKLM:\SOFTWARE\EventHorizon\Parts'
+$script:PartTable = [ordered]@{
+    xboxapp        = @{ title = 'Xbox app';                 app = @('Microsoft.GamingApp','Microsoft.XboxApp') }
+    gamingservices = @{ title = 'Gaming Services';          app = @('Microsoft.GamingServices') }
+    xboxid         = @{ title = 'Xbox sign-in';             app = @('Microsoft.XboxIdentityProvider') }
+    xboxtcui       = @{ title = 'Xbox friends windows';     app = @('Microsoft.Xbox.TCUI') }
+    xboxsvc        = @{ title = 'Xbox services';            svc = @('XblAuthManager','XblGameSave','XboxNetApiSvc','XboxGipSvc') }
+    photos         = @{ title = 'Photos';                   app = @('Microsoft.Windows.Photos') }
+    paint          = @{ title = 'Paint';                    app = @('Microsoft.Paint') }
+    notepad        = @{ title = 'New Notepad';              app = @('Microsoft.WindowsNotepad') }
+    snip           = @{ title = 'Snipping Tool';            app = @('Microsoft.ScreenSketch') }
+    terminal       = @{ title = 'Windows Terminal';         app = @('Microsoft.WindowsTerminal') }
+    calc           = @{ title = 'Calculator';               app = @('Microsoft.WindowsCalculator') }
+    codecs         = @{ title = 'Store codecs';             app = @('Microsoft.HEIFImageExtension','Microsoft.HEVCVideoExtension','Microsoft.WebpImageExtension','Microsoft.VP9VideoExtensions','Microsoft.AV1VideoExtension','Microsoft.AVCEncoderVideoExtension','Microsoft.WebMediaExtensions','Microsoft.RawImageExtension','Microsoft.MPEG2VideoExtension') }
+    promos         = @{ title = 'Promoted Store apps';      app = @('7EE7776C.LinkedInforWindows','king.com.*','Facebook.*','*.Facebook','BytedancePte.Ltd.TikTok','Disney.37853FC22B2CE','AmazonVideo.PrimeVideo','4DF9E0F8.Netflix','*.ESPNInc*','*.DuolingoInc*','D5EA27B7.Duolingo-LearnLanguagesforFree','AdobeSystemsIncorporated.AdobePhotoshopExpress','*.HuluLLC*','*.PicsArt*','*.TwitterInc*','9E2F88E3.Twitter') }
+    store          = @{ title = 'Microsoft Store';          app = @('Microsoft.WindowsStore','Microsoft.StorePurchaseApp') }
+    healthtools    = @{ title = 'Update nags';              custom = $true }
+    rdc            = @{ title = 'Remote Desktop Connection'; custom = $true }
+    openssh        = @{ title = 'OpenSSH client';           cap = @('OpenSSH.Client~*');              back = @('OpenSSH.Client~~~~0.0.1.0') }
+    printmgmt      = @{ title = 'Print Management console'; cap = @('Print.Management.Console~*');    back = @('Print.Management.Console~~~~0.0.1.0') }
+    vbscript       = @{ title = 'VBScript';                 cap = @('VBSCRIPT~*');                    back = @('VBSCRIPT~~~~') }
+    iemode         = @{ title = 'Internet Explorer mode';   cap = @('Browser.InternetExplorer~*');    back = @('Browser.InternetExplorer~~~~0.0.11.0') }
+    helloface      = @{ title = 'Windows Hello Face';       cap = @('Hello.Face*');                   back = @('Hello.Face.20134~~~~0.0.1.0') }
+    handwriting    = @{ title = 'Handwriting recognition';  cap = @('Language.Handwriting~*');        lang = 'Language.Handwriting' }
+    ocr            = @{ title = 'Text recognition (OCR)';   cap = @('Language.OCR~*');                lang = 'Language.OCR' }
+    speech         = @{ title = 'Speech recognition';       cap = @('Language.Speech~*');             lang = 'Language.Speech' }
+    tts            = @{ title = 'Text-to-speech voices';    cap = @('Language.TextToSpeech~*');       lang = 'Language.TextToSpeech' }
+    onesync        = @{ title = 'Mail and calendar sync';   cap = @('OneCoreUAP.OneSync~*');          back = @('OneCoreUAP.OneSync~~~~0.0.1.0') }
+    wordpad        = @{ title = 'WordPad';                  cap = @('Microsoft.Windows.WordPad~*');   back = @('Microsoft.Windows.WordPad~~~~0.0.1.0') }
+    wmic           = @{ title = 'WMIC';                     cap = @('WMIC~*');                        back = @('WMIC~~~~') }
+    xpsviewer      = @{ title = 'XPS Viewer';               cap = @('XPS.Viewer~*');                  back = @('XPS.Viewer~~~~0.0.1.0') }
+    wifidrivers    = @{ title = 'Wi-Fi drivers for other hardware';    cap = @('Microsoft.Windows.Wifi.Client.*');     filter = 'net' }
+    landrivers     = @{ title = 'Network drivers for other hardware';  cap = @('Microsoft.Windows.Ethernet.Client.*'); filter = 'net' }
+    otherlang      = @{ title = 'Extras for languages you do not use'; cap = @('Language.*');                          filter = 'lang' }
+    smb1           = @{ title = 'SMB 1.0';                  feat = @('SMB1Protocol-Client','SMB1Protocol-Server','SMB1Protocol-Deprecation','SMB1Protocol') }
+    smbdirect      = @{ title = 'SMB Direct';               feat = @('SmbDirect') }
+    pdfprinter     = @{ title = 'Print to PDF';             feat = @('Printing-PrintToPDFServices-Features') }
+    webprint       = @{ title = 'Internet printing';        feat = @('Printing-Foundation-InternetPrinting-Client','Printing-Foundation-LPDPrintService','Printing-Foundation-LPRPortMonitor') }
+    wcf            = @{ title = 'WCF port sharing';         feat = @('WCF-TCP-PortSharing45') }
+    recall         = @{ title = 'Recall';                   feat = @('Recall') }
+    wsl            = @{ title = 'Linux subsystem (WSL)';    feat = @('Microsoft-Windows-Subsystem-Linux'); app = @('MicrosoftCorporationII.WindowsSubsystemForLinux') }
+    hyperv         = @{ title = 'Hyper-V and Sandbox';      feat = @('Containers-DisposableClientVM','Microsoft-Hyper-V-All','HypervisorPlatform','VirtualMachinePlatform','Containers') }
+    netfx3         = @{ title = '.NET Framework 3.5';       feat = @('NetFx3') }
+}
+$script:StoreIds = @{
+    'Microsoft.GamingApp' = '9MV0B5HZVK9Z'; 'Microsoft.GamingServices' = '9MWPM2CQNLHN'; 'Microsoft.XboxIdentityProvider' = '9WZDNCRD1HKW'; 'Microsoft.Xbox.TCUI' = '9NKNC0LD5NN6'
+    'Microsoft.Windows.Photos' = '9WZDNCRFJBH4'; 'Microsoft.Paint' = '9PCFS5B6T72H'; 'Microsoft.WindowsNotepad' = '9MSMLRH6LZF3'; 'Microsoft.ScreenSketch' = '9MZ95KL8MR0L'
+    'Microsoft.WindowsTerminal' = '9N0DX20HK701'; 'Microsoft.WindowsCalculator' = '9WZDNCRFHVN5'; 'Microsoft.HEIFImageExtension' = '9PMMSR1CGPWG'; 'Microsoft.HEVCVideoExtension' = '9N4WGH0Z6VHQ'
+    'Microsoft.WebpImageExtension' = '9PG2DK419DRG'; 'Microsoft.VP9VideoExtensions' = '9N4D0MSMP0PT'; 'Microsoft.AV1VideoExtension' = '9MVZQVXJBQ9V'; 'Microsoft.WebMediaExtensions' = '9N5TDP8VCMHS'
+    'Microsoft.RawImageExtension' = '9NCTDW2W1BH8'; 'Microsoft.MPEG2VideoExtension' = '9N95Q1ZZPMH4'; 'MicrosoftCorporationII.WindowsSubsystemForLinux' = '9P9TQF7MRM4R'
+}
+$script:CapAll = $null; $script:FeatAll = $null; $script:CapFail = $false; $script:FeatFail = $false
+function Get-CapAllOnce {
+    if ($null -eq $script:CapAll -and -not $script:CapFail) { try { $script:CapAll = @(Get-WindowsCapability -Online -LimitAccess -ErrorAction Stop) } catch { $script:CapFail = $true } }
+    return $script:CapAll
+}
+function Get-FeatAllOnce {
+    if ($null -eq $script:FeatAll -and -not $script:FeatFail) { try { $script:FeatAll = @(Get-WindowsOptionalFeature -Online -ErrorAction Stop) } catch { $script:FeatFail = $true } }
+    return $script:FeatAll
+}
+$script:NetMakers = $null; $script:NetMakersRead = $false
+function Get-NetMakersOnce {
+    if ($script:NetMakersRead) { return $script:NetMakers }
+    $script:NetMakersRead = $true
+    try {
+        $out = @()
+        $devs = @(Get-CimInstance Win32_PnPEntity -Filter "PNPClass='Net'" -ErrorAction Stop | Where-Object { "$($_.PNPDeviceID)" -match '^(PCI|USB)\\' })
+        if ($devs.Count -eq 0) { return $null }
+        foreach ($d in $devs) {
+            $who = switch -Regex ("$($d.PNPDeviceID) $($d.Name)") {
+                'VEN_8086|VID_8087|(?i)\bIntel\b' { 'Intel'; break }
+                'VEN_10EC|VID_0BDA|(?i)Realtek' { 'Realtek'; break }
+                'VEN_14C3|VEN_1814|VID_0E8D|VID_148F|(?i)MediaTek|Ralink' { 'Mediatek|Ralink'; break }
+                'VEN_168C|VEN_17CB|VEN_1969|VID_0CF3|(?i)Qualcomm|Atheros|Killer' { 'Qualcomm|Atheros'; break }
+                'VEN_14E4|VID_0A5C|(?i)Broadcom' { 'Broadcom'; break }
+                'VEN_11AB|VEN_1B4B|(?i)Marvell' { 'Marvel'; break }
+                'VEN_1D6A|(?i)Aquantia|AQtion' { 'Aquantia|Marvel'; break }
+                'VEN_15AD|(?i)VMware' { 'Vmware'; break }
+                '^USB\\.*(RNDIS|NCM|Phone|Bluetooth)' { ''; break }
+                default { $null }
+            }
+            if ($null -eq $who) { return $null }
+            if ($who) { $out += $who }
+        }
+        $script:NetMakers = @($out | Select-Object -Unique)
+    } catch { $script:NetMakers = $null }
+    return $script:NetMakers
+}
+$script:LangKeep = $null
+function Get-LangKeepOnce {
+    if ($null -ne $script:LangKeep) { return $script:LangKeep }
+    $l = @()
+    try { $l += (Get-UICulture).Name } catch {}
+    try { $l += [Globalization.CultureInfo]::InstalledUICulture.Name } catch {}
+    try { $l += (Get-WinSystemLocale -ErrorAction Stop).Name } catch {}
+    try { $l += @(Get-WinUserLanguageList -ErrorAction Stop | ForEach-Object { "$($_.LanguageTag)" }) } catch { $l = @() }
+    $script:LangKeep = @($l | Where-Object { $_ } | Select-Object -Unique)
+    return $script:LangKeep
+}
+function Get-PartCaps([string]$Id) {
+    $p = $script:PartTable[$Id]; if (-not $p.cap) { return @() }
+    $all = Get-CapAllOnce; if ($null -eq $all) { return @() }
+    $hit = @($all | Where-Object { "$($_.State)" -eq 'Installed' } | Where-Object { $n = "$($_.Name)"; @($p.cap | Where-Object { $n -like $_ }).Count -gt 0 } | ForEach-Object { "$($_.Name)" })
+    if ($p.filter -eq 'net') {
+        $mk = Get-NetMakersOnce; if ($null -eq $mk) { return @() }
+        foreach ($m in $mk) { $hit = @($hit | Where-Object { $_ -notmatch "(?i)\.Client\.($m)" }) }
+    }
+    if ($p.filter -eq 'lang') {
+        $keep = Get-LangKeepOnce; if ($keep.Count -eq 0) { return @() }
+        $hit = @($hit | Where-Object { $tag = ("$_" -split '~')[3]; $tag -and $tag -notlike 'und-*' -and $keep -notcontains $tag })
+    }
+    return @($hit)
+}
+function Get-PartApps([string]$Id) {
+    $p = $script:PartTable[$Id]; if (-not $p.app) { return @() }
+    return @(Get-AppxAllOnce | Where-Object { -not $_.NonRemovable } | ForEach-Object { "$($_.Name)" } | Where-Object { $n = $_; @($p.app | Where-Object { $n -like $_ }).Count -gt 0 } | Select-Object -Unique)
+}
+function Get-PartFeats([string]$Id) {
+    $p = $script:PartTable[$Id]; if (-not $p.feat) { return @() }
+    $all = Get-FeatAllOnce; if ($null -eq $all) { return @() }
+    return @($p.feat | Where-Object { $n = $_; @($all | Where-Object { "$($_.FeatureName)" -eq $n -and "$($_.State)" -in 'Enabled','EnablePending' }).Count -gt 0 })
+}
+function Get-HealthTools {
+    $out = @()
+    foreach ($root in 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall','HKLM:\SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall') {
+        foreach ($k in (Get-RegSubKeyNames $root)) {
+            if ($k -notmatch "^\{$($script:GuidRx)\}$") { continue }
+            $n = "$(Read-DetValLive "$root\$k" 'DisplayName')"
+            if ($n -match '^(Microsoft Update Health Tools|Windows PC Health Check|Windows 1[01] Installation Assistant|Windows 10 Update Assistant|Update for .*\(KB(4023057|5001716)\).*)$') { $out += [pscustomobject]@{ Guid = $k; Name = $n } }
+        }
+    }
+    return @($out)
+}
+$script:XboxHold = $null
+function Get-XboxHold {
+    if ($null -ne $script:XboxHold) { return $script:XboxHold }
+    $why = ''
+    if (Get-HandheldName) { $why = 'handheld: Xbox mode and the Xbox button use it' }
+    if (-not $why) {
+        $n = 0
+        try {
+            foreach ($d in @(Get-CimOnce Win32_LogicalDisk | Where-Object { "$($_.DriveType)" -eq '3' })) {
+                $dir = "$($d.DeviceID)\XboxGames"
+                if (Test-Path $dir) { $n += @(Get-ChildItem -Path $dir -Directory -ErrorAction SilentlyContinue | Where-Object { $_.Name -ne 'GameSave' }).Count }
+            }
+        } catch {}
+        if ($n -gt 0) { $why = "$n game$(if ($n -eq 1) { '' } else { 's' }) installed through the Xbox app need$(if ($n -eq 1) { 's' } else { '' }) it" }
+        elseif (@(Get-AppxAllOnce | Where-Object { "$($_.Name)" -in 'Microsoft.MinecraftUWP','Microsoft.4297127D64EC6' }).Count -gt 0) { $why = 'Minecraft signs in with it' }
+    }
+    $script:XboxHold = $why
+    return $why
+}
+function Get-PartHold([string]$Id) {
+    switch -Regex ($Id) {
+        '^xbox|^gamingservices$' { return (Get-XboxHold) }
+        '^notepad$' { if (-not (Test-Path "$env:SystemRoot\System32\notepad.exe") -and -not (Test-Path "$env:SystemRoot\notepad.exe")) { return 'the classic Notepad is not on this PC, so there would be none left' } }
+        '^(wifidrivers|landrivers)$' { if ($null -eq (Get-NetMakersOnce)) { return "the maker of a network adapter in this PC was not recognised" } }
+        '^otherlang$' { if ((Get-LangKeepOnce).Count -eq 0) { return 'the languages in use could not be read' } }
+        '^(wsl|hyperv)$' {
+            if (@(Get-RegSubKeyNames 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Lxss' | Where-Object { $_ -match $script:GuidRx }).Count -gt 0) { return 'a Linux distribution is installed' }
+            if ($Id -eq 'hyperv') {
+                if (@(Get-ChildItem -Path "$env:ProgramData\Microsoft\Windows\Hyper-V\Virtual Machines" -Filter '*.vmcx' -ErrorAction SilentlyContinue).Count -gt 0) { return 'a virtual machine is set up' }
+                $s = @(Get-RegSubKeyNames 'HKLM:\SYSTEM\CurrentControlSet\Services' | Where-Object { $_ -match '^(com\.docker\.service|BstHdDrv|BlueStacksDrv|MEmuSVC|LdBoxDrv|NoxDrv)' })
+                if ($s.Count -gt 0) { return 'Docker or an Android emulator is installed' }
+            }
+        }
+    }
+    return ''
+}
+# $true = not on this PC (any more), $false = still here, '?' = cannot be read.
+function Test-PartGone([string]$Id) {
+    $p = $script:PartTable[$Id]; if (-not $p) { return '?' }
+    if ($Id -eq 'healthtools') { return (@(Get-HealthTools).Count -eq 0) }
+    if ($Id -eq 'rdc') { return (-not (Test-Path "$env:SystemRoot\System32\mstsc.exe")) }
+    if ($p.cap -and $null -eq (Get-CapAllOnce)) { return '?' }
+    if ($p.feat -and $null -eq (Get-FeatAllOnce)) { return '?' }
+    if ($p.filter -eq 'net' -and $null -eq (Get-NetMakersOnce)) { return '?' }
+    if ($p.filter -eq 'lang' -and (Get-LangKeepOnce).Count -eq 0) { return '?' }
+    if ((Get-PartApps $Id).Count + (Get-PartCaps $Id).Count + (Get-PartFeats $Id).Count -gt 0) { return $false }
+    foreach ($s in @($p.svc)) {
+        if (-not $s) { continue }
+        $k = "HKLM:\SYSTEM\CurrentControlSet\Services\$s"
+        if ((Test-Path $k) -and "$(Read-DetValLive $k 'Start')" -ne '4') { return $false }
+    }
+    return $true
+}
+function Remove-Part([string]$Id) {
+    $p = $script:PartTable[$Id]
+    $hold = Get-PartHold $Id
+    if ($hold) { Write-Line "PART kept $($p.title): $hold" 'WARN'; return }
+    $noted = New-Object System.Collections.Generic.List[string]
+    $apps = @(Get-PartApps $Id)
+    foreach ($a in $apps) { Remove-App $a }
+    if ($apps.Count -gt 0 -and -not $DryRun) {
+        $script:AppxAll = $null
+        $still = @(Get-PartApps $Id)
+        foreach ($a in $apps) { if ($still -notcontains $a) { Save-Undo @{ kind = 'app'; name = $a; store = "$($script:StoreIds[$a])" }; $noted.Add("app:$a") } }
+    }
+    foreach ($c in @(Get-PartCaps $Id)) {
+        if ($DryRun) { Write-Line "CAP  would remove $c" 'DRY'; continue }
+        try { Remove-WindowsCapability -Online -Name $c -ErrorAction Stop | Out-Null; Save-Undo @{ kind = 'cap'; name = $c }; $noted.Add("cap:$c"); Write-Line "CAP  removed $c" 'OK' }
+        catch { Write-Line "CAP  could not remove $c ($(("$($_.Exception.Message)" -split "`n")[0].Trim()))" 'WARN' }
+    }
+    foreach ($f in @(Get-PartFeats $Id)) {
+        if ($DryRun) { Write-Line "FEAT would switch off $f" 'DRY'; continue }
+        try { Disable-WindowsOptionalFeature -Online -FeatureName $f -NoRestart -WarningAction SilentlyContinue -ErrorAction Stop | Out-Null; Save-Undo @{ kind = 'feat'; name = $f }; $noted.Add("feat:$f"); Write-Line "FEAT switched off $f" 'OK' }
+        catch { Write-Line "FEAT could not switch off $f ($(("$($_.Exception.Message)" -split "`n")[0].Trim()))" 'WARN' }
+        $script:FeatAll = $null
+    }
+    # These four are on the never-touch list everywhere else, and only go when this part is asked for by name.
+    foreach ($s in @($p.svc)) {
+        if (-not $s) { continue }
+        $k = "HKLM:\SYSTEM\CurrentControlSet\Services\$s"
+        if (-not (Test-Path $k)) { continue }
+        $old = Read-DetValLive $k 'Start'
+        if ("$old" -eq '4') { continue }
+        if ($DryRun) { Write-Line "SVC  would switch off $s" 'DRY'; continue }
+        try {
+            Set-ItemProperty -Path $k -Name Start -Value 4 -ErrorAction Stop
+            Save-Undo @{ kind = 'svc'; name = $s; oldStart = $old }
+            try { Stop-Service -Name $s -Force -ErrorAction SilentlyContinue } catch {}
+            Write-Line "SVC  switched off $s" 'OK'
+        } catch { Write-Line "SVC  could not switch off $s" 'WARN' }
+    }
+    if ($Id -eq 'notepad' -and $noted.Count -gt 0) { Remove-RegValue 'HKLM:\SOFTWARE\Classes\Applications\notepad.exe' 'NoOpenWith' }
+    if ($Id -eq 'healthtools') {
+        foreach ($h in @(Get-HealthTools)) {
+            if ($DryRun) { Write-Line "MSI  would uninstall $($h.Name)" 'DRY'; continue }
+            try { $x = Start-Process -FilePath "$env:SystemRoot\System32\msiexec.exe" -ArgumentList "/x $($h.Guid) /qn /norestart" -Wait -PassThru -ErrorAction Stop; if ($x.ExitCode -in 0,1605,3010) { Write-Line "MSI  uninstalled $($h.Name)" 'OK' } else { Write-Line "MSI  $($h.Name) was not uninstalled (code $($x.ExitCode))" 'WARN' } }
+            catch { Write-Line "MSI  $($h.Name) was not uninstalled ($($_.Exception.Message))" 'WARN' }
+        }
+    }
+    if ($noted.Count -gt 0) {
+        $old = "$(Read-DetValLive $script:PartMark $Id)"
+        Set-Reg -Path $script:PartMark -Name $Id -Value ((@($old -split ';' | Where-Object { $_ }) + $noted | Select-Object -Unique) -join ';') -Type String
+    }
+}
+# Putting parts back
+function Add-PartCap([string]$Name) {
+    if ($DryRun) { Write-Line "CAP  would add $Name" 'DRY'; return }
+    try { Add-WindowsCapability -Online -Name $Name -ErrorAction Stop | Out-Null; Write-Line "CAP  added $Name" 'OK' }
+    catch { Write-Line "CAP  could not add $Name ($(("$($_.Exception.Message)" -split "`n")[0].Trim())). Windows downloads it from Windows Update: that has to be on and online. It is also under Settings > System > Optional features." 'WARN' }
+}
+function Add-PartFeat([string]$Name) {
+    if ($DryRun) { Write-Line "FEAT would switch on $Name" 'DRY'; return }
+    try { Enable-WindowsOptionalFeature -Online -FeatureName $Name -All -NoRestart -WarningAction SilentlyContinue -ErrorAction Stop | Out-Null; Write-Line "FEAT switched on $Name (a restart finishes it)" 'OK' }
+    catch { Write-Line "FEAT could not switch on $Name ($(("$($_.Exception.Message)" -split "`n")[0].Trim())). It is also under 'Turn Windows features on or off'." 'WARN' }
+}
+function Add-PartApp([string]$Name) {
+    if (@(Get-AppxPackage -Name $Name -ErrorAction SilentlyContinue).Count -gt 0) { Write-Line "APPX $Name is already back" 'OK'; return }
+    if ($DryRun) { Write-Line "APPX would install $Name from the Microsoft Store" 'DRY'; return }
+    if ($Name -eq 'Microsoft.WindowsStore') {
+        try { Start-Process -FilePath "$env:SystemRoot\System32\WSReset.exe" -ArgumentList '-i' -ErrorAction Stop; Write-Line "APPX Windows is downloading the Microsoft Store again. It appears in Start in a few minutes." 'OK' }
+        catch { Write-Line "APPX the Store could not be asked for. Press Win+R and run: wsreset -i" 'WARN' }
+        return
+    }
+    $id = "$($script:StoreIds[$Name])"
+    if (-not $id) { if ($Name -ne 'Microsoft.StorePurchaseApp') { Write-Line "APPX $Name comes back from the Microsoft Store: search for it there" 'WARN' }; return }
+    if (Get-Command winget -ErrorAction SilentlyContinue) {
+        winget install --id $id --source msstore --silent --accept-source-agreements --accept-package-agreements | Out-Null
+        if (@(Get-AppxPackage -Name $Name -ErrorAction SilentlyContinue).Count -gt 0) { Write-Line "APPX installed $Name from the Microsoft Store" 'OK'; return }
+    }
+    Write-Line "APPX $Name could not be installed from here. Get it at https://apps.microsoft.com/detail/$id" 'WARN'
+}
+function Restore-Part([string]$Id) {
+    $p = $script:PartTable[$Id]
+    if ($Id -eq 'rdc') { Write-Line "Remote Desktop Connection comes back with Microsoft's installer: https://go.microsoft.com/fwlink/?linkid=2247659" 'WARN'; return }
+    if ($Id -eq 'healthtools') { Write-Line "Windows Update installs its health tools again by itself when it wants them. Nothing to put back." 'INFO'; return }
+    $noted = @("$(Read-DetValLive $script:PartMark $Id)" -split ';' | Where-Object { $_ })
+    if ($noted.Count -eq 0) {
+        foreach ($c in @($p.back)) { if ($c) { $noted += "cap:$c" } }
+        if ($p.lang) { foreach ($l in (Get-LangKeepOnce)) { $noted += "cap:$($p.lang)~~~$l~0.0.1.0" } }
+        foreach ($f in @($p.feat)) { if ($f -and $Id -notin 'smb1') { $noted += "feat:$f" } }
+        if ($Id -ne 'promos') { foreach ($a in @($p.app)) { if ($a -and $script:StoreIds[$a] -or $a -eq 'Microsoft.WindowsStore') { $noted += "app:$a" } } }
+        if ($noted.Count -eq 0 -and -not $p.svc) { Write-Line "$($p.title): nothing was noted when it went, so there is nothing to put back from here" 'WARN' }
+    }
+    foreach ($n in $noted) {
+        $k, $v = $n -split ':', 2
+        switch ($k) { 'cap' { Add-PartCap $v } 'feat' { Add-PartFeat $v } 'app' { Add-PartApp $v } }
+    }
+    foreach ($s in @($p.svc)) { if ($s) { Reset-Svc $s 3 } }
+    if (-not $DryRun) { Remove-RegValue $script:PartMark $Id }
+}
 
 $script:RevertMap = @{
     HagsOn             = @(,@('HKLM:\SYSTEM\CurrentControlSet\Control\GraphicsDrivers','HwSchMode'))
@@ -1625,8 +1743,6 @@ $script:RevertMap = @{
     DebloatChrome      = @(@('HKLM:\SOFTWARE\Policies\Google\Chrome','BackgroundModeEnabled'),@('HKLM:\SOFTWARE\Policies\Google\Chrome','MetricsReportingEnabled'))
     PinWindowsVersion  = @(@('HKLM:\SOFTWARE\Policies\Microsoft\Windows\WindowsUpdate','TargetReleaseVersion'),@('HKLM:\SOFTWARE\Policies\Microsoft\Windows\WindowsUpdate','ProductVersion'),@('HKLM:\SOFTWARE\Policies\Microsoft\Windows\WindowsUpdate','TargetReleaseVersionInfo'))
 }
-# Service toggles: the start type Windows ships (2 = Automatic, 3 = Manual). Reverting only
-# touches a service that is currently Disabled, and journals it like any other change.
 $script:SvcDefaults = @{
     NvLean             = @(@('NvContainerLocalSystem',2),@('NvContainerNetworkService',3),@('FvSvc',2))
     NoPrinting         = @(@('Spooler',2),@('PrintNotify',3),@('PrintWorkflowUserSvc',3),@('StiSvc',3),@('WiaRpc',3))
@@ -1643,7 +1759,7 @@ function Reset-Svc([string]$Name,[int]$DefaultStart) {
     $key = "HKLM:\SYSTEM\CurrentControlSet\Services\$Name"
     if (-not (Test-Path $key)) { return }
     $cur = $null; try { $cur = (Get-ItemProperty -Path $key -Name Start -ErrorAction Stop).Start } catch {}
-    if ($cur -ne 4) { return }                       # not disabled: leave it exactly as it is
+    if ($cur -ne 4) { return }
     if ($DryRun) { Write-Line "SVC  would re-enable $Name (Start=$DefaultStart)" 'DRY'; return }
     try {
         Set-ItemProperty -Path $key -Name Start -Value $DefaultStart -ErrorAction Stop
@@ -1661,6 +1777,10 @@ if ($RevertTweaks) {
             if ($script:RegTable.Contains($rid)) {
                 foreach ($e in (Get-RegEntries $rid)) { if ($e[3] -ne 'DX') { Reset-RegValue $e[0] $e[1] } else { Remove-DxSetting $e[1] } }
             } else { Write-Line "unknown tweak $id" 'WARN' }
+        }
+        elseif ($id -like 'Part_*') {
+            $pid2 = $id.Substring(5)
+            if ($script:PartTable.Contains($pid2)) { Restore-Part $pid2 } else { Write-Line "unknown part $id" 'WARN' }
         }
         elseif ($script:RevertMap.Contains($id)) {
             foreach ($pair in $script:RevertMap[$id]) {
@@ -1756,7 +1876,6 @@ if ($Cleanup) {
             Write-Line "CLEAN cleared $dir" 'OK'
         } catch { Write-Line "CLEAN skipped $dir (in use)" 'INFO' }
     }
-    # Windows Update download cache
     $wu = "$env:SystemRoot\SoftwareDistribution\Download"
     if ((Test-Path $wu) -and -not $DryRun) {
         try { Get-ChildItem -Path $wu -Force -ErrorAction SilentlyContinue | Remove-Item -Recurse -Force -ErrorAction SilentlyContinue; Write-Line "CLEAN cleared Windows Update cache" 'OK' } catch {}
@@ -1769,11 +1888,7 @@ if ($Cleanup) {
     exit 0
 }
 
-# ==================================================================
-#  LEFTOVERS (-CleanScan lists what is lying around, -CleanRun 'id,id' removes the chosen ones)
-#  Everything here is a cache, a log, a dump or an installer's leftovers. Nothing in
-#  Documents, Desktop, Downloads or any program's own folder is ever looked at.
-# ==================================================================
+# Cleanup
 function Join-Parts { param([string]$Base, [string[]]$Parts)
     if ([string]::IsNullOrWhiteSpace($Base)) { return $null }
     $p = $Base; foreach ($x in $Parts) { $p = Join-Path $p $x }; return $p
@@ -1819,7 +1934,7 @@ function Test-CleanTarget([string]$Path) {
     }
     return $true
 }
-# Deletes what is inside $Dir (never through a link). Files newer than $cut are left. Adds freed bytes / locked count to the refs.
+# Deletes what is inside $Dir (never through a link). Adds freed bytes / locked count to the refs.
 function Remove-TreeInner([string]$Dir, [datetime]$Cut, [ref]$Freed, [ref]$Left) {
     try {
         foreach ($f in [IO.Directory]::GetFiles($Dir)) {
@@ -1835,15 +1950,13 @@ function Remove-TreeInner([string]$Dir, [datetime]$Cut, [ref]$Freed, [ref]$Left)
     try {
         foreach ($s in [IO.Directory]::GetDirectories($Dir)) {
             try {
-                if ([IO.File]::GetAttributes($s) -band [IO.FileAttributes]::ReparsePoint) { [IO.Directory]::Delete($s, $false); continue }   # remove the link itself only
+                if ([IO.File]::GetAttributes($s) -band [IO.FileAttributes]::ReparsePoint) { [IO.Directory]::Delete($s, $false); continue }
                 Remove-TreeInner $s $Cut $Freed $Left
                 if ([IO.Directory]::GetFileSystemEntries($s).Length -eq 0) { [IO.Directory]::Delete($s, $false) }
             } catch { $Left.Value++ }
         }
     } catch {}
 }
-# What can be cleaned on this PC. Each entry: c:<dir> = its contents, w:<dir> = the whole folder,
-# f:<file> = one file, g:<dir>|<pattern> = matching files in that folder.
 function Get-CleanItems {
     $sd = "$env:SystemDrive"; if ($sd -match '^[A-Za-z]:$') { $sd += '\' }
     $win = "$env:SystemRoot"; $lad = "$env:LOCALAPPDATA"; $rad = "$env:APPDATA"; $pd = "$env:ProgramData"
@@ -1876,6 +1989,7 @@ function Get-CleanItems {
                                    "c:$(Join-Parts $lad @('Steam','htmlcache'))", "c:$(Join-Parts $lad @('Spotify','Data'))", "c:$(Join-Parts $lad @('EpicGamesLauncher','Saved','webcache'))") }
     $items.oldwin   = @{ Own = $true; Paths = @("w:$(Join-Parts $sd @('Windows.old'))", "w:$(Join-Parts $sd @('$Windows.~BT'))", "w:$(Join-Parts $sd @('$Windows.~WS'))", "w:$(Join-Parts $sd @('$GetCurrent'))", "w:$(Join-Parts $sd @('$SysReset'))", "w:$(Join-Parts $sd @('ESD'))") }
     $items.gpudrivers = @{ Special = 'gpudrivers' }
+    $items.olddrivers = @{ Special = 'olddrivers' }
     $items.recycle  = @{ Special = 'recycle' }
     $items.emptydirs = @{ Special = 'emptydirs' }
     $items.rootjunk = @{ Special = 'rootjunk' }
@@ -1918,48 +2032,71 @@ function Get-RecycleDirs {
     try { foreach ($dr in [IO.DriveInfo]::GetDrives()) { if ("$($dr.DriveType)" -eq 'Fixed' -and $dr.IsReady) { $p = Join-Parts $dr.RootDirectory.FullName @('$Recycle.Bin', $sid); if ([IO.Directory]::Exists($p)) { $out += $p } } } } catch {}
     return ,$out
 }
-# Graphics driver packages that stay in Windows' driver store after a newer one was installed. Each is 1-2 GB.
-# Only packages from the same maker as a driver in use now, in the display class, that no device uses.
-# pnputil's labels are translated, so lines are read by position and shape, never by label.
+# Graphics driver packages that stay in Windows' driver store after a newer one was installed. Only packages from the
+# same maker as a driver in use now, in the display class, that no device uses. pnputil's labels are translated, so
+# lines are read by position and shape, never by label.
+function Get-DriverPackages {
+    $text = @(& pnputil.exe /enum-drivers 2>$null)
+    $blocks = @(); $cur = @()
+    foreach ($line in $text) { if ("$line".Trim() -eq '') { if ($cur.Count -gt 0) { $blocks += ,$cur; $cur = @() } } else { $cur += "$line" } }
+    if ($cur.Count -gt 0) { $blocks += ,$cur }
+    $pk = @()
+    foreach ($b in $blocks) {
+        $vals = @($b | ForEach-Object { $i = $_.IndexOf(':'); if ($i -ge 0) { $_.Substring($i + 1).Trim() } else { '' } })
+        $pubIdx = -1; for ($i = 0; $i -lt $vals.Count; $i++) { if ($vals[$i] -match '^oem\d+\.inf$') { $pubIdx = $i; break } }
+        if ($pubIdx -lt 0 -or $vals.Count -lt $pubIdx + 3) { continue }
+        $guid = @($vals | Where-Object { $_ -match '^\{[0-9a-fA-F\-]{36}\}$' } | Select-Object -First 1)
+        $ver = ''; foreach ($v in $vals) { if ($v -match '(\d+\.\d+\.\d+\.\d+)\s*$') { $ver = $Matches[1] } }
+        $pk += [pscustomobject]@{ Published = $vals[$pubIdx].ToLower(); Original = $vals[$pubIdx + 1]; Provider = $vals[$pubIdx + 2]; Guid = "$guid".ToLower(); Version = $ver }
+    }
+    return ,$pk
+}
+function Get-DriverPackageSize($p) {
+    $folder = ''
+    try { $active = "$((Get-ItemProperty -Path "HKLM:\SYSTEM\DriverDatabase\DriverInfFiles\$($p.Published)" -Name Active -ErrorAction Stop).Active)"; if ($active) { $folder = Join-Parts $env:SystemRoot @('System32', 'DriverStore', 'FileRepository', $active) } } catch {}
+    if ($folder) { return [int64](Get-TreeSize $folder)[0] }
+    return 0L
+}
+$script:DisplayClass = '{4d36e968-e325-11ce-bfc1-08002be10318}'
 function Get-OldGpuDriverPackages {
     $out = @()
     try {
         $inUse = @(Get-CimInstance Win32_PnPSignedDriver -Filter "DeviceClass='DISPLAY'" -ErrorAction Stop | ForEach-Object { "$($_.InfName)".ToLower() } | Where-Object { $_ -match '^oem\d+\.inf$' })
         if ($inUse.Count -eq 0) { return ,$out }
-        $text = @(& pnputil.exe /enum-drivers 2>$null)
-        $blocks = @(); $cur = @()
-        foreach ($line in $text) { if ("$line".Trim() -eq '') { if ($cur.Count -gt 0) { $blocks += ,$cur; $cur = @() } } else { $cur += "$line" } }
-        if ($cur.Count -gt 0) { $blocks += ,$cur }
-        $pk = @()
-        foreach ($b in $blocks) {
-            $vals = @($b | ForEach-Object { $i = $_.IndexOf(':'); if ($i -ge 0) { $_.Substring($i + 1).Trim() } else { '' } })
-            $pubIdx = -1; for ($i = 0; $i -lt $vals.Count; $i++) { if ($vals[$i] -match '^oem\d+\.inf$') { $pubIdx = $i; break } }
-            if ($pubIdx -lt 0 -or $vals.Count -lt $pubIdx + 3) { continue }
-            $guid = @($vals | Where-Object { $_ -match '^\{[0-9a-fA-F\-]{36}\}$' } | Select-Object -First 1)
-            $ver = ''; foreach ($v in $vals) { if ($v -match '(\d+\.\d+\.\d+\.\d+)\s*$') { $ver = $Matches[1] } }
-            $pk += [pscustomobject]@{ Published = $vals[$pubIdx].ToLower(); Original = $vals[$pubIdx + 1]; Provider = $vals[$pubIdx + 2]; Guid = "$guid".ToLower(); Version = $ver }
-        }
-        $display = '{4d36e968-e325-11ce-bfc1-08002be10318}'
+        $pk = Get-DriverPackages
         $makers = @($pk | Where-Object { $_.Published -in $inUse } | ForEach-Object { $_.Provider } | Where-Object { $_ } | Sort-Object -Unique)
         if ($makers.Count -eq 0) { return ,$out }
         foreach ($p in $pk) {
-            if ($p.Guid -ne $display -or $p.Published -in $inUse -or $p.Provider -notin $makers) { continue }
-            $folder = ''; $bytes = 0L
-            try { $active = "$((Get-ItemProperty -Path "HKLM:\SYSTEM\DriverDatabase\DriverInfFiles\$($p.Published)" -Name Active -ErrorAction Stop).Active)"; if ($active) { $folder = Join-Parts $env:SystemRoot @('System32', 'DriverStore', 'FileRepository', $active) } } catch {}
-            if ($folder) { $bytes = (Get-TreeSize $folder)[0] }
-            $out += [pscustomobject]@{ Published = $p.Published; Original = $p.Original; Provider = $p.Provider; Version = $p.Version; Bytes = $bytes }
+            if ($p.Guid -ne $script:DisplayClass -or $p.Published -in $inUse -or $p.Provider -notin $makers) { continue }
+            $out += [pscustomobject]@{ Published = $p.Published; Original = $p.Original; Provider = $p.Provider; Version = $p.Version; Bytes = (Get-DriverPackageSize $p) }
         }
     } catch {}
     return ,$out
 }
+function Get-OldOtherDriverPackages {
+    $out = @()
+    try {
+        $inUse = @(Get-CimInstance Win32_PnPSignedDriver -ErrorAction Stop | ForEach-Object { "$($_.InfName)".ToLower() } | Where-Object { $_ -match '^oem\d+\.inf$' } | Sort-Object -Unique)
+        if ($inUse.Count -eq 0) { return ,$out }
+        $pk = Get-DriverPackages
+        $live = @($pk | Where-Object { $_.Published -in $inUse -and $_.Version -and $_.Guid })
+        foreach ($p in $pk) {
+            if ($p.Published -in $inUse -or -not $p.Version -or -not $p.Guid -or $p.Guid -eq $script:DisplayClass) { continue }
+            $newer = @($live | Where-Object { $_.Original -eq $p.Original -and $_.Provider -eq $p.Provider -and $_.Guid -eq $p.Guid -and [version]$_.Version -gt [version]$p.Version })
+            if ($newer.Count -eq 0) { continue }
+            $out += [pscustomobject]@{ Published = $p.Published; Original = $p.Original; Provider = $p.Provider; Version = $p.Version; Bytes = (Get-DriverPackageSize $p) }
+        }
+    } catch { $out = @() }
+    return ,$out
+}
 function Measure-CleanItem([string]$Id, $Item) {
     $bytes = 0L; $count = 0; $detail = ''
-    if ($Item.Special -eq 'gpudrivers') {
-        $old = Get-OldGpuDriverPackages; $count = $old.Count
+    if ($Item.Special -in 'gpudrivers','olddrivers') {
+        $old = if ($Item.Special -eq 'gpudrivers') { Get-OldGpuDriverPackages } else { Get-OldOtherDriverPackages }
+        $old = @($old); $count = $old.Count
         foreach ($o in $old) { $bytes += $o.Bytes }
-        $detail = (@($old | Select-Object -First 6 | ForEach-Object { ("{0} {1}" -f $_.Provider, $_.Version).Trim() }) -join ', '); if ($old.Count -gt 6) { $detail += ", +$($old.Count - 6) more" }
+        $detail = (@($old | Select-Object -First 6 | ForEach-Object { if ($Item.Special -eq 'gpudrivers') { ("{0} {1}" -f $_.Provider, $_.Version).Trim() } else { ("{0} {1} {2}" -f $_.Provider, $_.Original, $_.Version).Trim() } }) -join ', '); if ($old.Count -gt 6) { $detail += ", +$($old.Count - 6) more" }
     } elseif ($Item.Special -eq 'recycle') {
-        # each deleted item is a pair: $I... (its record) and $R... (the file or folder itself)
         foreach ($d in (Get-RecycleDirs)) {
             $n = 0
             try { foreach ($u in @($d) + @([IO.Directory]::GetDirectories($d))) { if ([IO.Path]::GetFileName($u) -like '$R*') { continue }; try { $n += @([IO.Directory]::GetFileSystemEntries($u, '$I*')).Count } catch {} } } catch {}
@@ -1991,8 +2128,9 @@ function Measure-CleanItem([string]$Id, $Item) {
 function Invoke-CleanItem([string]$Id, $Item) {
     $freed = 0L; $left = 0
     $now = Get-Date
-    if ($Item.Special -eq 'gpudrivers') {
-        foreach ($o in (Get-OldGpuDriverPackages)) {
+    if ($Item.Special -in 'gpudrivers','olddrivers') {
+        $old = if ($Item.Special -eq 'gpudrivers') { Get-OldGpuDriverPackages } else { Get-OldOtherDriverPackages }
+        foreach ($o in @($old)) {
             # no /force and no /uninstall: Windows itself refuses if any device still uses the package
             $null = & pnputil.exe /delete-driver $o.Published 2>&1
             if ($LASTEXITCODE -eq 0) { $freed += $o.Bytes; Write-Line "CLEAN removed driver package $($o.Published) ($($o.Provider) $($o.Version))" 'INFO' }
@@ -2023,7 +2161,8 @@ function Invoke-CleanItem([string]$Id, $Item) {
             }
             if (-not $path -or -not [IO.Directory]::Exists($path) -or -not (Test-CleanTarget $path)) { continue }
             if ($Item.Own) {
-                # old Windows folders are owned by TrustedInstaller: hand them to Administrators first (SIDs, so it works in every language)
+                # old Windows folders are owned by TrustedInstaller: hand them to Administrators first (SIDs, so it
+                # works in every language)
                 try { & icacls.exe $path /setowner '*S-1-5-32-544' /T /C /Q 2>$null | Out-Null; & icacls.exe $path /grant '*S-1-5-32-544:(OI)(CI)F' /T /C /Q 2>$null | Out-Null } catch {}
             }
             Remove-TreeInner $path $cut ([ref]$freed) ([ref]$left)
@@ -2072,8 +2211,6 @@ if ($RestorePoint) {
     exit 0
 }
 if ($StartupTasks) {
-    # Programs that dodge the normal start-up list by using a scheduled task with an "at log on" trigger.
-    # Windows' own tasks (\Microsoft\...) are left out. Read-only.
     try {
         foreach ($tk in @(Get-ScheduledTask -ErrorAction Stop | Where-Object { "$($_.TaskPath)" -notlike '\Microsoft\*' })) {
             $logon = $false
@@ -2087,7 +2224,7 @@ if ($StartupTasks) {
     exit 0
 }
 if ($StartupTaskSet) {
-    # The same Enabled switch Task Scheduler shows. Nothing is deleted; Windows' own tasks are refused.
+    # The same Enabled switch Task Scheduler shows. Windows' own tasks are refused.
     $full = "$StartupTaskSet"
     if ($full -like '\Microsoft\*' -or $full -notmatch '^\\[^\\].*$') { Write-Line 'That task is not one this page switches.' 'WARN'; exit 0 }
     $cut = $full.LastIndexOf('\'); $tp = $full.Substring(0, $cut + 1); $tn = $full.Substring($cut + 1)
@@ -2113,23 +2250,17 @@ if ($RestartExplorer) {
     exit 0
 }
 
-# ==================================================================
-#  UNINSTALLER  (-AppList, -AppRemove id, -AppLeftovers sid, -AppClean sid -Items '0,2', -AppRestore, -AppPurge)
-#  Runs the program's own uninstaller, then looks for what it left behind. Nothing is deleted outright:
-#  leftovers are MOVED to a quarantine folder (registry keys exported to .reg first) and can be put back.
-# ==================================================================
+# Uninstaller
 $script:UninstRoots = [ordered]@{
     'M64' = 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall'
     'M32' = 'HKLM:\SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall'
     'U'   = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall'
 }
-# Folder and key names that are shared by many programs. A leftover is only ever matched on a name that is NOT one of these.
 $script:StopNames = @('microsoft','windows','common files','intel','amd','nvidia','nvidia corporation','google','adobe','steam','steamapps','common','epic games','riot games','games','game',
     'program files','program files (x86)','programdata','system','system32','temp','data','update','updater','setup','install','installer','tools','apps','app','packages','programs','users','public',
     'default','local','roaming','locallow','desktop','documents','downloads','drivers','driver','software','classes','policies','wow6432node','valve','ubisoft','electronic arts','blizzard','battle.net',
     'mozilla','oracle','java','python','apple','logitech','razer','corsair','asus','gigabyte','realtek','dell','lenovo','acer','samsung','user','cache','config','logs','launcher','client','service','services')
 
-# True when the entry's uninstaller is a file that no longer exists: the program is already gone and only the entry is left.
 function Test-UninstallerMissing { param([string]$Cmd, [bool]$Msi)
     if ($Msi -or -not $Cmd -or $Cmd -match 'msiexec|rundll32') { return $false }
     $exe = [Environment]::ExpandEnvironmentVariables((Split-CommandLine $Cmd)[0]).Trim('"')
@@ -2188,7 +2319,6 @@ function Test-LeftoverName { param([string]$N)
     return ($script:StopNames -notcontains $n2.ToLowerInvariant())
 }
 
-# The names a program's leftovers can go by: its display name (with and without version noise), its folder, its registry id.
 function Get-ProgramNames { param($P)
     $names = New-Object System.Collections.Generic.List[string]
     $clean = ($P.Name -replace '\s*\([^)]*\)', '' -replace '\s+v?\d+(\.\d+)+\S*$', '' -replace '\s+(x64|x86|64-bit|32-bit)$', '' -replace '\s+version\s*$', '').Trim()
@@ -2213,9 +2343,8 @@ function Test-PathInside { param([string]$Child, [string]$Parent)
     return ($Child.Equals($Parent, [StringComparison]::OrdinalIgnoreCase) -or $Child.StartsWith($Parent + $sep, [StringComparison]::OrdinalIgnoreCase))
 }
 
-# May this folder be offered as a leftover? Strict: never a shared root, never user content, never anything another installed program lives in.
-# Is this path specific enough to belong to one program? Never a drive root, a shared root, Windows, a user content
-# folder, or a folder that holds (or sits inside) another installed program. Does not care whether it still exists.
+# May this folder be offered as a leftover? Never a drive root, a shared root, Windows, a user content folder,
+# or one that holds (or sits inside) another installed program.
 function Test-OwnLocation { param([string]$Path, [string[]]$OtherLocations)
     $full = Get-FullPath $Path
     if (-not $full) { return $false }
@@ -2233,7 +2362,7 @@ function Test-OwnLocation { param([string]$Path, [string[]]$OtherLocations)
     }
     foreach ($o in @($OtherLocations)) {
         $of = Get-FullPath $o
-        if ($of -and ((Test-PathInside $of $full) -or (Test-PathInside $full $of))) { return $false }     # another program lives in, or around, this folder
+        if ($of -and ((Test-PathInside $of $full) -or (Test-PathInside $full $of))) { return $false }
     }
     return $true
 }
@@ -2246,7 +2375,8 @@ function Test-LeftoverDir { param([string]$Path, [string[]]$OtherLocations)
     return (Test-OwnLocation $full $OtherLocations)
 }
 
-# Does a command line run something inside this folder? Matches on a folder boundary, so "C:\Apps\Foo" never matches "C:\Apps\FooBar".
+# Does a command line run something inside this folder? Matches on a folder boundary, so "C:\Apps\Foo" never matches
+# "C:\Apps\FooBar".
 function Test-CommandInFolder { param([string]$Cmd, [string]$Folder)
     if (-not $Cmd -or -not $Folder) { return $false }
     $c = [Environment]::ExpandEnvironmentVariables("$Cmd")
@@ -2263,14 +2393,12 @@ function Find-ProgramLeftovers { param($State)
     $found = New-Object System.Collections.Generic.List[object]
     $seen = New-Object System.Collections.Generic.HashSet[string]
     $names = @($State.Names); $pubs = @($State.Publishers)
-    $others = @(Get-InstalledPrograms | Where-Object { $_.Location -and $_.Id -ne $State.Id } | ForEach-Object { $_.Location } | Where-Object { Test-OwnLocation $_ @() })     # a program that claims a shared folder as its own does not get to shield everything in it
+    $others = @(Get-InstalledPrograms | Where-Object { $_.Location -and $_.Id -ne $State.Id } | ForEach-Object { $_.Location } | Where-Object { Test-OwnLocation $_ @() })
     $addDir = { param($path, $note, $user)
         $full = Get-FullPath $path
         if ($full -and (Test-LeftoverDir $full $others) -and $seen.Add($full.ToLowerInvariant())) { $found.Add([pscustomobject]@{ Kind = 'dir'; Path = $full; Bytes = [int64]((Get-TreeSize $full)[0]); Note = $note; User = [bool]$user }) }
     }
-    # 1. the install folder itself, if the uninstaller left it standing
     if ($State.Location) { & $addDir $State.Location 'what is left of the install folder' $false }
-    # 2. folders named after the program in the usual places
     $roots = @(
         @($env:ProgramFiles, 'Program Files', $false), @(${env:ProgramFiles(x86)}, 'Program Files (x86)', $false), @($env:ProgramData, 'ProgramData', $false),
         @($env:APPDATA, 'your settings (AppData\Roaming)', $true), @($env:LOCALAPPDATA, 'your settings and caches (AppData\Local)', $true),
@@ -2283,7 +2411,6 @@ function Find-ProgramLeftovers { param($State)
             foreach ($pb in $pubs) { & $addDir (Join-Path (Join-Path $r[0] $pb) $n) $r[1] $r[2] }
         }
     }
-    # 3. Start menu folders named after it
     foreach ($sm in @($(if ($env:ProgramData) { Join-Parts $env:ProgramData @('Microsoft','Windows','Start Menu','Programs') }), $(if ($env:APPDATA) { Join-Parts $env:APPDATA @('Microsoft','Windows','Start Menu','Programs') }))) {
         if (-not $sm -or -not [IO.Directory]::Exists($sm)) { continue }
         foreach ($n in $names) {
@@ -2296,7 +2423,7 @@ function Find-ProgramLeftovers { param($State)
         if (-not $desk -or -not [IO.Directory]::Exists($desk)) { continue }
         foreach ($n in $names) { $lnk = Join-Path $desk ($n + '.lnk'); if ([IO.File]::Exists($lnk) -and $seen.Add($lnk.ToLowerInvariant())) { $found.Add([pscustomobject]@{ Kind = 'file'; Path = $lnk; Bytes = [int64]0; Note = 'Desktop shortcut'; User = $false }) } }
     }
-    # 4. registry keys named after it, directly under Software or under its publisher. Never a publisher key itself.
+    # registry keys named after it, directly under Software or under its publisher. Never a publisher key itself.
     foreach ($hive in @(@('HKCU:\Software', $true), @('HKLM:\SOFTWARE', $false), @('HKLM:\SOFTWARE\WOW6432Node', $false))) {
         foreach ($n in $names) {
             $cands = @("$($hive[0])\$n"); foreach ($pb in $pubs) { if ($pb -ne $n) { $cands += "$($hive[0])\$pb\$n" } }
@@ -2305,31 +2432,28 @@ function Find-ProgramLeftovers { param($State)
             }
         }
     }
-    # 5-7 only when the install folder is specific to this program. A sloppy installer that registered "C:\Program Files"
-    # as its location must never make every start-up entry, service or task under Program Files look like a leftover.
+    # Only when the install folder is specific to this program: one that registered "C:\Program Files" as its location
+    # must never make every start-up entry, service or task under it look like a leftover.
     $locOk = $false
     if ($State.Location) { $locOk = Test-OwnLocation $State.Location $others }
     if ($locOk) {
-        # 5. start-with-Windows entries that still point into the removed folder
         foreach ($run in 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run','HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Run','HKLM:\SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Run') {
             foreach ($vn in @(Get-RegValueNames $run)) {
                 $cmd = "$(Read-DetValLive $run $vn)"
                 if (Test-CommandInFolder $cmd $State.Location) { $found.Add([pscustomobject]@{ Kind = 'run'; Path = "${run}::$vn"; Bytes = [int64]0; Note = 'start-with-Windows entry'; User = $false }) }
             }
         }
-        # 6. services whose program file was inside the removed folder
         $svcRoot = 'HKLM:\SYSTEM\CurrentControlSet\Services'
         foreach ($sn in @(Get-RegSubKeyNames $svcRoot)) {
             if (Test-ServiceOffLimits $sn) { continue }
             $img = "$(Read-DetValLive "$svcRoot\$sn" 'ImagePath')"
             if (Test-CommandInFolder $img $State.Location) { $found.Add([pscustomobject]@{ Kind = 'svc'; Path = $sn; Bytes = [int64]0; Note = 'background service left registered'; User = $false }) }
         }
-        # 7. scheduled tasks that run something from the removed folder (never Microsoft's own)
+        # scheduled tasks that run something from the removed folder (never Microsoft's own)
         foreach ($tk in @(Get-LeftoverTasks $State.Location)) { $found.Add([pscustomobject]@{ Kind = 'task'; Path = $tk; Bytes = [int64]0; Note = 'scheduled task'; User = $false }) }
     }
     return $found
 }
-# Full names (path + name) of scheduled tasks with an action that runs from this folder.
 function Get-LeftoverTasks { param([string]$Folder)
     $out = @()
     try {
@@ -2340,7 +2464,6 @@ function Get-LeftoverTasks { param([string]$Folder)
     } catch {}
     return $out
 }
-
 
 function Split-CommandLine { param([string]$Cmd)
     $c = "$Cmd".Trim()
@@ -2365,8 +2488,8 @@ if ($AppList) {
     exit 0
 }
 
-# A program whose uninstaller file is gone cannot be uninstalled, only forgotten: back up its list entry, remove the entry,
-# then the normal leftover search runs. Refused unless the uninstaller really is missing.
+# A program whose uninstaller file is gone cannot be uninstalled, only forgotten: back up its list entry, remove the
+# entry, then the normal leftover search runs. Refused unless the uninstaller really is missing.
 if ($AppForget) {
     $p = @(Get-InstalledPrograms | Where-Object { $_.Id -eq $AppForget })[0]
     if (-not $p) { Write-Line "That entry is no longer there. Refresh the list." 'WARN'; Write-Output "@@APPDONE@@$AppForget|0|"; exit 0 }
@@ -2400,7 +2523,6 @@ if ($AppRemove) {
     $guard = Get-ProgramGuard $p
     if ($guard) { Write-Line "Refused: $($p.Name). $guard." 'WARN'; Write-Output "@@APPDONE@@$AppRemove|0|"; exit 0 }
     $sid = Get-StateId $p.Id
-    # Remember what we need for the leftover scan: once the uninstaller has run, the registry entry is gone.
     $state = [pscustomobject]@{ Id = $p.Id; Name = $p.Name; Publisher = $p.Publisher; Location = $p.Location; Key = $p.Key; Names = @(Get-ProgramNames $p); Publishers = @(Get-PublisherNames $p); When = (Get-Date).ToString('s') }
     try { $state | ConvertTo-Json -Depth 4 | Set-Content -LiteralPath (Join-Path (Get-UninstDir) "$sid.json") -Encoding UTF8 } catch {}
     Write-Line "Uninstalling $($p.Name). Its own uninstaller opens now: follow it to the end." 'STEP'
@@ -2414,7 +2536,6 @@ if ($AppRemove) {
             if ($parts[1]) { Start-Process -FilePath $parts[0] -ArgumentList $parts[1] -Wait } else { Start-Process -FilePath $parts[0] -Wait }
         }
     } catch { Write-Line "The uninstaller could not be started ($($_.Exception.Message))." 'WARN' }
-    # Many uninstallers hand over to a copy of themselves and return at once. Give the registry entry up to 10 minutes to disappear.
     $sw = [Diagnostics.Stopwatch]::StartNew(); $told = 0
     while ((Test-Path $p.Key) -and $sw.Elapsed.TotalSeconds -lt 600) {
         $busy = @(Get-Process -ErrorAction SilentlyContinue | Where-Object { $_.ProcessName -match '^(Au_|Un_[A-Z]|unins\d{3}|_iu14D2N|uninst(all(er)?)?\d*|msiexec)$' }).Count -gt 0
@@ -2492,7 +2613,6 @@ if ($AppClean) {
                     if (-not (Test-LeftoverName $leaf) -or ($it.Path -split '\\').Count -lt 3 -or -not (Test-Path $it.Path)) { Write-Line "  skipped registry key: $($it.Path)" 'WARN'; break }
                     $bak = Join-Path $qdir ("{0:D3}-{1}.reg" -f $n, ($leaf -replace '[^\w\-\. ]', '_'))
                     try { & reg.exe export (ConvertTo-RegExePath $it.Path) $bak /y 2>$null | Out-Null } catch {}
-                    # no backup, no removal: a key that could not be exported stays where it is
                     $bakOk = $false; try { $bakOk = [IO.File]::Exists($bak) -and ((New-Object IO.FileInfo $bak).Length -gt 0) } catch {}
                     if (-not $bakOk) { Write-Line "  left registry key in place, it could not be backed up first: $($it.Path)" 'WARN'; break }
                     Remove-Item -Path $it.Path -Recurse -Force -ErrorAction Stop
@@ -2501,7 +2621,8 @@ if ($AppClean) {
                 }
                 'svc' {
                     $sn = "$($it.Path)"; $sk = "HKLM:\SYSTEM\CurrentControlSet\Services\$sn"
-                    # re-check everything: only a service that still points into the removed folder, and never a protected one
+                    # re-check everything: only a service that still points into the removed folder, and never a
+                    # protected one
                     if ($sn -notmatch '^[\w\.\-\$ ]+$' -or (Test-ServiceOffLimits $sn) -or -not (Test-Path $sk) -or -not (Test-CommandInFolder "$(Read-DetValLive $sk 'ImagePath')" $state.Location)) { Write-Line "  skipped service: $sn" 'WARN'; break }
                     $bak = Join-Path $qdir ("{0:D3}-service-{1}.reg" -f $n, ($sn -replace '[^\w\-\. ]', '_'))
                     try { & reg.exe export "HKLM\SYSTEM\CurrentControlSet\Services\$sn" $bak /y 2>$null | Out-Null } catch {}
@@ -2539,7 +2660,6 @@ if ($AppClean) {
 
 if ($AppRestore) {
     $q = Get-QuarantineRoot
-    # newest removal that has not been restored yet; pressing again walks back through earlier ones
     $last = $null; if ([IO.Directory]::Exists($q)) { $last = @([IO.Directory]::GetDirectories($q) | Where-Object { [IO.File]::Exists((Join-Path $_ 'manifest.json')) } | Sort-Object)[-1] }
     if (-not $last) { Write-Line "Nothing in quarantine to restore." 'WARN'; exit 0 }
     if (-not (Test-TrustedFile (Join-Path $last 'manifest.json'))) { Write-Line "The quarantine record was not written by Event Horizon with administrator rights, so it is not replayed." 'ERR'; exit 1 }
@@ -2563,7 +2683,7 @@ if ($AppRestore) {
     }
     try {
         if (@([IO.Directory]::GetFileSystemEntries($last) | Where-Object { [IO.Path]::GetFileName($_) -ne 'manifest.json' }).Count -eq 0) { [IO.Directory]::Delete($last, $true) }
-        else { [IO.File]::Move((Join-Path $last 'manifest.json'), (Join-Path $last 'manifest.restored.json')) }     # backups stay, but this removal is done with
+        else { [IO.File]::Move((Join-Path $last 'manifest.json'), (Join-Path $last 'manifest.restored.json')) }
     } catch {}
     Write-Line "Restore finished: $back item(s) put back. The program itself is not reinstalled." 'OK'
     exit 0
@@ -2578,7 +2698,6 @@ if ($AppPurge) {
 }
 
 if ($BiosInfo) {
-    # Read-only. Nothing here writes a firmware setting: Windows has no supported way to do that on consumer boards.
     Write-Line "Reading what Windows can see of the BIOS (read-only)..." 'STEP'
     $bb = $null; $bios = $null; $cs = $null; $proc = $null
     try { $bb = Get-CimOnce Win32_BaseBoard -Stop | Select-Object -First 1 } catch {}
@@ -2596,7 +2715,6 @@ if ($BiosInfo) {
     $boardName = (("$short $model").Trim() -replace '=', '-'); if (-not $boardName) { $boardName = 'unknown' }
     Write-Output "@@HW@@board=$boardName"
     Write-Output "@@HW@@boardvendor=$vendor"
-    # Raw identity for the "Get the latest BIOS" link. The serial is only sent for brands whose support site is keyed on it.
     $csp = $null; try { $csp = Get-CimInstance Win32_ComputerSystemProduct -ErrorAction Stop | Select-Object -First 1 } catch {}
     $isLaptop = Test-IsLaptop
     $hwOut = { param($k, $v) Write-Output ("@@HW@@{0}={1}" -f $k, (("$v").Trim() -replace '=', '-')) }
@@ -2618,7 +2736,6 @@ if ($BiosInfo) {
         else { Show-Check 'BIOS version' 'PASS' $txt }
     } elseif ($biosVer) { Show-Check 'BIOS version' 'INFO' "version $biosVer" }
 
-    # UEFI or legacy (CSM) install
     $fw = 0; try { $fw = [int](Get-ItemProperty -Path 'HKLM:\SYSTEM\CurrentControlSet\Control' -Name PEFirmwareType -ErrorAction Stop).PEFirmwareType } catch {}
     if ($fw -eq 2) { Write-Output "@@HW@@firmware=uefi"; Show-Check 'Firmware mode' 'PASS' 'UEFI' }
     elseif ($fw -eq 1) { Write-Output "@@HW@@firmware=legacy"; Show-Check 'Firmware mode' 'WARN' 'Legacy (CSM). Windows was installed the old way, so Secure Boot cannot be on. Do NOT just switch CSM off: the disk has to be converted to GPT first (mbr2gpt) or Windows will not boot' }
@@ -2627,7 +2744,6 @@ if ($BiosInfo) {
     if ($sb -eq 1) { Show-Check 'Secure Boot' 'PASS' 'on' }
     elseif ($fw -eq 2) { Show-Check 'Secure Boot' 'WARN' 'off. VALORANT on Windows 11 needs it on. It is a BIOS switch (Boot or Security menu); this app never changes it' }
 
-    # TPM, and the old AMD firmware-TPM stutter
     try {
         $tpm = Get-CimInstance -Namespace 'root\cimv2\Security\MicrosoftTpm' -ClassName Win32_Tpm -ErrorAction Stop | Select-Object -First 1
         if ($tpm -and $tpm.IsEnabled_InitialValue) {
@@ -2637,7 +2753,6 @@ if ($BiosInfo) {
         } else { Show-Check 'TPM' 'WARN' 'not enabled. VALORANT on Windows 11 needs TPM 2.0 (BIOS: fTPM on AMD, PTT on Intel)' }
     } catch { Show-Check 'TPM' 'INFO' 'could not query' }
 
-    # Memory profile
     try {
         $dimms = @(Get-CimOnce Win32_PhysicalMemory -Stop)
         if ($dimms.Count -gt 0) {
@@ -2652,7 +2767,6 @@ if ($BiosInfo) {
         }
     } catch {}
 
-    # Resizable BAR / Above 4G Decoding, as far as the memory map shows them
     try {
         $bg = Get-MainGpu
         if ($bg -and -not $bg.Integrated) {
@@ -2661,7 +2775,6 @@ if ($BiosInfo) {
         }
     } catch {}
 
-    # Cores the BIOS is actually exposing
     if ($proc) {
         $cores = [int]$proc.NumberOfCores; $threads = [int]$proc.NumberOfLogicalProcessors; $name = "$($proc.Name)"
         $expect = 0
@@ -2675,7 +2788,6 @@ if ($BiosInfo) {
         else { Show-Check 'Virtualization' 'INFO' 'off (SVM / VT-x). Fine for most players; needed for Memory integrity, WSL and Android emulators' }
     }
 
-    # Intel 13th/14th gen desktop (Raptor Lake-S, family 6 model 183): the Vmin-shift microcode
     try {
         $cp = Get-ItemProperty -Path 'HKLM:\HARDWARE\DESCRIPTION\System\CentralProcessor\0' -ErrorAction Stop
         if ("$($cp.Identifier)" -match 'Family 6 Model 183' -and $cp.'Update Revision') {
@@ -2692,11 +2804,10 @@ if ($BiosInfo) {
     exit 0
 }
 if ($RebootFirmware) {
-    # The same one-time request Settings > Recovery > Advanced startup > UEFI Firmware Settings makes. No boot setting is edited.
     Write-Line "Asking Windows to restart into the BIOS setup..." 'STEP'
     $code = 1
     try { & shutdown.exe /r /fw /t 5 2>$null | Out-Null; $code = $LASTEXITCODE } catch {}
-    if ($code -ne 0) { Start-Sleep -Milliseconds 800; try { & shutdown.exe /r /fw /t 5 2>$null | Out-Null; $code = $LASTEXITCODE } catch {} }   # the first call can fail once on some boards
+    if ($code -ne 0) { Start-Sleep -Milliseconds 800; try { & shutdown.exe /r /fw /t 5 2>$null | Out-Null; $code = $LASTEXITCODE } catch {} }
     if ($code -eq 0) { Write-Line "Restarting in 5 seconds, straight into the BIOS setup. To cancel: shutdown /a" 'OK' }
     else { Write-Line "This PC's firmware does not accept that request from Windows. Restart normally and tap Del or F2 as soon as the screen lights up." 'WARN' }
     exit 0
@@ -2765,7 +2876,6 @@ if ($NetReset) {
     exit 0
 }
 if ($BigFiles) {
-    # Read-only: lists the largest files on the system drive outside Windows and installed programs. Deletes nothing.
     $root = "$env:SystemDrive\"
     if ($env:EVENTHORIZON_CLEANROOT) { $root = $env:EVENTHORIZON_CLEANROOT }
     Write-Line "Looking for the biggest files on $root (read-only, can take a minute)..." 'STEP'
@@ -2911,10 +3021,7 @@ $Bloat = @(
     'MicrosoftWindows.Client.WebExperience' # Widgets
 )
 
-# Which features are in place on this PC right now. Read-only. $Want (switch names) limits the slow lookups to those asked for.
-# ---- Service table: what each service is for and which tier it is in (used by the Services page and 'Unused services off')
 $script:SvcInfo = @{
-    # --- safe
     'TrkWks' = 'safe|Keeps shortcuts pointing at files moved between network drives'
     'PcaSvc' = 'safe|Program Compatibility Assistant: the "did this install correctly?" prompts'
     'DusmSvc' = 'safe|Data-usage figures in Settings'
@@ -2960,7 +3067,6 @@ $script:SvcInfo = @{
     'wlpasvc' = 'safe|eSIM profiles'
     'SNMPTrap' = 'safe|SNMP trap messages for network monitoring'
     'RpcLocator' = 'safe|Legacy RPC name service'
-    # --- optional: a named feature goes
     'lfsvc' = 'opt|Location. Apps and Windows can no longer find where you are'
     'SCardSvr' = 'opt|Smart cards. Card-reader logins stop working (USB security keys are not affected)'
     'ScDeviceEnum' = 'opt|Smart card readers'
@@ -3015,7 +3121,6 @@ $script:SvcInfo = @{
     'WinRM' = 'opt|Windows Remote Management'
     'Wecsvc' = 'opt|Event log forwarding'
     'TabletInputService' = 'opt|Touch keyboard and handwriting panel'
-    # --- keep, with the reason shown
     'vgc' = 'keep|Riot Vanguard'; 'vgk' = 'keep|Riot Vanguard'
     'wuauserv' = 'keep|Windows Update'; 'UsoSvc' = 'keep|Windows Update'; 'DoSvc' = 'keep|Windows Update downloads'; 'BITS' = 'keep|Windows Update downloads'; 'WaaSMedicSvc' = 'keep|Windows Update'
     'XblAuthManager' = 'keep|Xbox sign-in'; 'XblGameSave' = 'keep|Xbox saves'; 'XboxNetApiSvc' = 'keep|Xbox networking'; 'XboxGipSvc' = 'keep|Xbox accessories'; 'GamingServices' = 'keep|Xbox / Game Pass games'; 'GamingServicesNet' = 'keep|Xbox / Game Pass games'; 'GameInputSvc' = 'keep|Controller and input for games'
@@ -3037,7 +3142,6 @@ $script:SvcInfo = @{
 function Get-SvcVerdict { param([string]$Name, [string]$Path)
     $base = $Name -replace '_[0-9a-fA-F]{4,8}$', ''
     if ($script:SvcInfo.ContainsKey($base)) { $v = $script:SvcInfo[$base] -split '\|', 2; return @($(if ($script:NeverTouch -contains $base) { 'keep' } else { $v[0] }), $v[1], $base) }
-    # not on the list: third-party (lives outside the Windows folder) or an unclassified Windows service
     $exe = ''; if ("$Path" -match '^\s*"([^"]+)"') { $exe = $Matches[1] } elseif ("$Path" -match '^\s*(\S+)') { $exe = $Matches[1] }
     $thirdParty = $exe -and ($exe -notmatch '(?i)\\Windows\\(System32|SysWOW64|servicing|WinSxS|Microsoft\.NET)\\') -and ($exe -notmatch '(?i)\\(WindowsApps|Windows Defender|Microsoft\\Edge)')
     if ($thirdParty) {
@@ -3048,7 +3152,6 @@ function Get-SvcVerdict { param([string]$Name, [string]$Path)
     }
     return @('keep', 'Windows service, left alone', $base)
 }
-# Why an optional service should stay on THIS PC, or '' when nothing here is seen to use it. A check that fails claims nothing.
 $script:SvcUse = @{}
 function Get-SvcInUse([string]$Base) {
     $kind = switch -Regex ($Base) { '^SharedAccess$' { 'vm' } '^LanmanWorkstation$' { 'drive' } '^(bthserv|BTAGService|BthAvctpSvc|BluetoothUserService)$' { 'bt' } '^(Spooler|PrintNotify)$' { 'print' } '^LanmanServer$' { 'share' } '^(RasMan|SstpSvc)$' { 'vpn' } '^(TermService|SessionEnv|UmRdpService)$' { 'rdp' } '^WbioSrvc$' { 'hello' } default { '' } }
@@ -3070,33 +3173,29 @@ function Get-SvcInUse([string]$Base) {
     $script:SvcUse[$kind] = $why
     return $why
 }
-# Windows names a per-user service after its internal id (cbdhsvc_6746b). The names people know them by:
 $script:SvcFriendly = @{ cbdhsvc = 'Clipboard history (your account)'; WpnUserService = 'Push notifications (your account)'; BluetoothUserService = 'Bluetooth (your account)'; CDPUserSvc = 'Connected devices (your account)'
     OneSyncSvc = 'Mail and calendar sync (your account)'; UnistoreSvc = 'Contact storage (your account)'; UserDataSvc = 'Contact access (your account)'; PimIndexMaintenanceSvc = 'Contact search (your account)'
     NPSMSvc = 'Media controls (your account)'; DevicesFlowUserSvc = 'Cast and connect (your account)'; DevicePickerUserSvc = 'Device picker (your account)'; BcastDVRUserService = 'Game Bar recording (your account)'
     CaptureService = 'Screen capture (your account)'; UdkUserSvc = 'Windows shell components (your account)'; AarSvc = 'Voice assistant (your account)'; webthreatdefusersvc = 'Phishing protection (your account)'; PrintWorkflowUserSvc = 'Print workflow (your account)'; ConsentUxUserSvc = 'Consent prompts (your account)'; CredentialEnrollmentManagerUserSvc = 'Credential enrolment (your account)'; DeviceAssociationBrokerSvc = 'Device pairing broker (your account)'; P9RdrService = 'WSL file access (your account)' }
 function Test-WifiInUse { try { return [bool](Get-NetAdapter -Physical -ErrorAction Stop | Where-Object { $_.Status -eq 'Up' -and "$($_.PhysicalMediaType)$($_.MediaType)" -match '802\.11|Wireless|Wi-?Fi' }) } catch { return $false } }
 
-# ------------------------------------------------------------------
-#  "Unused services off": works out which services THIS PC has no use for.
-#  Every safe-tier service goes. An optional one goes only when its feature is provably absent or unused here,
-#  and a check that cannot be made (a query fails) counts as "in use".
-# ------------------------------------------------------------------
+# Unused services off. An optional one goes only when its feature is provably unused here; a check that cannot be
+# made counts as "in use".
 function Get-SvcTrimPlan {
     $root = 'HKLM:\SYSTEM\CurrentControlSet\Services'
     $want = New-Object System.Collections.Generic.List[object]
     $put = { param([string[]]$Names, [string]$Why) foreach ($x in $Names) { $want.Add(@($x, $Why)) } }
-    # Rotation, gyro and brightness sensors: kept on a handheld and on any PC that has a sensor. A failed query counts as "has one".
+    # Rotation, gyro and brightness sensors: kept on a handheld and on any PC that has a sensor. A failed query counts
+    # as "has one".
     $keepSensors = $false
     try { if (Get-HandheldName) { $keepSensors = $true } } catch { $keepSensors = $true }
     if (-not $keepSensors) { try { $keepSensors = (@(Get-CimInstance Win32_PnPEntity -Filter "PNPClass='Sensor'" -ErrorAction Stop | Where-Object { $_.Present -ne $false }).Count -gt 0) } catch { $keepSensors = $true } }
     foreach ($k in @($script:SvcInfo.Keys | Sort-Object)) {
         if ($keepSensors -and $k -in 'SensorService', 'SensrSvc', 'SensorDataService') { continue }
-        if ($k -in 'DiagTrack', 'dmwappushservice') { continue }   # the telemetry option owns these: it keeps them when Xbox achievements are wanted
+        if ($k -in 'DiagTrack', 'dmwappushservice') { continue }
         $v = $script:SvcInfo[$k] -split '\|', 2; if ($v[0] -eq 'safe') { & $put @($k) "not needed: $($v[1])" }
     }
 
-    # --- devices: Bluetooth, fingerprint / face, smart cards
     $dev = $null
     try { $dev = @(Get-CimInstance Win32_PnPEntity -Filter "PNPClass='Bluetooth' OR PNPClass='Biometric' OR PNPClass='SmartCardReader'" -ErrorAction Stop | Where-Object { $_.Present -ne $false }) } catch { $dev = $null }
     $btOff = $false; $wifiOff = $false
@@ -3105,7 +3204,8 @@ function Get-SvcTrimPlan {
         $btWhy = ''
         if ($bt.Count -eq 0) { $btOff = $true; $btWhy = 'this PC has no Bluetooth adapter' }
         elseif (@($bt | Where-Object { "$($_.DeviceID)$($_.PNPDeviceID)" -match '(?i)BTH(ENUM|LE)\\DEV_' }).Count -eq 0) {
-            # an adapter, but is anything paired? The pairing list is a registry key; unreadable counts as "something is paired".
+            # an adapter, but is anything paired? The pairing list is a registry key; unreadable counts as "something
+            # is paired".
             $pairKey = "$root\BTHPORT\Parameters\Devices"; $paired = $null
             if (-not (Test-Path $pairKey)) { $paired = 0 } else { try { $paired = @(Get-ChildItem -Path $pairKey -ErrorAction Stop).Count } catch { $paired = $null } }
             if ($paired -eq 0) { $btOff = $true; $btWhy = 'nothing is paired over Bluetooth' }
@@ -3115,7 +3215,6 @@ function Get-SvcTrimPlan {
         if (@($dev | Where-Object { "$($_.PNPClass)" -eq 'SmartCardReader' }).Count -eq 0) { & $put @('SCardSvr', 'ScDeviceEnum', 'CertPropSvc', 'SCPolicySvc') 'this PC has no smart card reader' }
     }
 
-    # --- network adapters: Wi-Fi and mobile broadband
     $ad = $null; try { $ad = @(Get-NetAdapter -Physical -ErrorAction Stop) } catch { $ad = $null }
     if ($null -ne $ad -and $ad.Count -gt 0) {
         $wifi = @($ad | Where-Object { "$($_.PhysicalMediaType)$($_.MediaType)" -match '802\.11|Wireless LAN|Wi-?Fi' })
@@ -3132,14 +3231,11 @@ function Get-SvcTrimPlan {
     }
     if ($btOff -and $wifiOff) { & $put @('RmSvc') 'no radio is left for the airplane-mode switch to manage' }
 
-    # --- Windows Health and Optimized Experiences: what it runs, Adaptive Energy Saver, is a battery feature
     if (-not (Test-IsLaptop)) { & $put @('whesvc') 'Adaptive Energy Saver, which it runs, is for battery PCs' }
 
-    # --- remote management: only useful on a company domain
     $cs = $null; try { $cs = Get-CimOnce Win32_ComputerSystem } catch {}
     if ($cs -and ($cs.PSObject.Properties.Name -contains 'PartOfDomain') -and ($cs.PartOfDomain -eq $false)) { & $put @('WinRM', 'Wecsvc', 'RemoteRegistry') 'this PC is not on a company domain' }
 
-    # --- VPN and dial-up: Windows keeps every such connection in a phone book file
     $books = $null
     try {
         $books = 0
@@ -3151,18 +3247,16 @@ function Get-SvcTrimPlan {
     try { $vpnApps = @(Get-InstalledPrograms | Where-Object { "$($_.Name)" -match '(?i)VPN|WireGuard|Tailscale|ZeroTier|AnyConnect|Secure Client|GlobalProtect|FortiClient|Proton|Mullvad|Nord|Surfshark|Hamachi|Radmin|WARP|Windscribe|TunnelBear|Private Internet|Pulse Secure|Check Point|SonicWall|Zscaler' }).Count } catch { $vpnApps = $null }
     if ($books -eq 0 -and $vpnApps -eq 0) { & $put @('RasMan', 'SstpSvc') 'no VPN or dial-up connection is set up' }
 
-    # --- folder and printer sharing from this PC
     $shares = $null; try { $shares = @(Get-SmbShare -ErrorAction Stop | Where-Object { -not $_.Special }).Count } catch { $shares = $null }
     if ($shares -eq 0) { & $put @('LanmanServer') 'this PC shares no folders or printers' }
 
-    # --- services that only serve an app that is no longer installed
     $apps = $null; try { $apps = @(Get-AppxAllOnce | ForEach-Object { "$($_.Name)" }) } catch { $apps = $null }
     if ($null -ne $apps -and $apps.Count -gt 0) {
         if (@($apps | Where-Object { $_ -match '(?i)^(microsoft\.windowscommunicationsapps|Microsoft\.People|Microsoft\.YourPhone)$' }).Count -eq 0) { & $put @('OneSyncSvc', 'UnistoreSvc', 'UserDataSvc', 'PimIndexMaintenanceSvc') 'Mail, Calendar, People and Phone Link are not installed' }
         if (@($apps | Where-Object { $_ -match '(?i)^Microsoft\.XboxGamingOverlay$' }).Count -eq 0) { & $put @('BcastDVRUserService') 'Xbox Game Bar is not installed' }
     }
 
-    # --- keep only what exists, is still on, is not protected and was not turned back on by hand
+    # keep only what exists, is still on, is not protected and was not turned back on by hand
     $keep = @(Get-RegValueNames $script:SvcTrimKeep)
     $out = @(); $seen = @{}
     foreach ($w in $want) {
@@ -3175,7 +3269,6 @@ function Get-SvcTrimPlan {
     return $out
 }
 
-# Turns one planned service off, remembers what it was set to, and lists it on the Services page (Turn on button).
 function Disable-SvcTrimmed { param($Item, [string[]]$AllServiceKeys)
     $root = 'HKLM:\SYSTEM\CurrentControlSet\Services'; $n = $Item.Name
     if ($DryRun) { Write-Line "SVC  would turn off $n ($($Item.Why))" 'DRY'; return $true }
@@ -3189,7 +3282,6 @@ function Disable-SvcTrimmed { param($Item, [string[]]$AllServiceKeys)
     Set-Reg -Path $script:SvcTrimMark -Name $n -Value $Item.Start
     $has = $false; try { $has = ($null -ne (Get-ItemProperty -Path $script:SvcMark -Name $n -ErrorAction SilentlyContinue)) } catch {}
     if (-not $has) { Set-Reg -Path $script:SvcMark -Name $n -Value $Item.Start }
-    # per-user services: this sign-in's running copy has its own key
     foreach ($inst in @($AllServiceKeys | Where-Object { $_ -match ('^' + [regex]::Escape($n) + '_[0-9a-fA-F]{4,8}$') })) { Disable-Svc $inst }
     Write-Line "     reason: $($Item.Why)" 'INFO'
     return $true
@@ -3200,7 +3292,7 @@ function Get-DetectState { param([string[]]$Want)
     # One line per feature: @@DETECT@@<Switch>=1 (already done), 0 (not done), ? (can't tell).
     function SvcOff([string]$Name) {
         $k = "HKLM:\SYSTEM\CurrentControlSet\Services\$Name"
-        if (-not (Test-Path $k)) { return $true }          # not on this PC at all
+        if (-not (Test-Path $k)) { return $true }
         (Read-DetVal $k 'Start') -eq 4
     }
     $P   = 'HKLM:\SOFTWARE\Policies\Microsoft'
@@ -3208,7 +3300,6 @@ function Get-DetectState { param([string[]]$Want)
     $dx  = "$(Read-DetVal 'HKCU:\Software\Microsoft\DirectX\UserGpuPreferences' 'DirectXUserGlobalSettings')"
     $d = [ordered]@{}
     $d.GamingTweaks   = (Test-DetVal 'HKCU:\System\GameConfigStore' 'GameDVR_Enabled' 0) -and ($dx -match 'SwapEffectUpgradeEnable=1')
-    # the plan's NAME is on the same line as its GUID; our own copy is also remembered by GUID
     $plan = ''; try { $plan = (& powercfg.exe /getactivescheme 2>$null) -join ' ' } catch {}
     $ultGuid = ''; foreach ($mk in 'HKLM:\SOFTWARE\EventHorizon','HKLM:\SOFTWARE\EtherealTweaks') { if (-not $ultGuid) { $ultGuid = "$(Read-DetVal $mk 'UltimatePlanGuid')" } }
     $d.KeepPowerPlan  = if ($plan) { ($plan -match 'Ultimate') -or ($ultGuid -and $plan -match [regex]::Escape($ultGuid)) } else { '?' }
@@ -3228,10 +3319,10 @@ function Get-DetectState { param([string[]]$Want)
     $d.NoMPO          = Test-DetVal 'HKLM:\SOFTWARE\Microsoft\Windows\Dwm' 'OverlayTestMode' 5
     $d.KeepTelemetry  = ((Read-DetVal "$P\Windows\DataCollection" 'AllowTelemetry') -in 0,1) -and (SvcOff 'DiagTrack')
     $d.KeepAI         = Test-DetVal "$P\Windows\WindowsAI" 'DisableAIDataAnalysis' 1
-    # every app on the removal list, not a sample. Game Bar is its own switch and is judged there.
     try {
         $inst = @(Get-AppxAllOnce | Where-Object { -not $_.NonRemovable } | ForEach-Object { $_.Name })
-        $leftApps = @($Bloat | Where-Object { $_ -notin 'Microsoft.XboxGamingOverlay','Microsoft.XboxGameOverlay' } | Where-Object { $pat = $_; @($inst | Where-Object { $_ -like $pat }).Count -gt 0 })
+        $keptApps = @($KeepBloat -split '[,;\s]+' | Where-Object { $_ })
+        $leftApps = @($Bloat | Where-Object { $_ -notin 'Microsoft.XboxGamingOverlay','Microsoft.XboxGameOverlay' -and $_ -notin $keptApps } | Where-Object { $pat = $_; @($inst | Where-Object { $_ -like $pat }).Count -gt 0 })
         $d.KeepApps = ($leftApps.Count -eq 0)
     } catch { $d.KeepApps = '?' }
     $d.NoGameBar      = (Test-DetVal 'HKLM:\SOFTWARE\Policies\Microsoft\Windows\GameDVR' 'AllowGameDVR' 0) -and (Test-DetVal 'HKCU:\Software\Microsoft\GameBar' 'UseNexusForGameBarEnabled' 0) -and (Test-DetVal 'HKCU:\Software\Microsoft\Windows\CurrentVersion\GameDVR' 'AppCaptureEnabled' 0)
@@ -3242,13 +3333,12 @@ function Get-DetectState { param([string[]]$Want)
     $d.KeepServices   = (SvcOff 'RetailDemo') -and (SvcOff 'WerSvc') -and (SvcOff 'MapsBroker')
     if ($all -or $Want -contains 'KeepFeatures') {
         try {
-            $cap = Get-WindowsCapability -Online -Name 'App.StepsRecorder*' -ErrorAction Stop | Select-Object -First 1
+            $cap = @(Get-CapAllOnce | Where-Object { "$($_.Name)" -like 'App.StepsRecorder*' }) | Select-Object -First 1
             $d.KeepFeatures = if ($cap) { $cap.State -ne 'Installed' } else { '?' }
         } catch { $d.KeepFeatures = '?' }
     }
     $d.LeanServices   = Test-DetVal 'HKLM:\SOFTWARE\Microsoft\FTH' 'Enabled' 0
     $d.NoSysMain      = SvcOff 'SysMain'
-    # SysMain hosts memory compression: with SysMain disabled, compression is off and Get-MMAgent errors
     try { $d.NoMemoryCompression = -not [bool](Get-MMAgent -ErrorAction Stop).MemoryCompression } catch { $d.NoMemoryCompression = if ($d.NoSysMain) { $true } else { '?' } }
     $d.NoIndexing     = SvcOff 'WSearch'
     $d.NoBackgroundApps = Test-DetVal "$P\Windows\AppPrivacy" 'LetAppsRunInBackground' 2
@@ -3315,6 +3405,10 @@ function Get-DetectState { param([string[]]$Want)
     $d.InstallOperaGX = Test-Browser 'OperaGX'
     $d.InstallVivaldi = Test-Browser 'Vivaldi'
     $d.RemoveEdge     = -not (Test-Path (Get-EdgeExe))
+    foreach ($partId in $script:PartTable.Keys) {
+        if (-not $all -and $Want -notcontains "Part_$partId") { continue }
+        try { $d["Part_$partId"] = Test-PartGone $partId } catch { $d["Part_$partId"] = '?' }
+    }
     try {
         $gp = @(Get-CimOnce Win32_VideoController -Stop | Where-Object { $_.PNPDeviceID -like 'PCI\*' })
         if ($gp.Count -eq 0) { $d.MsiMode = '?' }
@@ -3356,7 +3450,10 @@ function Test-DetVal([string]$Path, [string]$Name, $Want) { $v = Read-DetVal $Pa
 
 if ($Detect) {
     $d = Get-DetectState
-    # hardware facts for the app's "Recommended for my PC" button
+    try { $instNow = @(Get-AppxAllOnce | ForEach-Object { "$($_.Name)" }); foreach ($b in $Bloat) { if (@($instNow | Where-Object { $_ -like $b }).Count -gt 0) { Write-Output "@@BLOAT@@$b" } } } catch {}
+    # parts this app took out (the mark stays until they are put back), as opposed to ones this Windows never had
+    foreach ($partId in $script:PartTable.Keys) { if ($d["Part_$partId"] -eq $true -and "$(Read-DetValLive $script:PartMark $partId)") { Write-Output "@@PARTMARK@@Part_$partId" } }
+    foreach ($partId in $script:PartTable.Keys) { if ($d["Part_$partId"] -eq $false) { try { $why = Get-PartHold $partId; if ($why) { Write-Output "@@PARTHOLD@@Part_$partId|$why" } } catch {} } }
     $hwLaptop = Test-IsLaptop
     $hwRam = 0; try { $hwRam = [math]::Round((Get-CimOnce Win32_ComputerSystem).TotalPhysicalMemory / 1GB, 1) } catch {}
     $hwHdd = $false; try { $hwHdd = [bool](Test-SystemDiskIsHdd) } catch {}
@@ -3387,25 +3484,21 @@ if ($Detect) {
     try { $mg = Get-MainGpu; if ($mg) { Write-Output ("@@HW@@gpuname={0}" -f ($mg.Name -replace '=', '-')); Write-Output "@@HW@@gpuvram=$($mg.Bytes)"; Write-Output "@@HW@@igpu=$([int][bool]$mg.Integrated)" } } catch {}
     try { $bn = Get-BoardName; if ($bn) { Write-Output "@@HW@@boardname=$bn" } } catch {}
     try { $rs = Get-RamSpec; if ($rs) { Write-Output ("@@HW@@ramspec={0}" -f ($rs -replace '=', '-')) } } catch {}
-    # Windows Update pause (Settings > Windows Update > Pause updates), for the card on Updates & drivers
     try {
         $pu = "$((Get-ItemProperty -Path 'HKLM:\SOFTWARE\Microsoft\WindowsUpdate\UX\Settings' -Name PauseUpdatesExpiryTime -ErrorAction Stop).PauseUpdatesExpiryTime)"
         $pd = [datetime]::Parse($pu, [Globalization.CultureInfo]::InvariantCulture, [Globalization.DateTimeStyles]::AdjustToUniversal)
         Write-Output ("@@HW@@updpause={0}" -f $(if ($pd -gt [datetime]::UtcNow) { $pd.ToString('yyyy-MM-ddTHH:mm:ssZ') } else { '' }))
     } catch { Write-Output "@@HW@@updpause=" }
-    $done = 0
+    $done = 0; $gone = 0; $parts = 0
     foreach ($k in $d.Keys) {
-        $v = $d[$k]; $s = if ("$v" -eq '?') { '?' } elseif ($v) { $done++; '1' } else { '0' }
+        $isPart = "$k".StartsWith('Part_'); if ($isPart) { $parts++ }
+        $v = $d[$k]; $s = if ("$v" -eq '?') { '?' } elseif ($v) { if ($isPart) { $gone++ } else { $done++ }; '1' } else { '0' }
         Write-Output "@@DETECT@@$k=$s"
     }
-    Write-Line "Scan finished: $done of $($d.Count) features already in place. Nothing changed." 'OK'
+    Write-Line "Scan finished: $done of $($d.Count - $parts) features already in place$(if ($parts) { ", $gone of $parts Windows parts not installed" }). Nothing changed." 'OK'
     exit 0
 }
-# ------------------------------------------------------------------
-#  -Specs : this PC in detail. Read-only. Everything here is what Windows and the BIOS's own tables report;
-#  nothing is read through a kernel driver, so live sensor values (core voltage, memory timings) are not available.
-# ------------------------------------------------------------------
-# The kit's rated speed and CAS latency, decoded from the memory part number where the maker encodes it.
+# This PC in detail. Read-only, and nothing is read through a kernel driver.
 function Get-RamRating { param([string]$Part)
     $p = "$Part".Trim().ToUpper()
     if ($p -match '^F[45]-(\d{4})[A-Z](\d{2})(\d{2})') { return "$($Matches[1]) MHz CL$($Matches[2])-$($Matches[3])" }          # G.Skill DDR5: F5-6000J3038F16G
@@ -3422,7 +3515,6 @@ if ($Specs) {
     Write-Line "Reading this PC's hardware (read-only)..." 'STEP'
     $sp = { param($section, $label, $value) $v = ("$value" -replace '[\|\r\n]+', ' ').Trim(); if ($v) { Write-Output "@@SPEC@@$section|$label|$v" } }
     $gb = { param($bytes) if ([double]$bytes -ge 1TB) { '{0:0.##} TB' -f ([double]$bytes / 1TB) } else { '{0:0.#} GB' -f ([double]$bytes / 1GB) } }
-    # --- Windows
     try {
         $os = Get-CimOnce Win32_OperatingSystem -Stop | Select-Object -First 1
         $cv = Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion' -ErrorAction SilentlyContinue
@@ -3433,14 +3525,12 @@ if ($Specs) {
         $sb = $null; try { $sb = Confirm-SecureBootUEFI -ErrorAction Stop } catch {}
         & $sp 'Windows' 'Secure Boot' $(if ($sb -eq $true) { 'On' } elseif ($sb -eq $false) { 'Off' } else { '' })
     } catch {}
-    # --- motherboard and firmware
     try {
         $bb = Get-CimOnce Win32_BaseBoard -Stop | Select-Object -First 1; $bios = Get-CimInstance Win32_BIOS -ErrorAction Stop | Select-Object -First 1
         & $sp 'Motherboard' 'Board' "$($bb.Manufacturer) $($bb.Product)"
         & $sp 'Motherboard' 'BIOS' "$($bios.SMBIOSBIOSVersion)$(try { ', ' + $bios.ReleaseDate.ToString('d MMM yyyy') } catch { '' })"
         & $sp 'Motherboard' 'Firmware' $(if ($env:firmware_type) { $env:firmware_type } else { '' })
     } catch {}
-    # --- processor
     try {
         $c = Get-CimOnce Win32_Processor -Stop | Select-Object -First 1
         & $sp 'Processor' 'Model' "$($c.Name)".Trim()
@@ -3456,7 +3546,6 @@ if ($Specs) {
         try { $rev = (Get-ItemProperty 'HKLM:\HARDWARE\DESCRIPTION\System\CentralProcessor\0' -ErrorAction Stop).'Update Revision'; if ($rev) { $hex = (($rev[7..0] | ForEach-Object { $_.ToString('X2') }) -join '').TrimStart('0'); if ($hex) { & $sp 'Processor' 'Microcode' "0x$hex" } } } catch {}
         & $sp 'Processor' 'Tuning' $(if ("$($c.Name)" -match 'AMD|Ryzen') { 'Core voltage, PBO and Curve Optimizer values are not exposed to Windows. They can only be read in the BIOS or with a tool that loads a kernel driver' } else { 'Core voltage and overclock settings are not exposed to Windows. They can only be read in the BIOS or with a tool that loads a kernel driver' })
     } catch {}
-    # --- memory: what is fitted, and what the BIOS has it running at
     try {
         $mem = @(Get-CimOnce Win32_PhysicalMemory -Stop)
         if ($mem.Count -gt 0) {
@@ -3478,7 +3567,6 @@ if ($Specs) {
             & $sp 'Memory' 'Timings' 'The timings set in the BIOS (CL, tRCD, tRP, tRAS) are not exposed to Windows. Reading them needs a kernel driver, which this app does not load'
         }
     } catch {}
-    # --- graphics
     try {
         $main = Get-MainGpu
         foreach ($g in @(Get-CimOnce Win32_VideoController -Stop | Where-Object { $_.Name -and $_.PNPDeviceID -notmatch '^ROOT\\' })) {
@@ -3500,7 +3588,6 @@ if ($Specs) {
             } catch {}
         }
     } catch {}
-    # --- displays
     try {
         $ids = @(Get-CimInstance -Namespace root\wmi -ClassName WmiMonitorID -ErrorAction Stop)
         $n = 0
@@ -3512,7 +3599,6 @@ if ($Specs) {
         }
         foreach ($g in @(Get-CimOnce Win32_VideoController -Stop | Where-Object { $_.CurrentHorizontalResolution })) { & $sp 'Displays' 'Main output' "$($g.CurrentHorizontalResolution) x $($g.CurrentVerticalResolution) at $(Get-NominalHz $g.CurrentRefreshRate) Hz, $($g.CurrentBitsPerPixel)-bit" }
     } catch {}
-    # --- storage
     try {
         foreach ($d in @(Get-PhysicalDisk -ErrorAction Stop | Sort-Object DeviceId)) {
             $kind = "$($d.MediaType)"; if ("$($d.BusType)" -eq 'NVMe') { $kind = 'NVMe SSD' } elseif ($kind -eq 'Unspecified') { $kind = "$($d.BusType)" }
@@ -3520,22 +3606,17 @@ if ($Specs) {
         }
         foreach ($v in @(Get-CimInstance Win32_LogicalDisk -Filter 'DriveType=3' -ErrorAction Stop)) { & $sp 'Storage' "$($v.DeviceID)" ("{0} free of {1}" -f (& $gb $v.FreeSpace), (& $gb $v.Size)) }
     } catch {}
-    # --- network
     try {
         foreach ($a in @(Get-NetAdapter -Physical -ErrorAction Stop | Sort-Object @{ Expression = { $_.Status -ne 'Up' } }, Name)) {
             & $sp 'Network' "$($a.Name)" ("{0}{1}" -f "$($a.InterfaceDescription)".Trim(), $(if ($a.Status -eq 'Up') { ", connected at $($a.LinkSpeed)" } else { ', not connected' }))
         }
     } catch {}
-    # --- audio
     try { $i = 0; foreach ($s in @(Get-CimInstance Win32_SoundDevice -ErrorAction Stop | Where-Object { $_.Name })) { $i++; & $sp 'Audio' "Device $i" $s.Name } } catch {}
     Write-Line "Hardware read-out finished. Nothing was changed." 'OK'
     exit 0
 }
 
-# ------------------------------------------------------------------
-#  Windows Update pause: the same switch as Settings > Windows Update > Pause updates, which allows 35 days at most.
-#  The update service itself is not touched.
-# ------------------------------------------------------------------
+# Windows Update pause: the same switch as Settings > Windows Update > Pause updates, which allows 35 days at most.
 $script:WuUx = 'HKLM:\SOFTWARE\Microsoft\WindowsUpdate\UX\Settings'
 if ($PauseUpdates -gt 0) {
     $days = [math]::Min(35, [math]::Max(1, $PauseUpdates))
@@ -3562,12 +3643,7 @@ if ($ResumeUpdates) {
     exit 0
 }
 
-# ------------------------------------------------------------------
-#  Processes tool: where the process count comes from, and a way to close a background program for this session.
-#  -ProcList   read-only breakdown: Windows itself, service hosts, and each program with its process count and memory
-#  -ProcClose  closes the named programs: asks their windows to close first, ends what is left after three seconds
-#  Never closes Windows' own processes, services, anti-cheat or security software.
-# ------------------------------------------------------------------
+# Processes: never closes Windows' own processes, services, anti-cheat or security software.
 function Get-ProcGroups {
     $win = "$env:SystemRoot".TrimEnd('\').ToLower()
     $roots = @()
@@ -3582,7 +3658,7 @@ function Get-ProcGroups {
     $groups = @{}; $nWin = 0; $nHost = 0
     foreach ($p in $all) {
         $id = [int]$p.ProcessId; $name = "$($p.Name)"; $path = "$($p.ExecutablePath)"
-        if ($id -eq 0) { continue }                                   # the idle "process" is not one
+        if ($id -eq 0) { continue }
         if ($name -ieq 'svchost.exe') { $nHost++; continue }
         # a WebView2 or crash-handler helper counts with the program that started it
         $owner = $p; $hops = 0
@@ -3592,7 +3668,6 @@ function Get-ProcGroups {
         }
         $opath = "$($owner.ExecutablePath)"; $oname = "$($owner.Name)"
         if (-not $opath -or $opath.ToLower().StartsWith("$win\") -or $oname -ieq 'svchost.exe') { $nWin++; continue }
-        # which program: the folder right under Program Files / AppData when there is one, else the executable's name
         $key = [IO.Path]::GetFileNameWithoutExtension($oname); $low = $opath.ToLower()
         foreach ($r in $roots) {
             if ($low.StartsWith("$r\")) {
@@ -3624,13 +3699,10 @@ function Test-ProcOffLimits { param($Group)
     return ("$($Group.Key) $names" -match '(?i)vgtray|vanguard|easyanticheat|battleye|beservice|faceit|defender|msmpeng|securityhealth|malwarebytes|kaspersky|bitdefender|mcafee|sophos|crowdstrike|sentinelone|sentinelagent|(?<![a-z])(vgc|esea|eset|ekrn|egui|avast|avg|norton)(?![a-z])|(?<![a-z])(esea|avast|avg|norton)')
 }
 $script:SessionFile = Join-Path $LogDir 'session-stopped.txt'
-# Services a match does not need, beyond the "not needed" tier. Left out on purpose: anything for sound, input, the
-# clipboard, notifications, screen capture and network shares, which a session can still want.
 $script:SessionNames = @('Spooler', 'PrintNotify', 'WSearch', 'SysMain', 'DPS', 'WdiServiceHost', 'WdiSystemHost', 'lfsvc', 'WbioSrvc', 'SSDPSRV', 'upnphost',
     'FDResPub', 'fdPHost', 'LanmanServer', 'OneSyncSvc', 'UnistoreSvc', 'UserDataSvc', 'PimIndexMaintenanceSvc', 'stisvc', 'WiaRpc', 'WinRM', 'Wecsvc',
     'whesvc', 'ShellHWDetection', 'MidiSrv')
 function Get-BootTime { try { return ([datetime](Get-CimInstance Win32_OperatingSystem -ErrorAction Stop).LastBootUpTime) } catch { return $null } }
-# Names match mode stopped since the last boot. The list is thrown away once Windows has restarted.
 function Get-SessionStopped {
     try {
         if (-not [IO.File]::Exists($script:SessionFile)) { return @() }
@@ -3647,7 +3719,7 @@ function Get-SessionStopped {
 function Get-SessionPlan {
     $why = @{}
     foreach ($k in @($script:SvcInfo.Keys)) {
-        if ($k -in 'DiagTrack', 'dmwappushservice') { continue }             # Xbox achievements can need them while a game runs
+        if ($k -in 'DiagTrack', 'dmwappushservice') { continue }
         $v = $script:SvcInfo[$k] -split '\|', 2; if ($v[0] -eq 'safe') { $why[$k] = $v[1] }
     }
     foreach ($n in $script:SessionNames) { if (-not $why.ContainsKey($n)) { $d = ''; if ($script:SvcInfo.ContainsKey($n)) { $d = ($script:SvcInfo[$n] -split '\|', 2)[1] }; $why[$n] = $(if ($d) { $d } else { 'not needed during a match' }) } }
@@ -3663,7 +3735,6 @@ function Get-SessionPlan {
         if ($base -eq 'WlanSvc' -and (Test-WifiInUse)) { continue }
         $cand += [pscustomobject]@{ Name = $n; Base = $base; Display = "$($s.DisplayName)"; Why = "$($why[$base])" }
     }
-    # a service is stopped only when everything running that depends on it is being stopped as well
     $set = @{}; foreach ($c in $cand) { $set[$c.Name] = $true }
     $out = @()
     foreach ($c in $cand) {
@@ -3673,20 +3744,7 @@ function Get-SessionPlan {
     }
     return $out
 }
-# ==================================================================
-#  LAB (1.6): read-only measurements, a detector for settings left by other tweak tools, and the few
-#  options that are only kept when a before/after measurement on this PC shows them working.
-#    -Tweaks / -TweakFix 'a;b'      leftovers from other tweak tools: find / put back to the Windows default
-#    -CoreProbe N                   CPU sleep states and how driver work is spread over the cores
-#    -MouseIrq N                    which CPU takes the mouse's interrupts (N s still, N s moving)
-#    -TryShallowIdle N / -ShallowIdleOff      keep the CPU out of deep sleep, if this PC honours it
-#    -NvmeAwake / -NvmeAwakeOff     NVMe drives stay awake while plugged in
-#    -OffloadPlan / -Offload 'a;b' / -OffloadOff   background programs draw on the integrated GPU
-#    -DevicePlan / -DeviceOff 'id;id' / -DeviceOn 'id;id'   unused hardware off at device level
-#    -UsbMap  -IrqAudit  -RamCheck  -BusyNow N     read-only views
-#    -RecStart / -RecStop           the match recorder (Windows' own counter logger)
-#    -LabState                      what of the above is currently applied
-# ==================================================================
+# Lab: measurements, and a detector for settings left by other tweak tools
 $script:SubProc      = '54533251-82be-4824-96c1-47b60b740d00'
 $script:IdleDisable  = '5d76a2ca-e8c0-402f-a133-2158492d58ad'
 $script:IdleStateMax = '9943e905-9a30-4ec1-9b99-44dd3b76f7a2'
@@ -3694,7 +3752,6 @@ $script:KernelKey    = 'HKLM:\SYSTEM\CurrentControlSet\Control\Session Manager\k
 $script:MemKey       = 'HKLM:\SYSTEM\CurrentControlSet\Control\Session Manager\Memory Management'
 $script:MouseKey     = 'HKCU:\Control Panel\Mouse'
 $script:GamesTask    = 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Multimedia\SystemProfile\Tasks\Games'
-# kernel values no Windows install has; each comes from a tweak pack
 $script:FolkKernel   = @('DistributeTimers','DpcTimeout','IdealDpcRate','MaximumDpcQueueDepth','MinimumDpcRate','DpcWatchdogProfileOffset','DpcWatchdogPeriod',
                          'SerializeTimerExpiration','InterruptSteeringDisabled','MaxDynamicTickDuration','MaximumSharedReadyQueueSize','BufferSize','IoQueueWorkItem')
 $script:IfeoKey      = 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Image File Execution Options'
@@ -3705,21 +3762,19 @@ function New-Tweak([string]$Id,[string]$Sev,[string]$Title,[string]$Found,[strin
     [pscustomobject]@{ Id = $Id; Sev = $Sev; Title = $Title; Found = $Found; Why = $Why; Fix = $Fix }
 }
 
-# Sev: harm = costs performance or stability, pointless = does nothing, note = worth knowing.
-# Fix: reg / power / cmd = this app can put it back; boot / ifeo = it lives where this app never writes; manual = uninstall the tool.
+# Sev: harm = costs performance or stability, pointless = does nothing, note = worth knowing. Fix: reg / power / cmd =
+# this app can put it back; boot / ifeo = it lives where this app never writes; manual = uninstall the tool.
 function Get-ForeignTweaks {
     $out = @()
-    # 1. boot timer flags (bcdedit is read here, never written)
+    # boot timer flags (bcdedit is read here, never written)
     $bcd = ''; try { $bcd = (& bcdedit.exe /enum '{current}' 2>$null) -join "`n" } catch {}
     $flags = @(); foreach ($f in 'useplatformclock','disabledynamictick','useplatformtick','tscsyncpolicy') { if ($bcd -match "(?im)^$f\s+(\S+)") { $flags += "$f $($Matches[1])" } }
     if ($flags.Count) { $out += New-Tweak 'bootclock' 'harm' 'Boot clock options' ($flags -join ', ') 'Debugging options that force a slower clock source or a fixed tick. They cost frame rate and fix nothing on a healthy PC.' 'boot' }
-    # 2. timer-resolution tools
     $tools = @()
     foreach ($n in 'STR','Set Timer Resolution Service','SetTimerResolutionService','TimerResolution') { if ($null -ne (Read-DetValLive "HKLM:\SYSTEM\CurrentControlSet\Services\$n" 'Start')) { $tools += "$n (service)" } }
     try { foreach ($p in @(Get-Process -Name 'SetTimerResolution','TimerTool','Intelligent standby list cleaner ISLC','MeasureSleep' -ErrorAction SilentlyContinue)) { $tools += "$($p.ProcessName) (running)" } } catch {}
     if ($tools.Count) { $out += New-Tweak 'timertool' 'pointless' 'Timer-resolution tool' (($tools | Select-Object -Unique) -join ', ') 'Since Windows 10 2004 a raised timer only applies to the program that asked for it, so a separate tool changes nothing for a game.' 'manual' }
     if ((Read-DetValLive $script:KernelKey 'GlobalTimerResolutionRequests') -eq 1) { $out += New-Tweak 'globaltimer' 'harm' 'Global timer requests' 'GlobalTimerResolutionRequests = 1' 'Makes one program''s timer request apply to every process again: more wake-ups and power for all of them.' 'reg' }
-    # 3. scheduler quantum
     $v = Read-DetValLive 'HKLM:\SYSTEM\CurrentControlSet\Control\PriorityControl' 'Win32PrioritySeparation'
     if ($null -ne $v) {
         $b = [int]$v -band 0x3F; $sep = $b -band 3; $len = ($b -shr 2) -band 3; $int = ($b -shr 4) -band 3
@@ -3728,7 +3783,6 @@ function Get-ForeignTweaks {
             $out += New-Tweak 'quantum' 'pointless' 'Win32PrioritySeparation' $desc 'The default already gives the foreground program the longest boost. Input arrives as interrupts and is not scheduled by this value.' 'reg'
         }
     }
-    # 4. input queue sizes
     foreach ($q in @(@('kbdclass','KeyboardDataQueueSize'), @('mouclass','MouseDataQueueSize'))) {
         $v = Read-DetValLive "HKLM:\SYSTEM\CurrentControlSet\Services\$($q[0])\Parameters" $q[1]
         if ($null -ne $v -and [int]$v -ne 100) {
@@ -3737,34 +3791,26 @@ function Get-ForeignTweaks {
             $out += New-Tweak "queue-$($q[0])" $sev $q[1] "$v (Windows default 100)" $why 'reg'
         }
     }
-    # 5. kernel and memory-manager values from tweak packs
     if ((Read-DetValLive $script:KernelKey 'ThreadDpcEnable') -eq 0) { $out += New-Tweak 'threaddpc' 'pointless' 'Threaded DPCs off' 'ThreadDpcEnable = 0' 'Microsoft added threaded DPCs to lower latency under load. Switching them off is not an optimisation.' 'reg' }
     $folk = @(); foreach ($n in $script:FolkKernel) { if ($null -ne (Read-DetValLive $script:KernelKey $n)) { $folk += $n } }
     if ($folk.Count) { $out += New-Tweak 'kernelvals' 'pointless' 'Undocumented kernel values' ($folk -join ', ') 'No Windows install sets these. They come from tweak packs and have no documented effect on a game.' 'reg' }
     $folk = @(); foreach ($n in $script:FolkMem) { $v = Read-DetValLive $script:MemKey $n; if ($null -ne $v -and "$v" -ne '0') { $folk += "$n=$v" } }
     if ($folk.Count) { $out += New-Tweak 'memvals' 'pointless' 'Memory-manager values' ($folk -join ', ') 'Left over from Windows XP-era guides. On a 64-bit PC they do nothing, or shrink the memory left for the game.' 'reg' }
-    # 6. no paging file
     $pf = Read-DetValLive $script:MemKey 'PagingFiles'
     $exist = Read-DetValLive $script:MemKey 'ExistingPageFiles'
     if ($null -ne $pf -and (("$(@($pf) -join '')").Trim() -eq '')) { $out += New-Tweak 'nopagefile' 'harm' 'No paging file' 'PagingFiles is empty' 'With no paging file a game that asks for more memory than is free crashes or stutters instead. Several games are known to hitch without one.' 'reg' }
-    # 7. CPU idle states off on the active plan
     $idle = Get-PowerValue $script:SubProc $script:IdleDisable
     if ($idle -eq 1) { $out += New-Tweak 'idleoff' 'harm' 'CPU idle states off' 'the active power plan never lets a core sleep' 'Every core spins at full power. On Ryzen (PBO) and Intel (Turbo) the busy cores usually boost lower as a result, and the CPU runs hotter.' 'power' }
-    # 8. background mouse throttle switched off
     $rt = Read-DetValLive $script:MouseKey 'RawMouseThrottleEnabled'
     if ($null -ne $rt -and [int]$rt -eq 0) { $out += New-Tweak 'mousethrottle' 'harm' 'Background mouse throttle off' 'RawMouseThrottleEnabled = 0' 'Windows 11 limits how often background programs are sent mouse movement. With that off, every program listening gets the full polling rate, which is what made high polling-rate mice stutter games.' 'reg' }
-    # 9. MMCSS "Games" task
     $pr = Read-DetValLive $script:GamesTask 'Priority'; $sc = Read-DetValLive $script:GamesTask 'Scheduling Category'
     if (($null -ne $pr -and [int]$pr -ne 2) -or ($null -ne $sc -and "$sc" -ne 'Medium')) { $out += New-Tweak 'mmcssgames' 'pointless' 'Multimedia "Games" task' "Priority=$pr, Scheduling Category=$sc" 'Only programs that register with the multimedia scheduler under this task are affected. Almost no game does.' 'reg' }
-    # 10. TRIM off
     try { $t = (& fsutil.exe behavior query DisableDeleteNotify 2>$null) -join ' '; if ($t -match 'DisableDeleteNotify\s*=\s*1') { $out += New-Tweak 'trimoff' 'harm' 'TRIM off' 'DisableDeleteNotify = 1' 'An SSD that is never told which blocks are free gets slower as it fills, and wears faster.' 'cmd' } } catch {}
-    # 11. TCP receive window auto-tuning off
     try { $ts = Get-NetTCPSetting -SettingName Internet -ErrorAction Stop; if ("$($ts.AutoTuningLevelLocal)" -eq 'Disabled') { $out += New-Tweak 'autotuning' 'harm' 'TCP auto-tuning off' 'AutoTuningLevelLocal = Disabled' 'Caps download speed on fast connections. Game traffic is UDP and never used it.' 'cmd' } } catch {}
-    # 12. priority overrides on system processes (Image File Execution Options is read here, never written)
+    # priority overrides on system processes (Image File Execution Options is read here, never written)
     $hits = @()
     foreach ($exe in $script:SysExes) { $c = Read-DetValLive "$script:IfeoKey\$exe\PerfOptions" 'CpuPriorityClass'; if ($null -ne $c) { $hits += "$exe=$c" } }
     if ($hits.Count) { $out += New-Tweak 'syspriority' 'harm' 'Priority overrides on Windows processes' ($hits -join ', ') 'Raising a critical Windows process above everything else takes CPU time from the game, and a hang in it takes the PC down.' 'ifeo' }
-    # 13. interrupt pinning left by another tool
     $pins = @()
     foreach ($ven in @(Get-RegSubKeyNames 'HKLM:\SYSTEM\CurrentControlSet\Enum\PCI')) {
         foreach ($inst in @(Get-RegSubKeyNames "HKLM:\SYSTEM\CurrentControlSet\Enum\PCI\$ven")) {
@@ -3796,17 +3842,18 @@ function Repair-ForeignTweak([string]$Id) {
         '^mmcssgames$'    { Set-Reg -Path $script:GamesTask -Name 'Priority' -Value 2; Set-Reg -Path $script:GamesTask -Name 'Scheduling Category' -Value 'Medium' -Type 'String'; Set-Reg -Path $script:GamesTask -Name 'SFIO Priority' -Value 'Normal' -Type 'String'; return $true }
         '^trimoff$'       { & fsutil.exe behavior set DisableDeleteNotify 0 | Out-Null; return $true }
         '^autotuning$'    { try { Set-NetTCPSetting -SettingName Internet -AutoTuningLevelLocal Normal -ErrorAction Stop; return $true } catch { return $false } }
-        # The next two live where this app otherwise never writes (boot settings, Image File Execution Options). Putting exactly
-        # these values back to the Windows default is the one exception, and only when asked for by name here.
+        # The next two live where this app otherwise never writes (boot settings, Image File Execution Options).
+        # Putting exactly these values back to the Windows default is the one exception, and only when asked for by
+        # name here.
         '^bootclock$'     { $bcd = ''; try { $bcd = (& bcdedit.exe /enum '{current}' 2>$null) -join "`n" } catch {}
                             foreach ($f in 'useplatformclock','disabledynamictick','useplatformtick','tscsyncpolicy') { if ($bcd -match "(?im)^$f\s+(\S+)") { Write-Line "BOOT removed $f (it was $($Matches[1])). Not covered by Undo: set it again with bcdedit if you ever want it back." 'INFO'; $null = & bcdedit.exe /deletevalue '{current}' $f 2>&1 } }
                             return $true }
         '^syspriority$'   { foreach ($exe in $script:SysExes) { $k = "$script:IfeoKey\$exe\PerfOptions"; foreach ($n in 'CpuPriorityClass','IoPriority','PagePriority') { if ($null -ne (Read-DetValLive $k $n)) { Remove-RegValue $k $n } } }; return $true }
-        default           { return $false }   # timer tools are uninstalled, not edited; interrupt pins may be deliberate
+        default           { return $false }
     }
 }
 
-# ---- per-core sampler: raw counters twice, so nothing depends on the display language --------------
+# Raw counters twice, so nothing depends on the display language
 function Get-CoreSample {
     $h = @{}
     foreach ($r in @(Get-CimInstance -ClassName Win32_PerfRawData_Counters_ProcessorInformation -ErrorAction Stop)) { $h["$($r.Name)"] = $r }
@@ -3832,7 +3879,7 @@ function Measure-Cores([int]$Seconds) {
     return $rows
 }
 
-# ---- what the firmware reported about each core at boot (Kernel-Processor-Power event 55) ----------------
+# What the firmware reported about each core at boot
 # Read from the event's data fields, not its text, so the display language does not matter.
 function Get-CorePowerInfo {
     $rows = @(); $seen = @{}
@@ -3840,14 +3887,14 @@ function Get-CorePowerInfo {
     foreach ($ev in $evs) {
         $d = @{}
         try { $x = [xml]$ev.ToXml(); foreach ($n in @($x.Event.EventData.Data)) { $d["$($n.Name)"] = "$($n.'#text')" } } catch { continue }
-        $num = $d['Number']; if ($null -eq $num -or $seen.ContainsKey($num)) { continue }      # newest boot first: keep one row per processor
+        $num = $d['Number']; if ($null -eq $num -or $seen.ContainsKey($num)) { continue }
         $seen[$num] = 1
         $rows += [pscustomobject]@{ Cpu = [int]$num; IdleStates = [int]$d['IdleStateCount']; MaxPerf = [int]$d['MaximumPerformancePercent']; Nominal = [int]$d['NominalFrequency'] }
     }
     return @($rows | Sort-Object Cpu)
 }
 
-# ---- memory: the speed a kit is sold as, read out of its part number --------------------------------
+# The speed a memory kit is sold as
 function Get-RamRating([string]$Part) {
     $p = "$Part".Trim().ToUpper()
     if ($p -match '^F5-(\d{4})J(\d{2})')            { return @{ Speed = [int]$Matches[1]; CL = [int]$Matches[2] } }           # G.Skill   F5-6000J3038F16G
@@ -3862,7 +3909,7 @@ function Get-RamRating([string]$Part) {
     return $null
 }
 
-# ---- what is busy right now ---------------------------------------------------------------------------
+# What is busy right now
 $script:BusyNotes = @{
     'tiworker' = 'installing Windows updates'; 'trustedinstaller' = 'installing Windows updates'; 'mousocoreworker' = 'Windows Update'
     'msmpeng' = 'Defender scanning'; 'mpcmdrun' = 'Defender scanning'; 'searchindexer' = 'search indexing'; 'searchprotocolhost' = 'search indexing'
@@ -3870,7 +3917,6 @@ $script:BusyNotes = @{
     'onedrive' = 'syncing files'; 'steamwebhelper' = 'Steam store / library pages'; 'steam' = 'Steam (download or shader pre-caching)'
     'dismhost' = 'Windows servicing'; 'cleanmgr' = 'disk cleanup'; 'defrag' = 'drive optimisation'; 'wsappx' = 'Store app updates'
 }
-# what a background program does that a game can feel. Used as a tag on the Processes page and in match mode.
 $script:ProcRoles = @{
     'discord' = 'overlay'; 'gameoverlayui' = 'overlay'; 'nvidia overlay' = 'overlay'; 'nvidia share' = 'overlay'; 'gamebar' = 'overlay'; 'gamebarftserver' = 'overlay'
     'overwolf' = 'overlay'; 'medal' = 'overlay'; 'medalencoder' = 'overlay'; 'rtss' = 'overlay'; 'radeonsoftware' = 'overlay'; 'outplayed' = 'overlay'
@@ -4007,8 +4053,7 @@ if ($BusyNow) {
     exit 0
 }
 
-# ---- USB map: which controller each input device hangs off, and through how many hubs -------------------
-# AMD: these xHCI controllers sit inside the CPU (Ryzen 3000/5000: 149C; 7000/9000: 15B6-15B8). 43xx are chipset controllers.
+# Which controller each input device hangs off
 function Get-UsbControllerKind([string]$PciId) {
     if ($PciId -match 'VEN_1022&DEV_(149C|15B6|15B7|15B8)') { return 'cpu' }
     if ($PciId -match 'VEN_1022&DEV_43') { return 'chipset' }
@@ -4027,8 +4072,6 @@ function Get-UsbMap {
                 if (-not $kindBy.ContainsKey($k) -or $rank[$kind] -gt $rank[$kindBy[$k]]) { $kindBy[$k] = $kind } }
         }
     }
-    # Many keyboards also announce a mouse, and gaming mice a keyboard. The first boot interface says which one it is:
-    # Prot_01 = keyboard, Prot_02 = mouse. Interfaces are numbered MI_00, MI_01...
     $boot = @{}
     foreach ($d in $all) {
         $id = "$($d.InstanceId)"
@@ -4041,7 +4084,7 @@ function Get-UsbMap {
     $rows = @()
     foreach ($d in $all) {
         $id = "$($d.InstanceId)"
-        if ($id -notmatch '^USB\\(VID_[0-9A-F]{4}&PID_[0-9A-F]{4})\\') { continue }      # one row per physical device, not per interface
+        if ($id -notmatch '^USB\\(VID_[0-9A-F]{4}&PID_[0-9A-F]{4})\\') { continue }
         $vp = $Matches[1].ToUpper()
         if ("$($d.Service)" -match '(?i)^usbhub') { continue }
         $hubs = 0; $ctl = ''; $cur = $id; $guard = 0
@@ -4095,8 +4138,7 @@ if ($UsbMap) {
     exit 0
 }
 
-# ---- option: CPU sleeps no deeper than C1 ----------------------------------------------------------------
-# A power-plan value, so it needs no BIOS trip and no restart. The value it replaces is kept so it can be put back.
+# CPU sleeps no deeper than C1
 $script:PowerMark = 'HKLM:\SOFTWARE\EventHorizon\Power'
 function Enable-ShallowIdle {
     $old = Get-PowerValue $script:SubProc $script:IdleStateMax
@@ -4119,7 +4161,7 @@ if ($ShallowIdle -and -not $Detect -and -not $RevertTweaks) {
     exit 0
 }
 
-# ---- match mode, part two: helper services of other programs, for the session only ---------------------
+# Match mode: helper services of other programs
 $script:HelperSvc  = '(?i)^(Corsair(Service|LLAService|CpuIdService)|iCUE.*|LGHUB.*|logi_.*|Razer.*|RzActionSvc|ArmouryCrate.*|asComSvc|AsusCertService|ASUSOptimization|AsusUpdateCheck|LightingService|ROG Live Service|AsSysCtrlService|asus.*|GigabyteUpdateService|MSI.*(Center|Service).*|NZXT.*|SteelSeriesUpdate.*|AdobeARMservice|AGSService|AGMService|AdobeUpdateService|gupdate.*|GoogleUpdater.*|edgeupdate.*|brave.*|BraveElevationService|Steam Client Service|DropboxUpdate.*|HPSupportSolutions.*|SupportAssistAgent|DellClientManagementService|LenovoVantageService|SignalRgb.*|OpenRGB.*)$'
 $script:HelperKeep = '(?i)(audio|sound|nahimic|sonar|voicemeeter|dolby|dts|realtek|anticheat|anti-cheat|vanguard|faceit|esea|battleye|easyanticheat|vpn|wireguard|tailscale|zerotier|defender|security|firewall|backup)'
 function Get-SessionExtras {
@@ -4135,9 +4177,7 @@ function Get-SessionExtras {
     }
     return $out
 }
-# ---- match recorder: Windows' own counter logger writes one line a second during a match; nothing of this app runs ----
-#   -RecStart   create and start the collector (Performance Logs & Alerts does the logging)
-#   -RecStop    stop it, read the file, say what happened and when
+# Match recorder
 # Counter names are translated on non-English Windows, so each path is built from the Perflib index tables.
 $script:RecName = 'EventHorizonMatch'
 $script:RecWant = @(
@@ -4150,7 +4190,6 @@ $script:RecWant = @(
     @('pid',   'Process', '*', 'ID Process'),
     @('gpu',   'GPU Engine', '*engtype_3D', 'Utilization Percentage'))
 function Get-PerfNameMap {
-    # English name -> name in the display language, by way of the shared index
     $en = @(); $loc = @()
     try { $en = @((Get-ItemProperty -Path 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Perflib\009' -Name 'Counter' -ErrorAction Stop).Counter) } catch {}
     try { $loc = @((Get-ItemProperty -Path 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Perflib\CurrentLanguage' -Name 'Counter' -ErrorAction Stop).Counter) } catch {}
@@ -4185,7 +4224,6 @@ function Read-MatchLog([string]$Csv, $Paths, [string]$Game) {
     for ($r = 0; $r -lt $n; $r++) { $f = Split-CsvLine $lines[$r + 1]; $t[$r] = ($f[0] -replace '^\S+\s+', '' -replace '\.\d+$', ''); $rows[$r] = $f }
     $num = { param($f, $i) $v = 0.0; if ($i -lt $f.Count) { [void][double]::TryParse(("$($f[$i])".Trim() -replace ',', '.'), [Globalization.NumberStyles]::Float, [Globalization.CultureInfo]::InvariantCulture, [ref]$v) }; $v }
     $finds = @()
-    # a run = consecutive seconds over the limit. Reported: when it started, how long, the worst second.
     $scan = { param($idx, $limit, $kind, $what, $minSecs, $fmt)
         $start = -1; $peak = 0.0
         for ($r = 0; $r -le $n; $r++) {
@@ -4199,7 +4237,6 @@ function Read-MatchLog([string]$Csv, $Paths, [string]$Game) {
         if ($name -match '^(?i)(Idle|_Total|System)$' -or ($Game -and $name -ieq $Game)) { continue }
         $finds += @(& $scan $i 25 'program' $name 2 '{0:0}% of a core')
     }
-    # the graphics card: add up each program's 3D engines, name the program by its process id, leave the game out
     if ($gpuCols.Count) {
         $nameOf = @{}; foreach ($i in $pidCols.Keys) { for ($r = 0; $r -lt $n; $r++) { $v = [int](& $num $rows[$r] $i); if ($v -gt 0) { $nameOf[$v] = ($pidCols[$i] -replace '#\d+$', ''); break } } }
         $byPid = @{}; foreach ($i in $gpuCols.Keys) { $id = $gpuCols[$i]; if (-not $byPid.ContainsKey($id)) { $byPid[$id] = @() }; $byPid[$id] += $i }
@@ -4272,16 +4309,11 @@ if ($RecStop) {
     exit 0
 }
 
-# ---- device diet: hardware that is present, has a driver loaded, and is not being used ------------------
-#   -DevicePlan          what could be switched off, and why (read-only)
-#   -DeviceOff 'id;id'   disable those devices (Device Manager's "Disable device"; only ids the plan offers)
-#   -DeviceOn  'id;id'   enable them again
-# A disabled device loads no driver: no interrupts, no DPCs, none of its helper services. Desktops only.
+# Hardware that is present, has a driver loaded, and is not used
 $script:DevMark = 'HKLM:\SOFTWARE\EventHorizon\Devices'
 function Get-DevicePlan {
     $out = @()
-    if (Test-IsLaptop) { return $out }                      # a laptop's panel hangs off the integrated GPU, and it roams on Wi-Fi
-    # 1. integrated graphics with no screen attached, while another card drives the screens
+    if (Test-IsLaptop) { return $out }
     try {
         $vc = @(Get-CimInstance -ClassName Win32_VideoController -ErrorAction Stop)
         $live = @($vc | Where-Object { [int]$_.CurrentHorizontalResolution -gt 0 })
@@ -4292,7 +4324,6 @@ function Get-DevicePlan {
             }
         }
     } catch {}
-    # 2. a Wi-Fi card that is not connected while a cable is
     try {
         $na = @(Get-NetAdapter -Physical -ErrorAction Stop)
         $wiredUp = @($na | Where-Object { "$($_.Status)" -eq 'Up' -and "$($_.PhysicalMediaType)" -notmatch '802\.11' }).Count -gt 0
@@ -4302,7 +4333,6 @@ function Get-DevicePlan {
             }
         }
     } catch {}
-    # 3. a Bluetooth radio with nothing paired
     try {
         $pnp = @(Get-CimInstance -ClassName Win32_PnPEntity -ErrorAction Stop | Where-Object { "$($_.PNPClass)" -eq 'Bluetooth' -and $_.Present })
         $paired = @($pnp | Where-Object { "$($_.PNPDeviceID)" -match '^(BTHENUM|BTHLE)\\DEV_' }).Count
@@ -4342,7 +4372,7 @@ if ($DeviceOn) {
     Write-UndoJournal; exit 0
 }
 
-# ---- interrupt audit: which devices still use a shared interrupt line instead of their own message (MSI) -----------
+# Devices on a shared interrupt line instead of MSI
 function Get-IrqAudit {
     $names = @{}; foreach ($e in @(Get-CimInstance -ClassName Win32_PnPEntity -ErrorAction Stop)) { $names["$($e.DeviceID)".ToUpper()] = $e }
     $byDev = @{}; $byLine = @{}
@@ -4377,9 +4407,7 @@ if ($IrqAudit) {
     exit 0
 }
 
-# ---- try it: measure, apply, measure again, and only keep a setting the numbers say is doing something ---------------
-# Two documented power settings can keep a CPU out of deep sleep; one report says the first does nothing on some PCs.
-# So each is tried in turn and kept only if time in deep sleep at least halves. Never the all-or-nothing "idle disable".
+# Measure, apply, measure again, and keep a setting only if it did something. Never the all-or-nothing "idle disable".
 $script:IdleThr = @(@('IDLEPROMOTE', 'IdlePromote', 100), @('IDLEDEMOTE', 'IdleDemote', 100), @('6c2993b0-8f48-481f-bcc6-00dd2742aa06', 'IdleScaling', 1))
 function Enable-IdleThresholds {
     foreach ($s in $script:IdleThr) { if ($null -eq (Get-PowerValue $script:SubProc $s[0])) { return $false } }
@@ -4424,10 +4452,7 @@ if ($TryShallowIdle) {
     exit 0
 }
 
-# ---- the other use for integrated graphics: let background programs draw on it, so the graphics card is the game's ----
-#   -OffloadPlan         which installed background programs could move, and whether this PC can do it (read-only)
-#   -Offload 'a;b'       set those programs to the power-saving (integrated) GPU: the same per-app choice as Settings > Display > Graphics
-#   -OffloadOff          put every one of them back
+# Background programs on the integrated GPU
 $script:GpuPrefKey  = 'HKCU:\Software\Microsoft\DirectX\UserGpuPreferences'
 $script:OffloadMark = 'HKCU:\Software\EventHorizon\Offload'
 function Get-OffloadApps {
@@ -4444,7 +4469,6 @@ function Get-OffloadApps {
     foreach ($w in $want) {
         $paths = @($w[1] | Where-Object { $_ -and [IO.File]::Exists($_) })
         if ($w[0] -eq 'Discord' -and $la -and [IO.Directory]::Exists("$la\Discord")) {
-            # Discord lives in a new folder after each of its updates: take the newest, and say so
             $apps = @([IO.Directory]::GetDirectories("$la\Discord", 'app-*') | Sort-Object { [IO.Directory]::GetLastWriteTimeUtc($_) } -Descending)
             if ($apps.Count -and [IO.File]::Exists("$($apps[0])\Discord.exe")) { $paths = @("$($apps[0])\Discord.exe") }
         }
@@ -4491,7 +4515,7 @@ if ($OffloadOff) {
     Write-UndoJournal; exit 0
 }
 
-# ---- which CPU takes the mouse's interrupts: N seconds still, N seconds moving, compare per core ------------------
+# Which CPU takes the mouse's interrupts
 if ($MouseIrq) {
     $n = [int]$MouseIrq; if ($n -lt 3) { $n = 5 }; if ($n -gt 15) { $n = 15 }
     try {
@@ -4520,10 +4544,7 @@ if ($MouseIrq) {
     exit 0
 }
 
-# ---- option: NVMe drives stay awake while plugged in ------------------------------------------------------------------
-# Microsoft's own table: on Balanced an NVMe drive may enter power states that take up to 15 ms (after 200 ms idle) and
-# 100 ms (after 2 s idle) to leave; the High performance scheme sets both tolerances to 0. This applies those two values
-# to whatever plan is active, which matters most where the plan has to stay Balanced (dual-CCD Ryzen, people who prefer it).
+# NVMe drives stay awake while plugged in
 $script:SubDisk = '0012ee47-9041-4b5d-9b77-535fba8b1442'
 $script:NvmeTol = @(@('fc95af4d-40e7-4b6d-835a-56d131dbc80e', 'NvmeTol1'), @('dbc9e238-6de9-49e3-92cd-8c2b4946b472', 'NvmeTol2'))
 function Test-NvmeAwake { $n = 0; foreach ($t in $script:NvmeTol) { $v = Get-PowerValue $script:SubDisk $t[0]; if ($null -eq $v) { return '?' }; if ([int]$v -eq 0) { $n++ } }; return ($n -eq $script:NvmeTol.Count) }
@@ -4548,7 +4569,7 @@ if ($NvmeAwake -or $NvmeAwakeOff) {
     exit 0
 }
 
-# ---- what of the lab's options is applied right now -------------------------------------------------------------------
+# Lab options applied right now
 function Write-LabState {
     $idle = ''; $v = Test-ShallowIdle
     if ($v -eq $true -and $null -ne (Read-DetValLive $script:PowerMark 'IdleStateMax')) { $idle = 'limit' } elseif ($null -ne (Read-DetValLive $script:PowerMark 'IdlePromote')) { $idle = 'thresholds' }
@@ -4560,9 +4581,9 @@ function Write-LabState {
 }
 if ($LabState) { try { Write-LabState } catch {}; exit 0 }
 
-# ---- "an update broke my games": take the newest quality update off again and pause updates ---------------------------
-# Since 2021 the monthly update ships combined with its servicing stack, which is why wusa /uninstall refuses it;
-# the cumulative part comes off by its package name instead. Feature updates and the servicing stack are not touched.
+# Take the newest quality update off again
+# Since 2021 the monthly update ships combined with its servicing stack, which is why wusa /uninstall refuses it; the
+# cumulative part comes off by its package name instead.
 function Get-LastQualityUpdate {
     $pk = $null
     try { $pk = @(Get-WindowsPackage -Online -ErrorAction Stop | Where-Object { "$($_.PackageName)" -like 'Package_for_RollupFix*' -and "$($_.PackageState)" -eq 'Installed' } | Sort-Object InstallTime -Descending) | Select-Object -First 1 } catch {}
@@ -4631,7 +4652,6 @@ if ($ProcList) {
     } catch { Write-Line "Could not read the process list: $($_.Exception.Message)" 'ERROR' }
     exit 0
 }
-# Closes the named programs: asks their windows to close first, ends what is left after three seconds. Returns how many processes went.
 function Close-ProcGroups { param([string[]]$Want)
     $closed = 0
     $pg = Get-ProcGroups
@@ -4642,7 +4662,6 @@ function Close-ProcGroups { param([string[]]$Want)
         $ids = @($g.Pids | Where-Object { $_ -notin $g.SvcPids })
         if ($ids.Count -eq 0) { Write-Line "PROC refused: $w runs as a service (Services tab)" 'WARN'; continue }
         if ($DryRun) { Write-Line "PROC would close $w ($($ids.Count) process(es))" 'DRY'; continue }
-        # ask nicely first: a program with a window gets the same message as clicking its X
         foreach ($id in $ids) { try { $pr = [Diagnostics.Process]::GetProcessById($id); if ($pr.MainWindowHandle -ne [IntPtr]::Zero) { [void]$pr.CloseMainWindow() } } catch {} }
         $deadline = (Get-Date).AddSeconds(3)
         while ((Get-Date) -lt $deadline) { $alive = @($ids | Where-Object { try { -not [Diagnostics.Process]::GetProcessById($_).HasExited } catch { $false } }); if ($alive.Count -eq 0) { break }; Start-Sleep -Milliseconds 200 }
@@ -4654,13 +4673,7 @@ function Close-ProcGroups { param([string[]]$Want)
     return $closed
 }
 
-# ------------------------------------------------------------------
-#  Match mode: the lowest counts for one session. Stops the services a match does not need and, if asked, closes the
-#  programs the user ticked. Nothing is switched off for good: a restart, or -SessionRestore, brings every service back.
-#  -SessionPlan     read-only list of what would stop
-#  -SessionStop     stops them (with -ProcClose 'a;b' it closes those programs first)
-#  -SessionRestore  starts again what -SessionStop stopped since the last boot
-# ------------------------------------------------------------------
+# Match mode: the lowest counts for one session. A restart, or -SessionRestore, brings every service back.
 if ($SessionPlan) {
     Write-Line "Working out what a match does not need (read-only)..." 'STEP'
     try {
@@ -4680,11 +4693,10 @@ if ($SessionStop) {
         foreach ($c in @(Get-SessionPlan)) {
             if ($DryRun) { Write-Line "SES  would stop $($c.Display) ($($c.Why))" 'DRY'; continue }
             $state = ''; try { $state = "$((Get-Service -Name $c.Name -ErrorAction Stop).Status)" } catch {}
-            if ($state -eq 'Stopped') { $stopped += $c.Name; continue }      # went down with a service it depends on
+            if ($state -eq 'Stopped') { $stopped += $c.Name; continue }
             try { Stop-Service -Name $c.Name -Force -ErrorAction Stop; $stopped += $c.Name; Write-Line "SES  stopped $($c.Display)" 'INFO' }
             catch { $failed++; Write-Line "SES  $($c.Display) would not stop, left running" 'INFO' }
         }
-        # helper services of other programs (lighting, peripherals, updaters): only the ones ticked, and only from the known list
         if ($SessionExtra) {
             $known = @(Get-SessionExtras | ForEach-Object { $_.Name })
             foreach ($n in @("$SessionExtra" -split '[;]+' | ForEach-Object { $_.Trim() } | Where-Object { $_ })) {
@@ -4714,7 +4726,7 @@ if ($SessionRestore) {
     if ($names.Count -eq 0) { Write-Line "Nothing to start: Windows has restarted since, or match mode was not on" 'OK' }
     foreach ($s in $names) {
         $start = $null; try { $start = (Get-ItemProperty -Path "HKLM:\SYSTEM\CurrentControlSet\Services\$s" -Name Start -ErrorAction Stop).Start } catch {}
-        if ($start -eq 4) { continue }                                        # switched off for good since: leave it
+        if ($start -eq 4) { continue }
         try { Start-Service -Name $s -ErrorAction Stop; $n++ } catch { Write-Line "SES  $s did not start (Windows starts it when something needs it)" 'INFO' }
     }
     try { [IO.File]::Delete($script:SessionFile) } catch {}
@@ -4731,11 +4743,9 @@ if ($ProcClose) {
     exit 0
 }
 
-# ------------------------------------------------------------------
-#  Services tool: what is running, what each service is for, and which can go.
-#  safe = nothing most gaming PCs would miss. opt = you lose the named feature. keep = Windows, the Store, Xbox,
-#  security or anti-cheat needs it, so there is no switch. Anything not listed here is treated as keep.
-# ------------------------------------------------------------------
+# Services tool: what is running, what each service is for, and which can go.
+# safe = nothing most gaming PCs would miss. opt = you lose the named feature. keep = Windows, the Store, Xbox,
+# security or anti-cheat needs it, so there is no switch.
 
 if ($SvcList) {
     Write-Line "Reading running services (read-only)..." 'STEP'
@@ -4752,7 +4762,6 @@ if ($SvcList) {
         if ($offByUs -and -not $running) { if ($seen[$v[2]]) { continue }; $seen[$v[2]] = $true }
         $tier = $v[0]
         if ($tier -eq 'opt' -and $v[2] -eq 'WlanSvc' -and $wifi) { $tier = 'keep'; $v[1] = 'Wi-Fi: this PC is using it' }
-        # switched off, but it keeps running until Windows restarts
         $pending = $false
         if ($running) { try { $pending = ((Get-ItemProperty -Path "HKLM:\SYSTEM\CurrentControlSet\Services\$($v[2])" -Name Start -ErrorAction Stop).Start -eq 4) } catch {} }
         $use = ''; if ($running -and $tier -eq 'opt' -and -not $pending) { $use = "$(Get-SvcInUse $v[2])" }
@@ -4811,9 +4820,7 @@ if ($SvcOff -or $SvcOn) {
     exit 0
 }
 
-# ------------------------------------------------------------------
-#  -Stability : what the hardware-error and crash logs actually say, decoded. Read-only.
-# ------------------------------------------------------------------
+# Stability: the hardware-error and crash logs, decoded
 function Get-BugcheckMeaning { param([string]$Code)
     switch -Regex ($Code.ToLower()) {
         '^0x0*124$' { return 'WHEA_UNCORRECTABLE_ERROR: the CPU or memory reported a hardware fault. Almost always an unstable overclock, undervolt (Curve Optimizer) or memory profile' }
@@ -4838,7 +4845,6 @@ if ($Stability) {
     $since = (Get-Date).AddDays(-30); $found = 0
     $smt = $false; try { $pr = Get-CimOnce Win32_Processor -Stop | Select-Object -First 1; $smt = ([int]$pr.NumberOfLogicalProcessors -gt [int]$pr.NumberOfCores) } catch {}
     $isAmd = "$($cpu.Name)" -match 'AMD|Ryzen'
-    # 1. hardware errors the CPU, memory or a PCIe device reported about themselves
     $whea = @(); try { $whea = @(Get-WinEvent -FilterHashtable @{ LogName = 'System'; ProviderName = 'Microsoft-Windows-WHEA-Logger'; StartTime = $since } -MaxEvents 400 -ErrorAction Stop) } catch {}
     $groups = @{}
     foreach ($ev in $whea) {
@@ -4849,7 +4855,6 @@ if ($Stability) {
         $apic = ''; if ($m -match 'Processor APIC ID:\s*(\d+)') { $apic = $Matches[1] }
         $dev = '';  if ($m -match 'Primary Device Name:\s*(\S+)') { $dev = $Matches[1] }
         $kind = if ($comp -match 'Memory') { 'mem' } elseif ($comp -match 'PCI') { 'pci' } elseif ($comp -match 'Processor' -or $apic) { 'cpu' } else { 'other' }
-        # both threads of a core share its cache and voltage: report per core
         $coreNo = ''; if ($apic -ne '') { $coreNo = if ($smt) { [int][math]::Floor([int]$apic / 2) } else { [int]$apic } }
         $key = "$kind|$fatal|$coreNo|$dev|$type|$comp"
         if (-not $groups.ContainsKey($key)) { $groups[$key] = [pscustomobject]@{ Kind = $kind; Fatal = $fatal; Apic = $apic; Core = $coreNo; Dev = $dev; Type = $type; Comp = $comp; Count = 0; Last = $ev.TimeCreated } }
@@ -4870,7 +4875,6 @@ if ($Stability) {
             default { Show-Check 'Hardware error' 'WARN' ("{0} x {1} error{2}, {3}" -f $g.Count, $sev, $(if ($g.Comp) { " from $($g.Comp)" } else { '' }), $when) }
         }
     }
-    # 2. blue screens, by stop code
     $bc = @{}
     try {
         foreach ($ev in @(Get-WinEvent -FilterHashtable @{ LogName = 'System'; ProviderName = 'Microsoft-Windows-WER-SystemErrorReporting'; Id = 1001; StartTime = $since } -MaxEvents 100 -ErrorAction Stop)) {
@@ -4882,18 +4886,16 @@ if ($Stability) {
         $short = '0x' + ($c.Substring(2).TrimStart('0')).ToUpper(); if ($short -eq '0x') { $short = '0x0' }
         Show-Check "Blue screen $short" 'WARN' ("{0} time(s), last on {1}. {2}" -f $bc[$c].Count, $bc[$c].Last.ToString('d MMM'), (Get-BugcheckMeaning $short))
     }
-    # 3. resets with no blue screen: a hard freeze, a held power button or lost power
     try {
         $kp = @(Get-WinEvent -FilterHashtable @{ LogName = 'System'; ProviderName = 'Microsoft-Windows-Kernel-Power'; Id = 41; StartTime = $since } -MaxEvents 100 -ErrorAction Stop)
         $silent = @($kp | Where-Object { $v = $null; try { $v = $_.Properties[0].Value } catch {}; "$v" -eq '0' })
         if ($silent.Count -gt 0) { $found++; Show-Check 'Hard resets' 'WARN' ("{0} restart(s) with no blue screen, last on {1}: the PC froze or lost power. With hardware errors above, treat it as the same instability; with none, look at the power supply and its cables" -f $silent.Count, ($silent | Sort-Object TimeCreated | Select-Object -Last 1).TimeCreated.ToString('d MMM')) }
     } catch {}
-    # 4. graphics driver resets
     try {
         $tdr = @(Get-WinEvent -FilterHashtable @{ LogName = 'System'; ProviderName = 'Display'; Id = 4101; StartTime = $since } -MaxEvents 100 -ErrorAction Stop)
         if ($tdr.Count -gt 0) { $found++; Show-Check 'Graphics driver resets' 'WARN' ("{0} time(s), last on {1}: the display driver stopped responding and was restarted (a black flash or a game closing). GPU driver, GPU overclock / undervolt, or an unstable CPU / RAM under load" -f $tdr.Count, ($tdr | Sort-Object TimeCreated | Select-Object -Last 1).TimeCreated.ToString('d MMM')) }
     } catch {}
-    # 5. which programs crashed most
+    # which programs crashed most
     try {
         $ac = @(Get-WinEvent -FilterHashtable @{ LogName = 'Application'; ProviderName = 'Application Error'; Id = 1000; StartTime = $since } -MaxEvents 300 -ErrorAction Stop)
         $byApp = @($ac | ForEach-Object { $n = ''; try { $n = "$($_.Properties[0].Value)" } catch {}; $n } | Where-Object { $_ } | Group-Object | Sort-Object Count -Descending | Select-Object -First 5)
@@ -4905,9 +4907,7 @@ if ($Stability) {
     exit 0
 }
 
-# ------------------------------------------------------------------
-#  -LoadSample : what is using the CPU while the PC should be idle, and how busy drivers are. Read-only, about 10 s.
-# ------------------------------------------------------------------
+# What uses the CPU while the PC should be idle, and how busy drivers are
 if ($LoadSample) {
     $secs = 8
     Write-Line "Measuring background load for $secs seconds. Leave the PC alone: no game, no video, hands off the mouse..." 'STEP'
@@ -4961,7 +4961,6 @@ if ($Undo) {
     if (-not $journal) { Write-Line "Nothing left to undo: every run that left a journal has been taken back." 'WARN'; exit 0 }
     if (-not (Test-TrustedFile $journal.FullName)) { Write-Line "$($journal.Name) was not written by Event Horizon with administrator rights, so it is not replayed. Nothing was changed. Use Revert selected instead." 'ERR'; exit 1 }
     Write-Line "Replaying $($journal.Name)" 'STEP'
-    # 5.1 hands back a JSON array as one object, 7.x enumerates it; this handles both.
     $parsed = Get-Content $journal.FullName -Raw | ConvertFrom-Json
     $entries = @()
     foreach ($x in $parsed) { $entries += $x }
@@ -5017,8 +5016,10 @@ if ($Undo) {
                     Write-Line "restored DNS on $($e.adapter)" 'OK'
                 } catch { Write-Line "could not restore DNS on $($e.adapter)" 'WARN' }
             }
+            'cap'  { Add-PartCap "$($e.name)" }
+            'feat' { Add-PartFeat "$($e.name)" }
+            'app'  { Add-PartApp "$($e.name)" }
             'mmagent' {
-                # SysMain has to be running for this; its start type was restored just above.
                 if ("$($e.feature)" -eq 'PageCombining') {
                     try { Start-Service -Name SysMain -ErrorAction SilentlyContinue; Enable-MMAgent -PageCombining -ErrorAction Stop; Write-Line "restored page combining (reboot to apply)" 'OK' }
                     catch { Write-Line "could not re-enable page combining now. After the reboot run: Enable-MMAgent -PageCombining" 'WARN' }
@@ -5032,10 +5033,9 @@ if ($Undo) {
             }
         }
     }
-    # used up: the next Undo goes on to the run before it
     try { [IO.File]::Move($journal.FullName, (Join-Path $LogDir ($journal.Name -replace '^undo-', 'undone-'))) } catch { Write-Line "The journal could not be marked as used ($($_.Exception.Message))" 'INFO' }
     Write-Output "@@UNDONE@@$($journal.Name)"
-    Write-Line "Undo complete. Reboot. (Removed apps/features are not auto-restored - reinstall from Store / Optional features.)" 'OK'
+    Write-Line "Undo complete. Reboot. (What went with the Strip Windows tab is asked for again; apps from the bloat list come back from the Store.)" 'OK'
     exit 0
 }
 
@@ -5050,18 +5050,17 @@ if (-not $DryRun -and -not $NoRestorePoint) {
     } catch { Write-Line "Could not create restore point: $(Get-RestoreFailureReason $_.Exception.Message) Continuing; Undo last run still works." 'WARN' }
 }
 
-# Paths several sections share (defined up front so any section can be skipped)
 $pol     = 'HKLM:\SOFTWARE\Policies\Microsoft'
 $hkcuPol = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Policies\Explorer'
 $hklmExp = 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\Explorer'
 
-# ==================================================================
-#  1) APPX - remove bloat, keep Store + Xbox app + game sign-in
-# ==================================================================
+# Bloat apps
 if (-not $KeepApps) {
 Write-Line "Removing bloatware apps..." 'STEP'
 
+$keepBloatList = @($KeepBloat -split '[,;\s]+' | Where-Object { $_ })
 foreach ($app in $Bloat) {
+    if ($app -in $keepBloatList) { if (@(Get-AppxAllOnce | Where-Object { $_.Name -like $app }).Count -gt 0) { Write-Line "APPX keeping $app (you chose to keep it)" 'INFO' }; continue }
     $guard = $Protected | Where-Object { $app -like "$_*" }
     if ($guard) { Write-Line "APPX skip (protected) $app" 'WARN'; continue }
     if ($keepGameBar -and $app -in 'Microsoft.XboxGamingOverlay','Microsoft.XboxGameOverlay') {
@@ -5072,18 +5071,13 @@ foreach ($app in $Bloat) {
 
 } else { Write-Line "Skipped: bloat app removal (-KeepApps)" 'INFO' }
 
-# Stop Windows Update from quietly re-adding Outlook and Dev Home.
 Remove-RegKey 'HKLM:\SOFTWARE\Microsoft\WindowsUpdate\Orchestrator\UScheduler_Oobe\OutlookUpdate'
 Remove-RegKey 'HKLM:\SOFTWARE\Microsoft\WindowsUpdate\Orchestrator\UScheduler_Oobe\DevHomeUpdate'
 
-# ==================================================================
-#  2) GAME BAR POPUP KILLER (ms-gamingoverlay / ms-gamebar)
-# ==================================================================
+# Game Bar
 if (-not $keepGameBar) {
     Write-Line "Xbox Game Bar off (-NoGameBar): overlay, capture, Win+G and the controller button..." 'STEP'
-    # the package itself, whether or not bloat removal ran
     foreach ($gbApp in 'Microsoft.XboxGamingOverlay','Microsoft.XboxGameOverlay') { Remove-App $gbApp }
-    # and if Windows keeps or re-adds the package, these stop it opening anyway
     foreach ($proto in 'ms-gamebar','ms-gamebarservices','ms-gamingoverlay') {
         $base = "HKLM:\SOFTWARE\Classes\$proto"
         Set-Reg -Path $base -Name '(Default)'    -Value "URL:$proto" -Type String
@@ -5092,7 +5086,6 @@ if (-not $keepGameBar) {
         Set-Reg -Path "$base\shell\open\command" -Name '(Default)' `
                 -Value "`"$env:SystemRoot\System32\systray.exe`"" -Type String
     }
-    # Background capture costs frames; Game Mode itself stays on.
     Set-Reg -Path 'HKCU:\Software\Microsoft\Windows\CurrentVersion\GameDVR' -Name 'AppCaptureEnabled' -Value 0
     Set-Reg -Path 'HKCU:\System\GameConfigStore' -Name 'GameDVR_Enabled' -Value 0
     Set-Reg -Path 'HKCU:\Software\Microsoft\GameBar' -Name 'UseNexusForGameBarEnabled' -Value 0
@@ -5101,15 +5094,13 @@ if (-not $keepGameBar) {
     Disable-Svc 'BcastDVRUserService'
 }
 
-# ==================================================================
-#  3) TELEMETRY, ADS, SUGGESTIONS
-# ==================================================================
+# Telemetry, ads, suggestions
 if (-not $KeepTelemetry) {
 Write-Line "Disabling telemetry, ads and suggestions..." 'STEP'
 $pol = 'HKLM:\SOFTWARE\Policies\Microsoft'
 $dc = "$pol\Windows\DataCollection"
 $telLevel = 0
-if ($XboxAchievements) { $telLevel = 1 }   # 1 = Required only (the floor on Pro anyway)
+if ($XboxAchievements) { $telLevel = 1 }
 Set-Reg -Path $dc -Name 'AllowTelemetry' -Value $telLevel
 Set-Reg -Path $dc -Name 'AllowCommercialDataPipeline' -Value 0
 Set-Reg -Path $dc -Name 'AllowDeviceNameInTelemetry' -Value 0
@@ -5120,7 +5111,6 @@ Set-Reg -Path 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\DataColl
 Set-Reg -Path "$pol\Windows\AdvertisingInfo" -Name 'DisabledByGroupPolicy' -Value 1
 Set-Reg -Path 'HKCU:\Software\Microsoft\Windows\CurrentVersion\AdvertisingInfo' -Name 'Enabled' -Value 0
 
-# CEIP, app-compat inventory, error reporting
 Set-Reg -Path "$pol\SQMClient\Windows" -Name 'CEIPEnable' -Value 0
 Set-Reg -Path "$pol\Windows\AppCompat" -Name 'AITEnable' -Value 0
 Set-Reg -Path "$pol\Windows\AppCompat" -Name 'DisableInventory' -Value 1
@@ -5128,7 +5118,6 @@ Set-Reg -Path "$pol\Windows\AppCompat" -Name 'DisableUAR' -Value 1
 Set-Reg -Path "$pol\Windows\Windows Error Reporting" -Name 'Disabled' -Value 1
 Set-Reg -Path 'HKLM:\SOFTWARE\Microsoft\Windows\Windows Error Reporting' -Name 'Disabled' -Value 1
 
-# Activity history, tailored experiences, typing/inking harvest, feedback nags
 Set-Reg -Path "$pol\Windows\System" -Name 'EnableActivityFeed' -Value 0
 Set-Reg -Path "$pol\Windows\System" -Name 'PublishUserActivities' -Value 0
 Set-Reg -Path "$pol\Windows\System" -Name 'UploadUserActivities' -Value 0
@@ -5141,7 +5130,6 @@ Set-Reg -Path "$pol\Windows\TextInput" -Name 'AllowLinguisticDataCollection' -Va
 Set-Reg -Path 'HKCU:\Software\Microsoft\Speech_OneCore\Settings\OnlineSpeechPrivacy' -Name 'HasAccepted' -Value 0
 Set-Reg -Path 'HKCU:\Software\Microsoft\Siuf\Rules' -Name 'NumberOfSIUFInPeriod' -Value 0
 
-# Consumer features / pre-installs / Start + lock screen suggestions
 $cc = "$pol\Windows\CloudContent"
 Set-Reg -Path $cc -Name 'DisableWindowsConsumerFeatures' -Value 1
 Set-Reg -Path $cc -Name 'DisableSoftLanding' -Value 1
@@ -5156,7 +5144,6 @@ foreach ($v in 'ContentDeliveryAllowed','FeatureManagementEnabled','OemPreInstal
     Set-Reg -Path $cdm -Name $v -Value 0
 }
 
-# Start menu: no Bing, no web results, no "search highlights"; widgets off by policy
 $ws = "$pol\Windows\Windows Search"
 Set-Reg -Path $ws -Name 'AllowCortana' -Value 0
 Set-Reg -Path $ws -Name 'DisableWebSearch' -Value 1
@@ -5167,38 +5154,31 @@ Set-Reg -Path 'HKCU:\Software\Policies\Microsoft\Windows\Explorer' -Name 'Disabl
 Set-Reg -Path 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Search' -Name 'BingSearchEnabled' -Value 0
 Set-Reg -Path "$pol\Dsh" -Name 'AllowNewsAndInterests' -Value 0
 
-# Delivery Optimization: keep the service (Store + Update need it), kill P2P sharing
 Set-Reg -Path "$pol\Windows\DeliveryOptimization" -Name 'DODownloadMode' -Value 0
 
-# Remote Assistance invitations off (nobody "helps" this PC remotely)
 Set-Reg -Path 'HKLM:\SYSTEM\CurrentControlSet\Control\Remote Assistance' -Name 'fAllowToGetHelp' -Value 0
 
-# ---- Deeper privacy: usage tracking, cloud sync, input data, vendor telemetry, nags ----
+# Deeper privacy: usage tracking, cloud sync, input data, vendor telemetry, nags
 Write-Line "Deeper privacy settings..." 'STEP'
 $hkcuPol = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Policies\Explorer'
 $hklmExp = 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\Explorer'
-# Usage tracking: app launches, most-used apps, PerfTrack, diagnostic tracing
 Set-Reg -Path 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced' -Name 'Start_TrackProgs' -Value 0
 Set-Reg -Path $hklmExp -Name 'NoInstrumentation' -Value 1
 Set-Reg -Path "$pol\Windows\WDI\{9c5a40da-b965-4fc3-8781-88dd50a6299d}" -Name 'ScenarioExecutionEnabled' -Value 0
-# (Control\Diagnostics\Performance is ACL-locked by Windows; the WDI policy above turns the same tracing off)
-# Cloud sync of settings, clipboard and texts (local clipboard history still works)
+# Control\Diagnostics\Performance is locked by Windows; the WDI policy above turns the same tracing off.
 $ss = "$pol\Windows\SettingSync"
 Set-Reg -Path $ss -Name 'DisableSettingSync' -Value 2
 Set-Reg -Path $ss -Name 'DisableSettingSyncUserOverride' -Value 1
 Set-Reg -Path $ss -Name 'DisableWindowsSettingSync' -Value 2
 Set-Reg -Path "$pol\Windows\System" -Name 'AllowCrossDeviceClipboard' -Value 0
-# Windows Resume ("continue on this PC" from your phone) off
 Set-Reg -Path 'HKCU:\Software\Microsoft\Windows\CurrentVersion\CrossDeviceResume\Configuration' -Name 'IsResumeAllowed' -Value 0
 Set-Reg -Path "$pol\Windows\Messaging" -Name 'AllowMessageSync' -Value 0
-# Typing / handwriting harvest beyond what section 3 already covers
 Set-Reg -Path 'HKCU:\Software\Microsoft\Input\Settings' -Name 'InsightsEnabled' -Value 0
 Set-Reg -Path 'HKCU:\Software\Microsoft\Input\TIPC' -Name 'Enabled' -Value 0
 Set-Reg -Path 'HKLM:\SOFTWARE\Microsoft\Input\TIPC' -Name 'Enabled' -Value 0
 Set-Reg -Path "$pol\Windows\TabletPC" -Name 'PreventHandwritingDataSharing' -Value 1
 Set-Reg -Path "$pol\Windows\HandwritingErrorReports" -Name 'PreventHandwritingErrorReports' -Value 1
 Set-Reg -Path "$pol\Speech" -Name 'AllowSpeechModelUpdate' -Value 0
-# Other vendors' telemetry: Malicious Software Removal Tool, NVIDIA panel, Office, .NET CLI
 Set-Reg -Path "$pol\MRT" -Name 'DontReportInfectionInformation' -Value 1
 Set-Reg -Path 'HKCU:\Software\NVIDIA Corporation\NVControlPanel2\Client' -Name 'OptInOrOutPreference' -Value 0
 Set-Reg -Path 'HKCU:\Software\Policies\Microsoft\office\16.0\common' -Name 'sendcustomerdata' -Value 0
@@ -5206,16 +5186,12 @@ Set-Reg -Path 'HKCU:\Software\Policies\Microsoft\office\16.0\common' -Name 'qmen
 Set-Reg -Path 'HKCU:\Software\Policies\Microsoft\office\common\clienttelemetry' -Name 'sendtelemetry' -Value 3
 Set-Reg -Path 'HKLM:\SYSTEM\CurrentControlSet\Control\Session Manager\Environment' -Name 'DOTNET_CLI_TELEMETRY_OPTOUT' -Value '1' -Type String
 Set-Reg -Path 'HKLM:\SYSTEM\CurrentControlSet\Control\Session Manager\Environment' -Name 'POWERSHELL_TELEMETRY_OPTOUT' -Value '1' -Type String
-# Find My Device, Settings AI agent, websites reading your language list
 Set-Reg -Path "$pol\FindMyDevice" -Name 'AllowFindMyDevice' -Value 0
 Set-Reg -Path "$pol\Windows\WindowsAI" -Name 'DisableSettingsAgent' -Value 1
 Set-Reg -Path 'HKCU:\Control Panel\International\User Profile' -Name 'HttpAcceptLanguageOptOut' -Value 1
-# Apps denied app-diagnostics and generative-AI access by default (allow per app in Settings)
 $cs = 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\CapabilityAccessManager\ConsentStore'
 Set-Reg -Path "$cs\appDiagnostics" -Name 'Value' -Value 'Deny' -Type String
 Set-Reg -Path "$cs\generativeAI" -Name 'Value' -Value 'Deny' -Type String
-# Ads and nags: Spotlight, Settings banner and tips, OneDrive-style Explorer notices,
-# the post-update privacy screen that can flip settings back
 foreach ($v in 'DisableWindowsSpotlightFeatures','DisableWindowsSpotlightWindowsWelcomeExperience','DisableWindowsSpotlightOnActionCenter','DisableWindowsSpotlightOnSettings','DisableThirdPartySuggestions') {
     Set-Reg -Path "$pol\Windows\CloudContent" -Name $v -Value 1
 }
@@ -5223,7 +5199,6 @@ Set-Reg -Path 'HKCU:\Software\Microsoft\Windows\CurrentVersion\ContentDeliveryMa
 Set-Reg -Path $hklmExp -Name 'AllowOnlineTips' -Value 0
 Set-Reg -Path 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced' -Name 'ShowSyncProviderNotifications' -Value 0
 Set-Reg -Path "$pol\Windows\OOBE" -Name 'DisablePrivacyExperience' -Value 1
-# Windows Update: no Insider builds, no restart while you are signed in, no waking the PC
 Set-Reg -Path "$pol\Windows\PreviewBuilds" -Name 'AllowBuildPreview' -Value 0
 Set-Reg -Path "$pol\Windows\PreviewBuilds" -Name 'EnableExperimentation' -Value 0
 Set-Reg -Path "$pol\Windows\WindowsUpdate\AU" -Name 'NoAutoRebootWithLoggedOnUsers' -Value 1
@@ -5234,9 +5209,7 @@ Set-Reg -Path "$pol\Windows\Task Scheduler\Maintenance" -Name 'WakeUp' -Value 0
 
 if ($NoVendorBloat) {
     Write-Line "Blocking manufacturer app auto-installs (-NoVendorBloat)" 'STEP'
-    # Windows fetching "companion apps" for whatever hardware you plug in
     Set-Reg -Path "$pol\Windows\Device Metadata" -Name 'PreventDeviceMetadataFromNetwork' -Value 1
-    # Motherboard firmware handing Windows an installer to run at every boot (WPBT)
     Set-Reg -Path 'HKLM:\SYSTEM\CurrentControlSet\Control\Session Manager' -Name 'DisableWpbtExecution' -Value 1
 }
 
@@ -5247,7 +5220,6 @@ if ($NoDriverUpdates) {
 }
 
 if (-not $KeepTelemetry) {
-# Telemetry / diagnostics scheduled tasks
 $tasks = @(
     @('\Microsoft\Windows\Application Experience\','Microsoft Compatibility Appraiser'),
     @('\Microsoft\Windows\Application Experience\','Microsoft Compatibility Appraiser Exp'),
@@ -5277,9 +5249,7 @@ foreach ($t in $tasks) { Disable-Task $t[0] $t[1] }
 
 } else { Write-Line "Skipped: telemetry scheduled tasks (-KeepTelemetry)" 'INFO' }
 
-# ==================================================================
-#  4) WINDOWS AI : Recall / Click To Do / Copilot / app AI
-# ==================================================================
+# Windows AI
 if (-not $KeepAI) {
 Write-Line "Killing Recall / Windows AI / Copilot..." 'STEP'
 $ai = "$pol\Windows\WindowsAI"
@@ -5298,9 +5268,7 @@ Disable-Feature 'Recall'
 
 } else { Write-Line "Skipped: Recall / Copilot / AI settings (-KeepAI)" 'INFO' }
 
-# ==================================================================
-#  5) SERVICES (vetted; guarded by $NeverTouch)
-# ==================================================================
+# Services
 Write-Line "Disabling dead-weight services..." 'STEP'
 $killSvc = @(
     'DiagTrack','dmwappushservice','diagnosticshub.standardcollector.service','diagsvc',
@@ -5315,8 +5283,6 @@ $killSvc = @(
     'WSAIFabricSvc'                    # Windows AI fabric
 )
 if ($XboxAchievements) {
-    # Xbox achievements on PC travel through the telemetry service. Keep it alive,
-    # and switch it back on if an earlier run disabled it.
     $killSvc = $killSvc | Where-Object { $_ -notin 'DiagTrack','dmwappushservice' }
     Write-Line "Keeping the telemetry service for Xbox achievements (-XboxAchievements)" 'STEP'
     $dtKey = 'HKLM:\SYSTEM\CurrentControlSet\Services\DiagTrack'
@@ -5358,8 +5324,8 @@ if ($NoMemoryCompression) {
             } else { Write-Line "MEM  could not disable memory compression ($($_.Exception.Message))" 'WARN' }
         }
     }
-    # Page combining: the memory manager periodically scans RAM for identical pages to merge.
-    # Same trade as compression (CPU time for RAM), so it goes with it.
+    # Page combining: the memory manager periodically scans RAM for identical pages to merge. Same trade as
+    # compression (CPU time for RAM), so it goes with it.
     $pc = $null
     try { $pc = (Get-MMAgent -ErrorAction Stop).PageCombining } catch {}
     if ($pc -eq $true -and $smStart -ne 4) {
@@ -5400,8 +5366,8 @@ if ($Aggressive) {
 }
 
 if ($NoSyncServices) {
-    # Per-user services behind the Mail, Calendar and People apps. Disabling the template stops
-    # a copy being created at the next sign-in (Microsoft's documented way to turn these off).
+    # Per-user services behind the Mail, Calendar and People apps. Disabling the template stops a copy being created
+    # at the next sign-in (Microsoft's documented way to turn these off).
     Write-Line "Mail / calendar / contacts sync services off (-NoSyncServices); takes effect at next sign-in" 'STEP'
     foreach ($s in 'OneSyncSvc','PimIndexMaintenanceSvc','UnistoreSvc','UserDataSvc') { Disable-Svc $s }
 }
@@ -5426,7 +5392,6 @@ if ($SvcTrim) {
 }
 if ($NoPushNotifications) {
     Write-Line "Windows toast notifications off (-NoPushNotifications)" 'STEP'
-    # WpnService is protected (NeverTouch); turning off toasts by policy is the safe, reversible route
     Set-Reg -Path 'HKCU:\Software\Microsoft\Windows\CurrentVersion\PushNotifications' -Name 'ToastEnabled' -Value 0
     Set-Reg -Path 'HKCU:\Software\Policies\Microsoft\Windows\Explorer' -Name 'DisableNotificationCenter' -Value 1
 }
@@ -5435,10 +5400,7 @@ if ($LeanServices) {
     Write-Line "Fault Tolerant Heap, NTFS bookkeeping, SleepStudy logs off ..." 'STEP'
     # FTH quietly slows down any program that crashed a few times; off, and clear its list
     Set-Reg -Path 'HKLM:\SOFTWARE\Microsoft\FTH' -Name 'Enabled' -Value 0
-    # Clearing the list uses a Windows file that newer builds (25H2) no longer ship. Calling it there pops a
-    # "problem starting fthsvc.dll" box, so only call it where the file exists. Enabled = 0 above is what matters.
     if (-not $DryRun -and [IO.File]::Exists("$env:SystemRoot\System32\fthsvc.dll")) { & rundll32.exe fthsvc.dll,FthSysprepSpecialize }
-    # NTFS: no last-access timestamp on every read, no 8.3 short names for new files
     foreach ($fs in @(@('disablelastaccess', @('behavior','query','disablelastaccess'), @('behavior','set','disablelastaccess','1'), 1),
                       @('8dot3name',         @('8dot3name','query'),                    @('8dot3name','set','1'),                 1))) {
         $old = Get-FsutilValue -QueryArgs $fs[1]
@@ -5449,7 +5411,6 @@ if ($LeanServices) {
         if ($LASTEXITCODE -eq 0) { Save-Undo @{ kind='fsutil'; setting=$fs[0]; oldValue=$old }; Write-Line "FS   $($fs[0]) = $($fs[3]) (was $old)" 'OK' }
         else { Write-Line "FS   could not set $($fs[0])" 'WARN' }
     }
-    # Standby / power diagnostic logs that run in the background
     if (-not $DryRun) {
         foreach ($log in 'Microsoft-Windows-SleepStudy/Diagnostic','Microsoft-Windows-Kernel-Processor-Power/Diagnostic','Microsoft-Windows-UserModePowerService/Diagnostic') {
             & wevtutil.exe set-log $log /e:false 2>$null | Out-Null
@@ -5461,11 +5422,8 @@ if ($LeanServices) {
 }
 
 if ($GroupServices) {
-    # Packs services back into shared svchost processes: far fewer processes, a little
-    # less RAM, no frame-rate change. Uses Microsoft's documented per-service value
-    # SvcHostSplitDisable=1, and leaves Xbox / Gaming Services in their own processes
-    # so the Xbox app and Game Bar keep working. Cost: a crashing service can take the
-    # rest of its group down with it.
+    # Microsoft's documented per-service value. Xbox and Gaming Services keep their own processes, so the Xbox app
+    # and Game Bar keep working. Cost: a crashing service can take the rest of its group down with it.
     Write-Line "Grouping services into shared svchost processes, Xbox kept separate (-GroupServices)" 'STEP'
     $grouped = 0; $skipped = 0
     foreach ($name in @(Get-SvchostServiceNames)) {
@@ -5483,8 +5441,6 @@ if ($GroupServices) {
     }
     $verb = 'grouped'; if ($DryRun) { $verb = 'would group' }
     Write-Line ("SVC  {0} {1} services ({2} protected by Windows, left alone)" -f $verb, $grouped, $skipped) 'OK'
-    # Older StripWin11 versions raised the global split threshold instead, which also
-    # grouped the Xbox services. Put that back to the Windows default if it is still set.
     $thr = $null
     try { $thr = (Get-ItemProperty -Path 'HKLM:\SYSTEM\CurrentControlSet\Control' -Name SvcHostSplitThresholdInKB -ErrorAction Stop).SvcHostSplitThresholdInKB } catch {}
     if ($null -ne $thr -and $thr -ne 3670016) { Set-Reg -Path 'HKLM:\SYSTEM\CurrentControlSet\Control' -Name 'SvcHostSplitThresholdInKB' -Value 3670016 }
@@ -5495,13 +5451,11 @@ if ($NoBackgroundApps) {
     Set-Reg -Path "$pol\Windows\AppPrivacy" -Name 'LetAppsRunInBackground' -Value 2
 }
 
-# ==================================================================
-#  6) OPTIONAL FEATURES / CAPABILITIES nobody uses
-# ==================================================================
+# Optional features
 if (-not $KeepFeatures) {
 Write-Line "Removing unused optional features..." 'STEP'
 $script:CapCache = @()
-try { $script:CapCache = @(Get-WindowsCapability -Online -ErrorAction Stop) } catch { Write-Line "Could not list capabilities" 'WARN' }
+$script:CapCache = @(Get-CapAllOnce); if ($null -eq $script:CapAll) { Write-Line "Could not list capabilities" 'WARN' }
 foreach ($c in 'App.StepsRecorder*','MathRecognizer*','Print.Fax.Scan*','Microsoft.Wallpapers.Extended*','App.Support.QuickAssist*') {
     Remove-Capability $c
 }
@@ -5516,9 +5470,22 @@ if ($Aggressive) {
 
 } else { Write-Line "Skipped: optional feature removal (-KeepFeatures)" 'INFO' }
 
-# ==================================================================
-#  7) ONEDRIVE - uninstall + unhook
-# ==================================================================
+# Parts of Windows
+$script:RdcAsked = $false
+if ($RemoveParts) {
+    $partIds = @($RemoveParts -split '[,;\s]+' | Where-Object { $_ } | Select-Object -Unique)
+    $partNo = 0
+    foreach ($partId in $partIds) {
+        $partNo++
+        if (-not $script:PartTable.Contains($partId)) { Write-Line "unknown part '$partId' (skipped)" 'WARN'; continue }
+        Write-Line "Removing $($script:PartTable[$partId].title) ($partNo of $($partIds.Count))" 'STEP'
+        if ($partId -eq 'rdc') { if (Test-PartGone 'rdc') { Write-Line "Remote Desktop Connection is not installed" 'OK' } else { $script:RdcAsked = $true; Write-Line "$(if ($DryRun) { 'would run' } else { 'runs at the very end, because it can ask for a restart' }): mstsc /uninstall" $(if ($DryRun) { 'DRY' } else { 'INFO' }) }; continue }
+        Remove-Part $partId
+    }
+    $script:CapAll = $null; $script:FeatAll = $null; $script:CapFail = $false; $script:FeatFail = $false; $script:AppxAll = $null
+}
+
+# OneDrive
 if (-not $KeepOneDrive) {
 Write-Line "Removing OneDrive..." 'STEP'
 if (-not $DryRun) {
@@ -5531,9 +5498,7 @@ Set-Reg -Path "$pol\Windows\OneDrive" -Name 'DisableFileSyncNGSC' -Value 1
 
 } else { Write-Line "Skipped: OneDrive removal (-KeepOneDrive)" 'INFO' }
 
-# ==================================================================
-#  8) EDGE - debloat only (kept installed; WebView2 keeps updating)
-# ==================================================================
+# Edge policies
 if (-not $KeepEdge) {
 Write-Line "Debloating Edge (keeping it installed)..." 'STEP'
 $edge = "$pol\Edge"
@@ -5546,16 +5511,10 @@ foreach ($kv in @(
 
 } else { Write-Line "Skipped: Edge settings (-KeepEdge)" 'INFO' }
 
-# ==================================================================
-#  8b) GAMING / INPUT TWEAKS (-GamingTweaks)
-#      Only settings with a real mechanism. Nothing here touches bcdedit,
-#      VBS/HVCI, Exploit Protection or any Riot process.
-# ==================================================================
+# Gaming and input
 if ($GamingTweaks) {
     Write-Line "Gaming / input tweaks (-GamingTweaks)..." 'STEP'
 
-    # Mouse acceleration ("Enhance pointer precision") off: 1:1 movement on the
-    # desktop and in anything that does not use raw input.
     if (-not $KeepMouseAccel) {
         $mouse = 'HKCU:\Control Panel\Mouse'
         Set-Reg -Path $mouse -Name 'MouseSpeed'      -Value '0' -Type String
@@ -5563,28 +5522,21 @@ if ($GamingTweaks) {
         Set-Reg -Path $mouse -Name 'MouseThreshold2' -Value '0' -Type String
     }
 
-    # No Sticky / Filter / Toggle Keys popups stealing focus mid-round.
     Set-Reg -Path 'HKCU:\Control Panel\Accessibility\StickyKeys'        -Name 'Flags' -Value '506' -Type String
     Set-Reg -Path 'HKCU:\Control Panel\Accessibility\Keyboard Response' -Name 'Flags' -Value '122' -Type String
     Set-Reg -Path 'HKCU:\Control Panel\Accessibility\ToggleKeys'        -Name 'Flags' -Value '58'  -Type String
 
-    # Game Mode on: foreground game gets priority, Windows Update holds driver
-    # installs and restart nags while you play.
     Set-Reg -Path 'HKCU:\Software\Microsoft\GameBar' -Name 'AutoGameModeEnabled' -Value 1
     Set-Reg -Path 'HKCU:\Software\Microsoft\GameBar' -Name 'AllowAutoGameMode'   -Value 1
 
-    # Fast Startup off: every boot is a real cold boot (no stale kernel/driver state).
     Set-Reg -Path 'HKLM:\SYSTEM\CurrentControlSet\Control\Session Manager\Power' -Name 'HiberbootEnabled' -Value 0
 
-    # MMCSS: CPU share reserved for background work while multimedia threads run.
-    # 10 is the lowest value Windows honours; anything lower snaps back to 20.
     $mm = 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Multimedia\SystemProfile'
     Set-Reg -Path $mm -Name 'SystemResponsiveness' -Value 10
-    Set-Reg -Path $mm -Name 'NetworkThrottlingIndex' -Value -1    # 0xFFFFFFFF = no MMCSS network throttle
+    Set-Reg -Path $mm -Name 'NetworkThrottlingIndex' -Value -1
 
-    # "Optimizations for windowed games": DX10/11 games in a window or borderless
-    # get the flip presentation model instead of the legacy blt one = lower frame
-    # latency. Exclusive fullscreen is unaffected. Merge, never clobber, the string.
+    # "Optimizations for windowed games": DX10/11 games in a window or borderless get the flip presentation model
+    # instead of the legacy blt one = lower frame latency. Merge, never clobber, the string.
     $dxKey = 'HKCU:\Software\Microsoft\DirectX\UserGpuPreferences'
     $dxCur = ''
     try { $dxCur = "$((Get-ItemProperty -Path $dxKey -Name 'DirectXUserGlobalSettings' -ErrorAction Stop).DirectXUserGlobalSettings)" } catch {}
@@ -5592,13 +5544,10 @@ if ($GamingTweaks) {
     $dxParts += 'SwapEffectUpgradeEnable=1'
     Set-Reg -Path $dxKey -Name 'DirectXUserGlobalSettings' -Value (($dxParts -join ';') + ';') -Type String
 
-    # No "record what happened" background capture
     Set-Reg -Path 'HKCU:\Software\Microsoft\Windows\CurrentVersion\GameDVR' -Name 'HistoricalCaptureEnabled' -Value 0
 
-    # Windows turns everything else down 80% when a voice call starts. 3 = do nothing.
     Set-Reg -Path 'HKCU:\Software\Microsoft\Multimedia\Audio' -Name 'UserDuckingPreference' -Value 3
 
-    # Power plan
     $isLaptop = $false
     if (Test-IsLaptop) { $isLaptop = $true }
     if ($KeepPowerPlan) {
@@ -5636,8 +5585,8 @@ if ($GamingTweaks) {
         } else { Write-Line "POWER could not activate $target" 'WARN' }
     }
 
-    # On whichever plan is active: no USB selective suspend (mouse/keyboard never
-    # nap) and no PCIe link power saving (GPU/NVMe/NIC never wake from a low state).
+    # On whichever plan is active: no USB selective suspend (mouse/keyboard never nap) and no PCIe link power saving
+    # (GPU/NVMe/NIC never wake from a low state).
     if (-not $isLaptop) {
         if ($DryRun) { Write-Line "POWER would turn off USB selective suspend + PCIe link power saving" 'DRY' }
         else {
@@ -5649,14 +5598,12 @@ if ($GamingTweaks) {
     }
 }
 
-# ==================================================================
-#  8b2) INPUT PATH (-InputTweaks)
-# ==================================================================
+# Input path
 if ($InputTweaks) {
     Write-Line "Input path tweaks (-InputTweaks)..." 'STEP'
 
-    # USB and HID devices: untick "Allow the computer to turn off this device to save
-    # power", so the mouse, keyboard and the hubs they hang off never get suspended.
+    # USB and HID devices: untick "Allow the computer to turn off this device to save power", so the mouse, keyboard
+    # and the hubs they hang off never get suspended.
     try {
         $devs = @(Get-CimInstance -Namespace root\wmi -ClassName MSPower_DeviceEnable -ErrorAction Stop |
                   Where-Object { $_.InstanceName -match '^(USB|HID)\\' -and $_.Enable })
@@ -5671,30 +5618,22 @@ if ($InputTweaks) {
         if ($devs.Count -eq 0) { Write-Line "DEV  no USB/HID devices allowed to power off; nothing to do" 'INFO' }
     } catch { Write-Line "DEV  could not read device power settings" 'WARN' }
 
-    # Key repeat: shortest delay, fastest rate. This is typing / held-key feel in
-    # Windows; games reading raw input are not affected.
     Set-Reg -Path 'HKCU:\Control Panel\Keyboard' -Name 'KeyboardDelay' -Value '0' -Type String
     Set-Reg -Path 'HKCU:\Control Panel\Keyboard' -Name 'KeyboardSpeed' -Value '31' -Type String
 
 }
 
-# ==================================================================
-#  8c) SNAPPY UI (-SnappyUI) - desktop responsiveness, not FPS
-# ==================================================================
+# Snappy desktop
 if ($SnappyUI) {
     Write-Line "Desktop responsiveness (-SnappyUI)..." 'STEP'
     # Submenus open instantly instead of after 400 ms
     Set-Reg -Path 'HKCU:\Control Panel\Desktop' -Name 'MenuShowDelay' -Value '0' -Type String
     # Startup apps launch at sign-in instead of after an artificial delay
     Set-Reg -Path 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\Serialize' -Name 'StartupDelayInMSec' -Value 0
-    # Explorer stops sniffing every folder's contents to pick a template (big folders open fast)
     Set-Reg -Path 'HKCU:\Software\Classes\Local Settings\Software\Microsoft\Windows\Shell\Bags\AllFolders\Shell' -Name 'FolderType' -Value 'NotSpecified' -Type String
-    # Less compositor work: no acrylic blur, no minimise/maximise or taskbar animations
     Set-Reg -Path 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize' -Name 'EnableTransparency' -Value 0
     Set-Reg -Path 'HKCU:\Control Panel\Desktop\WindowMetrics' -Name 'MinAnimate' -Value '0' -Type String
     Set-Reg -Path 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced' -Name 'TaskbarAnimations' -Value 0
-    # Classic right-click menu (full menu, opens faster than the Windows 11 one)
-    # Explorer quality of life
     Set-Reg -Path 'HKCU:\Control Panel\Mouse' -Name 'MouseHoverTime' -Value '20' -Type String
     Set-Reg -Path $hklmExp -Name 'NoInternetOpenWith' -Value 1
     Set-Reg -Path $hkcuPol -Name 'NoResolveSearch' -Value 1
@@ -5709,9 +5648,7 @@ if ($SnappyUI) {
     Set-Reg -Path "$ctxRoot\InprocServer32" -Name '(Default)' -Value '' -Type String
 }
 
-# ==================================================================
-#  8d) PERSONAL PREFERENCES (all opt-in, current user, undoable)
-# ==================================================================
+# Personal preferences
 $adv = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced'
 if ($DarkMode) {
     Write-Line "Dark mode (-DarkMode)" 'STEP'
@@ -5746,8 +5683,6 @@ if ($LongPaths) {
     Set-Reg -Path 'HKLM:\SYSTEM\CurrentControlSet\Control\FileSystem' -Name 'LongPathsEnabled' -Value 1
 }
 if ($NoUpdaterTasks) {
-    # Third-party updaters wake up on a timer all day. Off, those apps update when you open them.
-    # Microsoft Edge Update is deliberately NOT in the list: it also updates WebView2, which half of Windows uses.
     Write-Line "Third-party updater tasks off (-NoUpdaterTasks)" 'STEP'
     $upd = Get-UpdaterTasks
     if ($upd.Count -eq 0) { Write-Line "TASK no third-party updater tasks found" 'INFO' }
@@ -5761,7 +5696,7 @@ if ($NoUpdaterTasks) {
 if ($DebloatChrome) {
     Write-Line "Stripped Chrome policies (-DebloatChrome)..." 'STEP'
     $cp = 'HKLM:\SOFTWARE\Policies\Google\Chrome'
-    Set-Reg -Path $cp -Name 'BackgroundModeEnabled'   -Value 0     # no Chrome processes left behind after the last window closes
+    Set-Reg -Path $cp -Name 'BackgroundModeEnabled'   -Value 0
     Set-Reg -Path $cp -Name 'MetricsReportingEnabled' -Value 0     # usage and crash reporting
 }
 if ($NoNetDiscovery) {
@@ -5769,7 +5704,6 @@ if ($NoNetDiscovery) {
     foreach ($s in 'FDResPub','fdPHost','SSDPSRV','upnphost') { Disable-Svc $s }
 }
 if ($PinWindowsVersion) {
-    # Stay on the feature release you are on now. Monthly security updates keep coming.
     Write-Line "Stay on this Windows version (-PinWindowsVersion)" 'STEP'
     $ver = ''; try { $ver = "$((Get-ItemProperty -Path 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion' -Name DisplayVersion -ErrorAction Stop).DisplayVersion)" } catch {}
     if ($ver -notmatch '^\d\dH\d$') { Write-Line "Could not read the current version ('$ver'); nothing pinned." 'WARN' }
@@ -5786,17 +5720,12 @@ if ($NoStoreAutoUpdates) {
     Set-Reg -Path "$pol\WindowsStore" -Name 'AutoDownload' -Value 2
 }
 
-# ==================================================================
-#  8e) GRAPHICS, START / EXPLORER, POWER AND NETWORK EXTRAS (all opt-in)
-# ==================================================================
+# Graphics, Start, Explorer, power and network
 if ($HagsOn) {
-    # Hardware-accelerated GPU scheduling: the GPU manages its own memory queue.
-    # Needed for DLSS Frame Generation. Takes effect after a restart.
     Write-Line "Hardware-accelerated GPU scheduling on (-HagsOn)" 'STEP'
     Set-Reg -Path 'HKLM:\SYSTEM\CurrentControlSet\Control\GraphicsDrivers' -Name 'HwSchMode' -Value 2
 }
 if ($WindowedVRR) {
-    # Windows' own variable refresh rate for DX11 games that lack native VRR support.
     Write-Line "Variable refresh rate for games without native support (-WindowedVRR)" 'STEP'
     $dxKey = 'HKCU:\Software\Microsoft\DirectX\UserGpuPreferences'
     $dxCur = ''
@@ -5806,8 +5735,6 @@ if ($WindowedVRR) {
     Set-Reg -Path $dxKey -Name 'DirectXUserGlobalSettings' -Value (($dxParts -join ';') + ';') -Type String
 }
 if ($NoMPO) {
-    # Multiplane overlay off: a known fix for flicker, black flashes and G-Sync stutter
-    # on some driver / monitor combinations. Only worth it if you have those symptoms.
     Write-Line "Multiplane overlay (MPO) off (-NoMPO)" 'STEP'
     Set-Reg -Path 'HKLM:\SOFTWARE\Microsoft\Windows\Dwm' -Name 'OverlayTestMode' -Value 5
 }
@@ -5833,7 +5760,6 @@ if ($CompactExplorer) {
     Set-Reg -Path $adv -Name 'UseCompactMode' -Value 1
 }
 if ($NoWakeTimers) {
-    # Stops scheduled tasks and updates waking the PC from sleep.
     Write-Line "Wake timers off (-NoWakeTimers)" 'STEP'
     if ($DryRun) { Write-Line "POWER would turn off wake timers on the active plan" 'DRY' }
     else {
@@ -5844,14 +5770,12 @@ if ($NoWakeTimers) {
     }
 }
 if ($NoAutoEncrypt) {
-    # 24H2+ turns on BitLocker device encryption by itself on clean installs signed in with a
-    # Microsoft account. This only stops that happening; it never decrypts anything.
+    # 24H2+ turns on BitLocker device encryption by itself on clean installs signed in with a Microsoft account. This
+    # only stops that happening; it never decrypts anything.
     Write-Line "No automatic BitLocker device encryption (-NoAutoEncrypt)" 'STEP'
     Set-Reg -Path 'HKLM:\SYSTEM\CurrentControlSet\Control\BitLocker' -Name 'PreventDeviceEncryption' -Value 1
 }
 if ($AllDevicePower) {
-    # "Allow the computer to turn off this device to save power", for every device that has it:
-    # network adapters, storage and USB controllers, audio, Bluetooth radios. Wake settings untouched.
     Write-Line "No device may power itself down (-AllDevicePower)" 'STEP'
     $isLap2 = Test-IsLaptop
     if ($isLap2) { Write-Line "Battery detected: skipped, this is what gives a laptop its idle battery life." 'WARN' }
@@ -5871,7 +5795,6 @@ if ($AllDevicePower) {
     }
 }
 if ($UsbLpm) {
-    # USB 3 ports drop idle links into U1/U2 low-power states; waking one back up takes time.
     Write-Line "USB 3 link power management off (-UsbLpm)" 'STEP'
     if ($DryRun) { Write-Line "POWER would turn off USB 3 link power management on the active plan" 'DRY' }
     else {
@@ -5880,8 +5803,6 @@ if ($UsbLpm) {
     }
 }
 if ($WifiMaxPerf) {
-    # The plan's "Wireless Adapter Settings > Power Saving Mode". Anything but Maximum Performance lets the radio doze between
-    # packets, which shows up as ping spikes on Wi-Fi. AC (plugged in) only: on battery the plan keeps its own choice.
     Write-Line "Wi-Fi adapter power saving off (-WifiMaxPerf)" 'STEP'
     if ($DryRun) { Write-Line "POWER would set the Wi-Fi adapter to Maximum Performance on the active plan (plugged in)" 'DRY' }
     else {
@@ -5890,7 +5811,6 @@ if ($WifiMaxPerf) {
     }
 }
 if ($NoDiskSleep) {
-    # Balanced stops idle hard disks after 20 minutes; the next read waits for the spin-up.
     Write-Line "Drives never power down (-NoDiskSleep)" 'STEP'
     if ($DryRun) { Write-Line "POWER would set 'turn off hard disk after' to Never on the active plan" 'DRY' }
     else {
@@ -5898,7 +5818,7 @@ if ($NoDiskSleep) {
         & powercfg.exe /setactive SCHEME_CURRENT
     }
 }
-if ($CloudflareDNS -and -not $DnsProvider) { $DnsProvider = 'cloudflare' }   # back-compat
+if ($CloudflareDNS -and -not $DnsProvider) { $DnsProvider = 'cloudflare' }
 if ($DnsProvider) {
     $dnsMap = @{
         cloudflare = @('1.1.1.1','1.0.0.1')
@@ -5926,11 +5846,7 @@ if ($DnsProvider) {
     }
 }
 
-# ==================================================================
-#  8e2) MSI MODE for the GPU (-MsiMode) - message-signaled interrupts
-#       Writes MSISupported=1 under the GPU's own PCI enum key only.
-#       Can black-screen on boot if the GPU dislikes it -> Safe Mode undo.
-# ==================================================================
+# MSI mode for the GPU
 if ($MsiMode) {
     Write-Line "MSI mode for the GPU (-MsiMode)" 'STEP'
     $gpus = @()
@@ -5962,9 +5878,7 @@ if ($MsiNic) {
     }
 }
 
-# ==================================================================
-#  8e3) GPU VENDOR TWEAKS (no-ops on the wrong vendor, so safe either way)
-# ==================================================================
+# GPU vendor tweaks
 if ($NvLean) {
     Write-Line "NVIDIA app background services off (-NvLean)" 'STEP'
     $nvFound = 0
@@ -5989,7 +5903,7 @@ if ($AmdUlps) {
         $k = "{0}\{1:D4}" -f $clsBase, $i
         if (-not (Test-Path $k)) { continue }
         $cur = Read-DetValLive $k 'EnableUlps'
-        if ($null -eq $cur) { continue }          # only AMD display keys have EnableUlps
+        if ($null -eq $cur) { continue }
         $anyUlps = $true
         if ("$cur" -eq '0') { Write-Line "ULPS already off on $k" 'OK'; continue }
         Set-Reg -Path $k -Name 'EnableUlps' -Value 0
@@ -6016,11 +5930,7 @@ if ($NoNagle) {
     }
 }
 
-# ==================================================================
-#  8e4) RYZEN GAME STEERING (-X3dSteering) - dual-CCD parts only.
-#  AMD's driver parks one CCD while a game runs, and only does it when
-#  the plan is Balanced, Game Mode is on and Game Bar can see the game.
-# ==================================================================
+# Ryzen game steering (dual-CCD parts only)
 if ($X3dSteering) {
     Write-Line "Ryzen game steering (-X3dSteering)..." 'STEP'
     if (-not $cpu.DualCcd) {
@@ -6052,9 +5962,7 @@ if ($X3dSteering) {
     }
 }
 
-# ==================================================================
-#  8f) INDIVIDUAL REGISTRY TWEAKS (-RegTweaks 'id,id')
-# ==================================================================
+# Single registry tweaks
 if ($RegTweaks) {
     $ids = @($RegTweaks -split '[,;\s]+' | Where-Object { $_ })
     Write-Line ("Registry tweaks: " + ($ids -join ', ')) 'STEP'
@@ -6068,9 +5976,7 @@ if ($RegTweaks) {
     }
 }
 
-# ==================================================================
-#  8g) ADVANCED (RISKY) - opt-in, reversible, security / anti-cheat trade-offs
-# ==================================================================
+# Advanced: security and anti-cheat trade-offs
 if ($NoMitigations) {
     Write-Line "CPU security mitigations OFF (-NoMitigations) - reduces security; needs restart" 'WARN'
     $mm = 'HKLM:\SYSTEM\CurrentControlSet\Control\Session Manager\Memory Management'
@@ -6080,13 +5986,11 @@ if ($NoMitigations) {
 if ($NoWindowsUpdate) {
     Write-Line "Windows Update OFF (-NoWindowsUpdate): no security patches arrive, and Microsoft Store / Xbox app installs stop working too" 'WARN'
     $wuPol = 'HKLM:\SOFTWARE\Policies\Microsoft\Windows\WindowsUpdate'
-    # Policy first: this is what actually blocks updating, and it holds even if Windows switches a service back on.
     Set-Reg -Path "$wuPol\AU" -Name 'NoAutoUpdate' -Value 1
     Set-Reg -Path "$wuPol\AU" -Name 'UseWUServer' -Value 1
     Set-Reg -Path $wuPol -Name 'WUServer' -Value 'http://127.0.0.1:9' -Type String
     Set-Reg -Path $wuPol -Name 'WUStatusServer' -Value 'http://127.0.0.1:9' -Type String
     Set-Reg -Path $wuPol -Name 'DoNotConnectToWindowsUpdateInternetLocations' -Value 1
-    # Then its services, for the count. Windows guards some of them; one that will not go is left as it is.
     foreach ($s in 'UsoSvc', 'wuauserv', 'DoSvc') { Disable-SvcExplicit $s }
 }
 if ($NoHVCI) {
@@ -6095,13 +5999,10 @@ if ($NoHVCI) {
 }
 if ($NoTeredo) {
     Write-Line "IPv6 transition tunnels (Teredo/6to4/ISATAP) OFF (-NoTeredo)" 'WARN'
-    # 0x01 disables tunnel interfaces, keeps native IPv6. Reversible by removing the value.
     Set-Reg -Path 'HKLM:\SYSTEM\CurrentControlSet\Services\Tcpip6\Parameters' -Name 'DisabledComponents' -Value 1
 }
 
-# ==================================================================
-#  9) DISK / POWER (opt-in)
-# ==================================================================
+# Disk and power
 if ($NoHibernate) {
     Write-Line "Hibernate + Fast Startup off (-NoHibernate)" 'STEP'
     if ($DryRun) { Write-Line "would run: powercfg /hibernate off" 'DRY' }
@@ -6123,11 +6024,7 @@ if ($ReclaimDisk) {
     }
 }
 
-# ==================================================================
-#  10) DEFENDER - OPTIONAL, LOUD WARNING
-#      Antivirus only. Memory Integrity / VBS are NOT touched: Vanguard
-#      wants those ON, and they are a separate switch from the antivirus.
-# ==================================================================
+# Defender antivirus off
 if ($RemoveDefender) {
     Write-Line "=============================================================" 'WARN'
     Write-Line " DEFENDER ANTIVIRUS DISABLE REQUESTED" 'WARN'
@@ -6148,9 +6045,7 @@ if ($RemoveDefender) {
     }
 }
 
-# ==================================================================
-#  11) OPTIONAL BROWSER - Brave (official sources only)
-# ==================================================================
+# Brave
 if ($InstallBrave) {
     Write-Line "Installing Brave (official)..." 'STEP'
     if ($DryRun) {
@@ -6179,9 +6074,7 @@ if ($InstallBrave) {
     }
 }
 
-# ==================================================================
-#  11b) STRIPPED BRAVE (-DebloatBrave) - policies only, no files touched
-# ==================================================================
+# Brave policies
 if ($DebloatBrave) {
     Write-Line "Stripped Brave policies (-DebloatBrave)..." 'STEP'
     $bp = 'HKLM:\SOFTWARE\Policies\BraveSoftware\Brave'
@@ -6195,13 +6088,10 @@ if ($DebloatBrave) {
         @('HighEfficiencyModeEnabled',1),    # Memory Saver on
         @('MemorySaverModeSavings',1)        # 1 = balanced (2 = maximum reloads tabs too eagerly)
     )) { Set-Reg -Path $bp -Name $kv[0] -Value $kv[1] }
-    # Chromium switches secure DNS off once any policy exists. Say explicitly: keep it automatic.
     Set-Reg -Path $bp -Name 'DnsOverHttpsMode' -Value 'automatic' -Type String
 }
 
-# ==================================================================
-#  11c) MORE BROWSERS - winget only, each vendor's own package
-# ==================================================================
+# Other browsers
 $browserIds = [ordered]@{ Firefox = 'Mozilla.Firefox'; Chrome = 'Google.Chrome'; OperaGX = 'Opera.OperaGX'; Vivaldi = 'Vivaldi.Vivaldi' }
 foreach ($b in $browserIds.Keys) {
     if (-not (Get-Variable -Name "Install$b" -ValueOnly)) { continue }
@@ -6214,10 +6104,7 @@ foreach ($b in $browserIds.Keys) {
     if ($LASTEXITCODE -eq 0) { Write-Line "$b installed" 'OK' } else { Write-Line "$b install failed (winget exit $LASTEXITCODE)" 'WARN' }
 }
 
-# ==================================================================
-#  11d) REMOVE EDGE (-RemoveEdge) - the browser only. WebView2 stays,
-#       so the Xbox app, Widgets and anything else built on it keep working.
-# ==================================================================
+# Edge browser only: WebView2 stays, because the Xbox app and others are built on it
 if ($RemoveEdge) {
     Write-Line "Removing Microsoft Edge (browser only; WebView2 stays)" 'STEP'
     $others = @('Brave','Firefox','Chrome','OperaGX','Vivaldi' | Where-Object { (Test-Browser $_) -or [bool](Get-Variable -Name "Install$_" -ValueOnly) })
@@ -6241,7 +6128,6 @@ if ($RemoveEdge) {
             if ($madeStub) { Remove-Item -Path $stub -Force -ErrorAction SilentlyContinue }
             if (Test-Path $edgeExe) { Write-Line "Edge's uninstaller refused (exit $($p.ExitCode)); Edge is still installed." 'WARN' }
             else {
-                # Stop Edge Update putting the browser back. {56EB18F8...} is the Edge Stable app ID; WebView2 has its own and isn't blocked.
                 Set-Reg -Path 'HKLM:\SOFTWARE\Policies\Microsoft\EdgeUpdate' -Name 'Install{56EB18F8-B008-4CBD-B6D2-8C97FE7E9062}' -Value 0
                 Write-Line "Edge removed. To get it back: undo, then install from microsoft.com/edge." 'OK'
             }
@@ -6252,14 +6138,9 @@ if ($RemoveEdge) {
     }
 }
 
-# ==================================================================
-#  12) WIRED NIC (-NicTweaks) - last, because the adapter restarts
-# ==================================================================
+# Wired network adapter: last, because the adapter restarts
 if ($NicTweaks) {
     Write-Line "Wired NIC: power saving + interrupt batching off (-NicTweaks)..." 'STEP'
-    # *EEE and *InterruptModeration are Microsoft-standardised keywords; the rest are
-    # the Intel / Realtek names for the same power-saving features. A keyword an
-    # adapter does not expose is simply skipped.
     $nicKeys = '*EEE','EEELinkAdvertisement','AdvancedEEE','EnableGreenEthernet','PowerSavingMode','ULPMode','*InterruptModeration','DMACoalescing','AutoDisableGigabit','ReduceSpeedOnPowerDown','SipsEnabled'
     try {
         $nics = @(Get-NetAdapter -Physical -ErrorAction Stop |
@@ -6287,9 +6168,7 @@ if ($NicTweaks) {
     } catch { Write-Line "NIC  could not read adapters ($($_.Exception.Message))" 'WARN' }
 }
 
-# ==================================================================
-#  Finish
-# ==================================================================
+# Finish
 Write-UndoJournal
 
 if ($Benchmark -and -not $DryRun) {
@@ -6305,7 +6184,7 @@ if ($Benchmark -and -not $DryRun) {
         ($after.Processes - $before.Processes), ($after.Services - $before.Services), ($after.RamUsedMB - $before.RamUsedMB)) 'OK'
 }
 
-# ---- Did it stick? Read every tweak from this run back from Windows instead of trusting that the write worked.
+# Did it stick? Read every tweak from this run back from Windows instead of trusting that the write worked.
 if (-not $DryRun) {
     try {
         $asked = New-Object System.Collections.Generic.List[string]
@@ -6318,6 +6197,7 @@ if (-not $DryRun) {
             $pv = $PSBoundParameters[$k]
             if ($pv -is [System.Management.Automation.SwitchParameter] -and $pv.IsPresent -and $k -notlike 'Keep*') { $asked.Add($k) }
         }
+        if ($RemoveParts) { foreach ($rp in @($RemoveParts -split '[,;\s]+' | Where-Object { $_ -and $_ -ne 'rdc' })) { if ($script:PartTable.Contains($rp) -and -not (Get-PartHold $rp)) { $asked.Add("Part_$rp") } } }
         if ($RegTweaks) { foreach ($rid in @($RegTweaks -split '[,;\s]+' | Where-Object { $_ })) { $asked.Add("Reg_$rid") } }
         switch ("$DnsProvider".ToLowerInvariant()) { 'cloudflare' { $asked.Add('DnsCloudflare') } 'google' { $asked.Add('DnsGoogle') } 'quad9' { $asked.Add('DnsQuad9') } 'adguard' { $asked.Add('DnsAdguard') } }
         if ($cpu.DualCcd) { [void]$asked.Remove('NoGameBar') }
@@ -6337,6 +6217,16 @@ if (-not $DryRun) {
 }
 
 [void](Test-Vanguard)
+
+# Microsoft's own uninstaller for Remote Desktop Connection. Its silent form restarts the PC without asking, so this
+# is the one that asks, and it comes after everything else has been written down.
+if ($script:RdcAsked -and -not $DryRun) {
+    try {
+        $rd = Start-Process -FilePath "$env:SystemRoot\System32\mstsc.exe" -ArgumentList '/uninstall' -PassThru -ErrorAction Stop
+        if ($rd) { [void]$rd.WaitForExit(120000) }
+        Write-Line "Remote Desktop Connection: its uninstaller has run. It is gone after a restart." 'OK'
+    } catch { Write-Line "Remote Desktop Connection could not be uninstalled ($($_.Exception.Message)). Settings > Apps > Installed apps has it too." 'WARN' }
+}
 
 Write-Line "Done. Reboot to let service / app / feature changes settle." 'OK'
 if (-not $DryRun) { Write-Line "To revert: Undo last run (Restore page) in Event Horizon" 'INFO' }

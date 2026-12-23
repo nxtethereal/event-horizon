@@ -5,12 +5,10 @@ use eframe::egui::{self, Color32};
 use std::collections::{HashMap, HashSet};
 use std::time::Instant;
 
-pub const VERSION: &str = "2.2";
+pub const VERSION: &str = "2.3";
 pub const APP_NAME: &str = "Event Horizon";
-/// A test build that is not a release: says so in the corner, and writes its read-out file at start.
 pub const PREVIEW: bool = false;
 
-/// What a confirmation dialog does when the answer is yes.
 #[derive(Clone)]
 pub enum Pending { Apply, RevertSelected, RevertOne(&'static str), KeepTicked(&'static str), RevertAll, Engine(String, String), RestartWindows }
 
@@ -24,6 +22,8 @@ pub enum Dialog {
     Finish { mode: String, errors: u32, notes: u32, delta: Vec<(String, String)>, note: String, restart: bool },
     Update,
     List { title: String, items: &'static [(&'static str, &'static str)] },
+    Apps { keep: HashSet<String> },
+    Setups { name: String },
     KeepHz { hz: u32, old: u32, until: Instant },
 }
 
@@ -32,7 +32,6 @@ pub struct App {
     pub intro: bool,
     pub intro_frozen: Option<f32>,
     pub intro_skip_at: Option<f32>,
-    // this PC
     pub cpu: String,
     pub cpu_class: &'static str,
     pub gpu_vendor: String,
@@ -41,19 +40,16 @@ pub struct App {
     pub ram_gb: u32,
     pub ram_pct: u32,
     pub ram_read: Instant,
-    // tweaks
     pub sel: HashMap<&'static str, bool>,
     pub detected: HashMap<&'static str, String>,
     pub hw: HashMap<String, String>,
     pub notes: HashMap<&'static str, (String, Color32)>,
     pub expanded: HashSet<&'static str>,
     pub changes: HashMap<String, Vec<String>>,
-    // where we are
     pub section: usize,
     pub tabs: [usize; 6],
     pub filter: usize,
     pub search: String,
-    // engine
     pub run: Option<engine::Run>,
     pub mode: String,
     pub args_last: String,
@@ -63,19 +59,17 @@ pub struct App {
     pub log: Vec<(String, Color32)>,
     pub console_open: bool,
     pub status: String,
-    /// What the bar should say once the follow-up run (a re-list, a re-scan) has finished, instead of that run's own line.
+    /// What the bar should say once the follow-up run (a re-list, a re-scan) has finished, instead of that run's own
+    /// line.
     pub sticky: Option<String>,
     pub dialog_key: u64,
     pub dialog_gen: u64,
     pub ever_scanned: bool,
     pub boot_scan: bool,
     pub needs_restart: bool,
-    // rows the engine sends for the tool pages, by tag (PROC, SES, SPEC, TWK...)
     pub rows: HashMap<String, Vec<Vec<String>>>,
     pub checks: Vec<(String, String, String)>,
-    /// When the PC check on screen was made; it is kept between sessions.
     pub checks_when: String,
-    /// The last full check in short, for Overview: how many things to look at, and when.
     pub check_short: Option<(usize, String)>,
     pub specs_asked: bool,
     pub proc_listed: bool,
@@ -83,17 +77,19 @@ pub struct App {
     pub lab_args: String,
     pub lab_results: HashMap<&'static str, String>,
     pub lab_keep: HashSet<String>,
+    pub keep_apps: HashSet<String>,
+    pub share_text: String,
+    pub share_copied: bool,
+    pub free_before: Option<u64>,
     pub lab_pick: HashMap<String, bool>,
     pub lab_state_read: bool,
     pub match_close: HashSet<String>,
     pub match_extra: HashSet<String>,
     pub match_rec: bool,
-    // tools
     pub svc_listed: bool,
     pub svc_all: bool,
     pub svc_filter: String,
     pub clean_pick: HashMap<&'static str, bool>,
-    /// Drive, free and total bytes, for the bar on Cleanup; read again after a cleanup.
     pub drives: Vec<(String, u64, u64)>,
     pub drives_read: Option<Instant>,
     pub app_sort: usize,
@@ -101,7 +97,6 @@ pub struct App {
     pub app_filter: String,
     pub app_done_name: String,
     pub app_done_sid: String,
-    // across runs
     pub snap_before: Option<[u32; 3]>,
     pub snap_after: Option<[u32; 3]>,
     pub snap_forecast: Option<[u32; 2]>,
@@ -116,28 +111,22 @@ pub struct App {
     pub live_read: Option<Instant>,
     pub runs: Vec<crate::runs::Run>,
     pub runs_all: bool,
-    /// The undo journal the current run wrote, and the one an Undo was asked for (empty = the newest).
     pub journal: String,
     pub last_journal: String,
     pub undo_pick: String,
-    /// Programs that registered themselves to start with Windows since the list was last looked at.
     pub startup_new: Vec<String>,
-    /// What changed on the PC since the app was last open ("Windows was updated...", "The graphics driver changed...").
     pub since: Vec<String>,
     pub since_driver: bool,
-    /// How many applied tweaks are being watched for changes.
     pub tracked: usize,
     pub baseline: Option<[u32; 3]>,
     pub auto_apply: Option<String>,
     pub auto_close: bool,
     pub update: Option<crate::updater::Info>,
     pub update_rx: Option<(bool, std::sync::mpsc::Receiver<crate::home::Fetched>)>,
-    /// The animation clock: it only runs while frames are being drawn, so the disc never jumps after a pause.
     pub anim_t: f32,
     pub anim_last: Instant,
     pub last_input: Instant,
     pub resting: bool,
-    /// --tour: the window walks through every tab by itself and writes down what each one showed.
     pub tour: Option<crate::home::Tour>,
     pub diag_rx: Option<std::sync::mpsc::Receiver<(usize, String)>>,
     pub update_asked: bool,
@@ -158,7 +147,6 @@ pub struct App {
     pub games: Vec<crate::games::Game>,
     pub games_read: bool,
     pub hwnd: isize,
-    // mouse
     pub mouse_on: bool,
     pub mouse_err: String,
     pub web: Option<crate::webpanel::WebPanel>,
@@ -169,7 +157,6 @@ pub struct App {
     pub poll_hz: f64,
     pub budget_fps: f64,
     pub budget_rate: f64,
-    // dialogs and settings
     pub dialog: Option<Dialog>,
     pub seen: String,
     pub updates_at_start: bool,
@@ -201,7 +188,7 @@ impl App {
             status: "Nothing is ticked yet. Scan this PC, or open Profile below.".into(), sticky: None, dialog_key: 0, dialog_gen: 0,
             ever_scanned: false, boot_scan: false, needs_restart: false,
             rows: HashMap::new(), checks: Vec::new(), specs_asked: false, proc_listed: false,
-            lab_lines: Vec::new(), lab_args: String::new(), lab_results: HashMap::new(), lab_keep: HashSet::new(), lab_pick: HashMap::new(), lab_state_read: false,
+            lab_lines: Vec::new(), lab_args: String::new(), lab_results: HashMap::new(), lab_keep: HashSet::new(), keep_apps: HashSet::new(), share_text: String::new(), share_copied: false, free_before: None, lab_pick: HashMap::new(), lab_state_read: false,
             match_close: HashSet::new(), match_extra: HashSet::new(), match_rec: false,
             svc_listed: false, svc_all: false, svc_filter: String::new(), clean_pick: HashMap::new(), drives: Vec::new(), drives_read: None, app_sort: 0, checks_when: String::new(), check_short: None, app_listed: false, app_filter: String::new(), app_done_name: String::new(), app_done_sid: String::new(),
             snap_before: None, snap_after: None, snap_forecast: None, run_switches: Vec::new(), restart_pending: false, restart_result: None, drift: Vec::new(), drift_checked: false,
@@ -221,7 +208,6 @@ impl App {
         app
     }
 
-    // ------------------------------------------------------------------ selection
 
     pub fn on(&self, sw: &str) -> bool { self.sel.get(sw).copied().unwrap_or(false) }
     pub fn steer_cpu(&self) -> bool { catalog::steers(self.cpu_class) }
@@ -230,7 +216,6 @@ impl App {
     pub fn hidden(&self, f: &Feature) -> bool {
         (!f.vendor.is_empty() && f.vendor != self.gpu_vendor) || (f.cpu == "steer" && !self.steer_cpu())
     }
-    /// A sub-option only applies while its parent is ticked.
     pub fn enabled(&self, f: &Feature) -> bool {
         if f.sw == "NoWifi" && self.network() == "wifi" { return false; }
         f.parent.is_empty() || self.on(f.parent)
@@ -241,7 +226,6 @@ impl App {
     pub fn hw_is(&self, k: &str) -> bool { self.hw.get(k).map(|v| v == "1").unwrap_or(false) }
     pub fn hw_text(&self, k: &str) -> &str { self.hw.get(k).map(|s| s.as_str()).unwrap_or("") }
 
-    /// Passes the Show filter and the search box.
     pub fn shown(&self, f: &Feature) -> bool {
         if self.hidden(f) { return false; }
         let d = self.detected.get(f.sw).map(|s| s.as_str()).unwrap_or("");
@@ -262,7 +246,6 @@ impl App {
         }
     }
 
-    /// The user flipped a switch on a card.
     pub fn user_toggle(&mut self, f: &'static Feature, v: bool) {
         self.set(f.sw, v);
         if v && (!f.confirm.is_empty() || f.sw == "RemoveDefender") {
@@ -278,7 +261,6 @@ impl App {
         FEATURES.iter().filter(|f| !self.hidden(f) && self.on(f.sw) && self.enabled(f)).collect()
     }
     pub fn restart_count(&self) -> usize { self.ticked().iter().filter(|f| catalog::RESTART.contains(&f.sw)).count() }
-    /// (ticked, total) on one catalog page; with a filter or a search active, (showing, total).
     pub fn page_count(&self, page: &str) -> (usize, usize) {
         let all: Vec<&Feature> = FEATURES.iter().filter(|f| f.page == page && !self.hidden(f)).collect();
         let narrowed = self.filter != 0 || !self.search.trim().is_empty();
@@ -287,15 +269,16 @@ impl App {
     }
     pub fn narrowed(&self) -> bool { self.filter != 0 || !self.search.trim().is_empty() }
 
-    // toggles -> engine switches (same rules as the earlier versions)
     pub fn build_args(&self) -> String {
         let mut a: Vec<String> = Vec::new();
         let mut reg: Vec<&str> = Vec::new();
+        let mut parts: Vec<&str> = Vec::new();
         for f in FEATURES {
             if self.hidden(f) { continue; }
             let on = self.on(f.sw);
             if f.sw.starts_with("Dns") { continue; }
             if f.is_reg() { if on { reg.push(f.reg_id()); } continue; }
+            if f.is_part() { if on { parts.push(&f.sw[5..]); } continue; }
             if !f.parent.is_empty() {
                 if !self.on(f.parent) { continue; }
                 if f.inverted { if !on { a.push(format!("-{}", f.sw)); } }
@@ -310,14 +293,15 @@ impl App {
             if f.sw == "RemoveDefender" { a.push("-IAcceptDefenderRisk".into()); }
         }
         if !reg.is_empty() { a.push(format!("-RegTweaks '{}'", reg.join(","))); }
+        if !parts.is_empty() { a.push(format!("-RemoveParts '{}'", parts.join(","))); }
         for (sw, name) in [("DnsCloudflare", "cloudflare"), ("DnsGoogle", "google"), ("DnsQuad9", "quad9"), ("DnsAdguard", "adguard")] {
             if self.on(sw) { a.push(format!("-DnsProvider {name}")); break; }
         }
         if self.gpu_vendor == "nvidia" || self.gpu_vendor == "amd" { a.push(format!("-GpuVendor {}", self.gpu_vendor)); }
+        if self.on("KeepApps") { a.extend(self.keep_bloat_arg()); }
         a.join(" ")
     }
 
-    // ------------------------------------------------------------------ engine
 
     pub fn busy(&self) -> bool { self.run.is_some() }
 
@@ -325,16 +309,15 @@ impl App {
         if self.busy() { self.status = "Busy: wait for the current run to finish.".into(); return; }
         self.mode = mode.to_owned(); self.args_last = args.to_owned(); self.warnings = 0; self.errors = 0; self.quiet = quiet;
         self.snap_before = None; self.snap_after = None; self.snap_forecast = None; self.journal.clear();
-        // pages that show their own result (a list that refreshes, a summary window) do not need the log thrown open as well
+        if matches!(mode, "Apply" | "Revert" | "Undo") { self.free_before = crate::home::free_space(); self.share_text.clear(); self.share_copied = false; }
         let own_view = matches!(mode, "Service switch" | "Process close" | "Match mode" | "Cleanup" | "Uninstall" | "Leftover removal" | "Quarantine restore" | "Quarantine empty" | "Startup task switch");
         if !quiet && !own_view { self.console_open = true; }
         if keep_log { self.push("", theme::FAINT); self.push("--------", theme::FAINT); } else { self.log.clear(); }
         self.push(&format!("> {mode}{}", if args.trim().is_empty() { String::new() } else { format!("   {}", args.trim()) }), theme::FAINT);
         self.push("", theme::FAINT);
         self.status = format!("{mode}...");
-        // rows from the last run of the same kind are stale now
         let stale: &[&str] = match mode { "Process list" => &["PROC", "PROCSUM"], "Hardware read-out" => &["SPEC"], "Update info" => &["UPD"], "Service list" => &["SVC", "SVCSUM"],
-            "Startup tasks" => &["STASK"], "Leftover scan" => &["CLEAN"], "Biggest files" => &["BIG"], "Program list" => &["APP", "QUAR"], "Uninstall" => &["APPDONE"], "Leftover search" => &["LEFT"], "Undo" => &["UNDONE"], _ => &[] };
+            "Startup tasks" => &["STASK"], "Leftover scan" => &["CLEAN"], "Biggest files" => &["BIG"], "Program list" => &["APP", "QUAR"], "Uninstall" => &["APPDONE"], "Leftover search" => &["LEFT"], "Undo" => &["UNDONE"], "Scan" => &["PARTHOLD", "PARTMARK", "BLOAT"], _ => &[] };
         for k in stale { self.rows.remove(*k); }
         match engine::start(ctx, mode, args) {
             Ok(run) => self.run = Some(run),
@@ -351,10 +334,9 @@ impl App {
         if self.busy() { return; }
         self.detected.clear();
         let vendor = if self.gpu_vendor == "nvidia" || self.gpu_vendor == "amd" { format!(" -GpuVendor {}", self.gpu_vendor) } else { String::new() };
-        self.run_engine(ctx, "Scan", &format!("-Detect{vendor}"), keep_log, quiet);
+        self.run_engine(ctx, "Scan", &format!("-Detect{vendor}{}", self.keep_bloat_arg().map(|k| format!(" {k}")).unwrap_or_default()), keep_log, quiet);
     }
 
-    /// Drains what the engine has printed since the last frame.
     pub fn pump(&mut self, ctx: &egui::Context) {
         let mut lines = Vec::new();
         let mut done = false;
@@ -384,7 +366,8 @@ impl App {
                         if self.hidden(f) { return; }
                         let v = v.trim();
                         self.detected.insert(f.sw, v.to_owned());
-                        if v == "1" { self.push(&format!("  applied:      {}", f.title), theme::GOOD); }
+                        if v == "1" && f.is_part() { self.push(&format!("  not installed: {}", f.title), theme::FAINT); }
+                        else if v == "1" { self.push(&format!("  applied:      {}", f.title), theme::GOOD); }
                         else if v == "?" { self.push(&format!("  can't tell:   {}", f.title), theme::FAINT); }
                     }
                 }
@@ -392,7 +375,6 @@ impl App {
             }
             _ => {}
         }
-        // the counts the engine measures around an Apply, and what it expects after the restart
         if let Some(n) = crate::home::numbers_after(text, "FORECAST", &["processes:", "running services:"]) { self.snap_forecast = Some([n[0], n[1]]); }
         for word in ["BEFORE", "AFTER"] {
             if let Some(n) = crate::home::numbers_after(text, word, &["processes:", "running services:", "RAM in use:"]) {
@@ -411,7 +393,7 @@ impl App {
             "DRY" => theme::DRY,
             "INFO" => theme::MUTED,
             "STEP_" => theme::MUTED,
-            _ => {   // a row for one of the tool pages: kept for the page, not printed
+            _ => {
                 self.rows.entry(level.to_owned()).or_default().push(text.split('|').map(|s| s.to_owned()).collect());
                 return;
             }
@@ -419,16 +401,14 @@ impl App {
         self.push(text, col);
     }
 
-    /// The engine's own closing line for the run that just ended (its last OK, warning or error), without the time stamp.
     pub fn result_line(&self) -> Option<String> {
         self.log.iter().rev().take_while(|(l, _)| !l.starts_with("> ")).find(|(l, c)| (*c == theme::GOOD || *c == theme::WARN || *c == theme::DANGER) && !l.trim().is_empty()).map(|(l, _)| crate::engine::unstamp(l).trim().to_owned())
     }
 
     fn finished(&mut self, ctx: &egui::Context) {
         let sticky = self.sticky.take();
-        // a run that ended while the window was behind something else: the taskbar button says so
         if self.mode != "Scan" && !ctx.input(|i| i.focused) { crate::native::flash(self.hwnd); }
-        if self.errors > 0 && self.mode != "Scan" { self.console_open = true; }   // something failed: the log is where it says what
+        if self.errors > 0 && self.mode != "Scan" { self.console_open = true; }
         if matches!(self.mode.as_str(), "Apply" | "Revert" | "Undo") { self.last_journal = self.journal.clone(); }
         if !self.journal.is_empty() {
             let sw = if matches!(self.mode.as_str(), "Apply" | "Revert") { self.run_switches.clone() } else { Vec::new() };
@@ -447,16 +427,15 @@ impl App {
             "Scan" => {
                 self.ever_scanned = true;
                 self.apply_hardware_rules();
-                let checkable = FEATURES.iter().filter(|f| !self.hidden(f) && self.detected.get(f.sw).map(|d| d != "?").unwrap_or(false)).count();
-                let applied = FEATURES.iter().filter(|f| !self.hidden(f) && self.detected.get(f.sw).map(|d| d == "1").unwrap_or(false)).count();
+                let checkable = FEATURES.iter().filter(|f| !f.is_part() && !self.hidden(f) && self.detected.get(f.sw).map(|d| d != "?").unwrap_or(false)).count();
+                let applied = FEATURES.iter().filter(|f| !f.is_part() && !self.hidden(f) && self.detected.get(f.sw).map(|d| d == "1").unwrap_or(false)).count();
                 self.status = format!("{applied} of {checkable} checkable tweaks already applied (marked APPLIED). Use the Show filter on any tab, or press \"Recommend for my PC\" on Home.");
                 if self.errors > 0 && self.detected.is_empty() { self.status = "The scan could not run (see Output). Press Scan this PC to try again.".into(); self.console_open = true; }
-                if !self.drift_checked { self.check_drift(); }   // first scan of this session only: compares against what earlier sessions applied
-                if self.auto_close { ctx.send_viewport_cmd(egui::ViewportCommand::Close); return; }   // --apply: the run is done and read back
+                if !self.drift_checked { self.check_drift(); }
+                if self.auto_close { ctx.send_viewport_cmd(egui::ViewportCommand::Close); return; }
                 if let Some(path) = self.auto_apply.take() { self.auto_apply(ctx, &path); }
             }
             "Apply" | "Revert" | "Undo" => {
-                // what is ticked has been done: untick it and read the PC again so the cards show the new state
                 if mode == "Apply" && self.errors == 0 { for f in self.ticked() { self.sel.insert(f.sw, false); } self.save_settings(); }
                 let restart = if self.needs_restart { "  Restart to finish." } else { "" };
                 self.status = format!("{mode} finished{tail}.{restart}");
@@ -478,7 +457,6 @@ impl App {
             "Lab state" | "Update info" | "Hardware read-out" => self.status = "Ready.".into(),
             "BIOS read-out" => self.bios_finished(),
             "System check" => {
-                // the two shorter read-outs share the page; only the full check is kept for next time
                 if self.args_last.contains("-Report") && !self.checks.is_empty() { self.save_checks(); } else { self.checks_when = crate::home::stamp(); }
                 let n = self.checks.iter().filter(|c| c.0 == "WARN" || c.0 == "FAIL").count();
                 self.status = if n == 0 { "PC check finished: nothing needs attention.".into() } else { format!("PC check finished: {n} thing{} to look at.", if n == 1 { "" } else { "s" }) };
@@ -488,14 +466,17 @@ impl App {
         }
     }
 
-    // ------------------------------------------------------------------ actions
 
     pub fn ask_apply(&mut self) {
         self.save_settings();
         let n = self.ticked().len();
         if n == 0 { self.status = "Nothing is ticked, so there is nothing to apply. Pick options, open Profile, or Scan and press Recommend for my PC.".into(); return; }
-        let mut text = format!("{APP_NAME} will now change Windows with the {n} options you selected.\n\nA restore point is created first. Registry, service, power, network and device changes can be undone from Home > Restore; removed apps have to be reinstalled from the Store.");
-        text.push_str(&format!("\n\nSelected: {}.", self.ticked().iter().map(|f| f.title).collect::<Vec<_>>().join(", ")));
+        let mut text = format!("{APP_NAME} will now change Windows with the {n} options you selected.\n\nA restore point is created first. Registry, service, power, network and device changes can be undone from Home > Restore; apps from the bloat list have to be reinstalled from the Store.");
+        if self.ticked().iter().any(|f| f.is_part()) { text.push_str("\n\nRemoving parts of Windows can take several minutes: Windows does it one at a time. Leave the app open."); }
+        if self.on("Part_photos") && self.on("Part_paint") { text.push_str("\n\nPhotos and Paint are both ticked. With both gone nothing in Windows opens a picture, so install a viewer such as IrfanView or ImageGlass, or untick one of them."); }
+        let ticked = self.ticked();
+        let (gone, rest): (Vec<&Feature>, Vec<&Feature>) = ticked.iter().copied().partition(|f| f.is_part() || f.sw == "RemoveEdge");
+        for (head, list) in [("Removed from Windows", gone), ("Tweaks", rest)] { if !list.is_empty() { text.push_str(&format!("\n\n{head} ({}): {}.", list.len(), list.iter().map(|f| f.title).collect::<Vec<_>>().join(", "))); } }
         if self.on("RemoveDefender") { text = format!("Defender antivirus is set to OFF.\n\n{text}"); }
         self.dialog = Some(Dialog::Confirm { title: "Apply".into(), text, yes: "Apply".into(), no: "Cancel".into(), danger: false, then: Pending::Apply });
     }
@@ -509,7 +490,7 @@ impl App {
     }
 
     pub fn ask_revert_one(&mut self, f: &'static Feature) {
-        self.dialog = Some(Dialog::Confirm { title: f.title.to_owned(), text: "Put this one back to the Windows default?\n\nUndo last run reverses it.".into(),
+        self.dialog = Some(Dialog::Confirm { title: f.title.to_owned(), text: if f.is_part() { "Add this part of Windows to this PC?\n\nWindows downloads it from Windows Update or the Microsoft Store, so this PC has to be online and it can take a few minutes.".into() } else { "Put this one back to the Windows default?\n\nUndo last run reverses it.".into() },
             yes: "Revert".into(), no: "Cancel".into(), danger: false, then: Pending::RevertOne(f.sw) });
     }
 
@@ -522,7 +503,7 @@ impl App {
                 self.run_engine(ctx, "Apply", &args, false, false);
             }
             Pending::RevertSelected => {
-                if self.busy() { self.status = "Busy: wait for the current run to finish.".into(); return; }   // the ticks stay for another try
+                if self.busy() { self.status = "Busy: wait for the current run to finish.".into(); return; }
                 let sel: Vec<&str> = self.ticked().iter().map(|f| f.sw).collect();
                 self.run_switches = sel.iter().map(|s| s.to_string()).collect();
                 self.needs_restart = self.restart_count() > 0;
@@ -536,7 +517,7 @@ impl App {
                 self.run_engine(ctx, "Revert", &format!("-RevertTweaks '{sw}'"), false, false);
             }
             Pending::RevertAll => {
-                let sel: Vec<&str> = FEATURES.iter().filter(|f| !self.hidden(f) && self.detected.get(f.sw).map(|d| d == "1").unwrap_or(false)).map(|f| f.sw).collect();
+                let sel: Vec<&str> = FEATURES.iter().filter(|f| !f.is_part() && !self.hidden(f) && self.detected.get(f.sw).map(|d| d == "1").unwrap_or(false)).map(|f| f.sw).collect();
                 if sel.is_empty() { self.status = "Nothing is marked as applied. Scan first.".into(); return; }
                 self.needs_restart = sel.iter().any(|s| catalog::RESTART.contains(s));
                 self.run_switches = sel.iter().map(|s| s.to_string()).collect();
@@ -553,7 +534,6 @@ impl App {
                 if mode.starts_with("Lab: ") { self.run_lab(ctx, &mode, &args); } else { self.run_engine(ctx, &mode, &args, false, false); } }
         }
     }
-    /// The answer was no.
     pub fn declined(&mut self, then: Pending) {
         if let Pending::KeepTicked(sw) = then { self.sel.insert(sw, false); self.save_settings(); }
     }
@@ -565,21 +545,24 @@ impl App {
 
     pub fn apply_profile(&mut self, name: &str, page: Option<&str>) {
         let mut held: Vec<&str> = Vec::new();
+        let used: Vec<&'static str> = self.part_holds().into_iter().map(|h| h.0).collect();
         for f in FEATURES {
             if let Some(p) = page { if f.page != p { continue; } }
             let plain = !f.danger && f.confirm.is_empty() && f.sw != "XboxAchievements" && !f.sw.starts_with("Install") && f.group.is_empty();
             let mut v = match name {
                 "Competitive" => f.rec,
                 "Lowest process count" => (f.rec || catalog::LOW_COUNT.contains(&f.sw)) && !f.danger,
+                "Lightest Windows" => (f.rec || catalog::LOW_COUNT.contains(&f.sw) || f.is_part() && f.confirm.is_empty() || f.sw == "RemoveEdge") && !f.danger,
                 "Light touch" => f.light,
                 "Everything safe" => !f.hardware && plain,
                 "Select all" => plain,
                 _ => false,
             };
             if self.hidden(f) { v = false; }
-            // the two performance profiles follow the same hardware rules as Recommend for my PC
-            if v && matches!(name, "Competitive" | "Lowest process count") && self.wanted_here(f).1.is_some() { v = false; held.push(f.title); }
-            if page.is_some() && !self.shown(f) { continue; }   // a per-page button only acts on what you can see
+            if v && matches!(name, "Competitive" | "Lowest process count" | "Lightest Windows") && self.wanted_here(f).1.is_some() { v = false; held.push(f.title); }
+            if v && used.contains(&f.sw) { v = false; held.push(f.title); }
+            if v && f.is_part() && self.detected.get(f.sw).map(|d| d == "1").unwrap_or(false) { v = false; }
+            if page.is_some() && !self.shown(f) { continue; }
             if f.sw == "NoWifi" && self.network() == "wifi" { v = false; }
             self.sel.insert(f.sw, v);
         }
@@ -587,13 +570,12 @@ impl App {
         self.status = match page {
             None => if name == "None" { "Everything cleared.".into() } else { format!("Profile: {name}{}", if held.is_empty() { String::new() } else { format!(". Left off for this PC: {}", held.join(", ")) }) },
             Some(p) => format!("{p}: {}{}", if name == "None" { "cleared".to_owned() } else { format!("{} ticked", name.to_lowercase()) },
-                if name == "Select all" { " (anything with a warning, DNS and browser installs are never auto-ticked)" } else { "" }),
+                if name == "Select all" { if held.is_empty() { " (anything with a warning, DNS and browser installs are never auto-ticked)".to_owned() } else { format!(". Left alone because this PC uses them: {}", held.join(", ")) } } else { String::new() }),
         };
     }
 
     fn hw_ram(&self) -> f64 { self.hw.get("ram").and_then(|v| v.parse().ok()).unwrap_or(0.0) }
 
-    /// Is this option part of the recommended setup on THIS PC? The string is why a recommended one is held back.
     pub fn wanted_here(&self, f: &Feature) -> (bool, Option<String>) {
         let laptop = self.hw_is("laptop");
         let handheld = self.hw_is("handheld");
@@ -601,10 +583,9 @@ impl App {
         let hdd = self.hw_is("hdd");
         let wired = self.network() == "wired";
         let ram = self.hw_ram();
-        let low_mem = (ram > 0.0 && ram < 15.0) || hdd;   // a 16 GB PC reports 15 point something
+        let low_mem = (ram > 0.0 && ram < 15.0) || hdd;
         let no = |why: &str| (false, Some(why.to_owned()));
         match f.sw {
-            // a handheld is a battery PC whose buttons, quick settings and power limit hang off software a desktop can lose
             "NoGameBar" if handheld => no("handheld: the Xbox button and Xbox mode need Game Bar"),
             "NoHibernate" if handheld => no("handheld: sleep drains the battery, hibernate does not"),
             "NoHibernate" if laptop => no("laptop: saves your work when the battery runs out"),
@@ -626,7 +607,6 @@ impl App {
         }
     }
 
-    /// After a scan: tick what the recommended setup still needs on this PC and show the summary.
     pub fn recommend(&mut self) {
         let (mut apply, mut already, mut held) = (Vec::new(), Vec::new(), Vec::new());
         for f in FEATURES {
@@ -637,7 +617,6 @@ impl App {
             if want && applied { already.push(f.sw); } else if want { apply.push(f.sw); }
             self.sel.insert(f.sw, want && !applied);
         }
-        // a sub-option only reaches the engine while its parent is ticked
         for sw in apply.clone() {
             let f = catalog::feature(sw).unwrap();
             if f.parent.is_empty() || self.on(f.parent) { continue; }
@@ -663,6 +642,44 @@ impl App {
         self.dialog = Some(Dialog::Recommend { hw, apply, already, held });
     }
 
+    /// "Put back" for a part this app removed, "Install" for one Windows can still supply, nothing for one it never had.
+    pub fn part_link(&self, f: &Feature) -> Option<&'static str> {
+        if self.rows("PARTMARK").iter().any(|r| r.first().map(|s| s == f.sw).unwrap_or(false)) { return Some("Put back"); }
+        const CAN_ADD: &[&str] = &["xboxapp", "gamingservices", "xboxid", "xboxtcui", "photos", "paint", "notepad", "snip", "terminal", "calc", "codecs", "store", "openssh", "wmic", "helloface", "handwriting", "ocr", "speech", "tts", "pdfprinter", "netfx3"];
+        match f.sw.trim_start_matches("Part_") { "xboxsvc" => Some("Switch on"), id if CAN_ADD.contains(&id) => Some("Install"), _ => None }
+    }
+
+    fn keep_bloat_arg(&self) -> Option<String> {
+        let names: Vec<&str> = crate::home::BLOAT_APPS.iter().filter(|a| self.keep_apps.contains(a.0)).flat_map(|a| a.1.iter().copied()).collect();
+        if names.is_empty() { None } else { Some(format!("-KeepBloat '{}'", names.join(","))) }
+    }
+    pub fn set_keep_apps(&mut self, ctx: &egui::Context, list: HashSet<String>) {
+        if list == self.keep_apps { return; }
+        self.keep_apps = list;
+        self.save_settings();
+        if !self.busy() { self.start_scan(ctx, false, true); }
+        let text: String = match self.keep_apps.len() { 0 => "Every app on the list goes when Remove bloat apps is applied.".into(), 1 => "1 app stays when Remove bloat apps is applied.".into(), n => format!("{n} apps stay when Remove bloat apps is applied.") };
+        self.status = text.clone(); self.sticky = Some(text);
+    }
+
+    pub fn tick_group(&mut self, group: usize, on: bool) {
+        let Some(g) = catalog::GROUPS.get(group) else { return };
+        let used: Vec<&'static str> = self.part_holds().into_iter().map(|h| h.0).collect();
+        let (mut n, mut left) = (0, Vec::new());
+        for sw in g.2 {
+            let Some(f) = catalog::feature(sw) else { continue };
+            if self.hidden(f) || !self.shown(f) { continue; }
+            if !on { self.sel.insert(f.sw, false); for c in FEATURES.iter().filter(|c| c.parent == f.sw) { self.sel.insert(c.sw, false); } continue; }
+            if f.is_part() && self.detected.get(f.sw).map(|d| d == "1").unwrap_or(false) { continue; }
+            if f.danger || !f.confirm.is_empty() || used.contains(&f.sw) { left.push(f.title); continue; }
+            self.sel.insert(f.sw, true); n += 1;
+        }
+        self.save_settings();
+        self.status = if on { format!("{n} ticked{}", if left.is_empty() { ".".to_owned() } else { format!(". Left for you to decide: {}.", left.join(", ")) }) } else { "Group cleared.".into() };
+    }
+
+    pub fn part_holds(&self) -> Vec<(&'static str, String)> { self.rows("PARTHOLD").iter().filter(|r| r.len() >= 2).filter_map(|r| catalog::feature(&r[0]).map(|f| (f.sw, r[1].clone()))).collect() }
+
     pub fn apply_hardware_rules(&mut self) {
         self.notes.clear();
         if self.network() == "wifi" { self.sel.insert("NoWifi", false); self.notes.insert("NoWifi", ("YOU ARE ON WI-FI".into(), theme::WARN)); }
@@ -680,6 +697,7 @@ impl App {
         } else if self.hw_is("laptop") {
             self.notes.insert("NoHibernate", ("LAPTOP: SAVES YOUR WORK ON LOW BATTERY".into(), theme::WARN));
         }
+        for (sw, why) in self.part_holds() { self.notes.insert(sw, (format!("STAYS: {}", why.to_uppercase()), theme::WARN)); }
         if self.hw_is("igpu") { self.notes.insert("AmdUlps", ("INTEGRATED GRAPHICS: NOTHING FOR IT TO DO".into(), theme::FAINT)); }
         if self.steer_cpu() {
             self.notes.insert("NoGameBar", ("SKIPPED: DUAL-CCD RYZEN NEEDS GAME BAR".into(), theme::WARN));
@@ -692,7 +710,6 @@ impl App {
         }
     }
 
-    // ------------------------------------------------------------------ settings (same file the earlier versions used)
 
     fn settings_file() -> std::path::PathBuf { sys::data_dir().join("app-settings.txt") }
 
@@ -705,6 +722,7 @@ impl App {
             else if let Some(v) = line.strip_prefix("@intro=") { self.intro_setting = v.trim() != "0"; }
             else if let Some(v) = line.strip_prefix("@window2=") { let n: Vec<f32> = v.split(',').filter_map(|x| x.trim().parse().ok()).collect(); if n.len() >= 5 { self.win_rect = Some([n[0], n[1], n[2], n[3]]); self.win_max = n[4] >= 1.0; } }
             else if let Some(v) = line.strip_prefix("@labkeep=") { self.lab_keep = v.split(';').filter(|s| !s.is_empty()).map(String::from).collect(); }
+            else if let Some(v) = line.strip_prefix("@keepapps=") { self.keep_apps = v.split(';').map(|s| s.trim().to_owned()).filter(|s| crate::home::BLOAT_APPS.iter().any(|a| a.0 == s)).collect(); }
             else if let Some(v) = line.strip_prefix("@matchclose=") { self.match_close = v.split(';').filter(|s| !s.is_empty()).map(String::from).collect(); }
             else if let Some(v) = line.strip_prefix("@matchextra=") { self.match_extra = v.split(';').filter(|s| !s.is_empty()).map(String::from).collect(); }
             else if line == "@matchrec=1" { self.match_rec = true; }
@@ -734,6 +752,7 @@ impl App {
         if let Some(r) = self.win_rect { lines.push(format!("@window2={:.0},{:.0},{:.0},{:.0},{}", r[0], r[1], r[2], r[3], if self.win_max { 1 } else { 0 })); }
         let join = |s: &HashSet<String>| { let mut v: Vec<&str> = s.iter().map(|x| x.as_str()).collect(); v.sort(); v.join(";") };
         if !self.lab_keep.is_empty() { lines.push(format!("@labkeep={}", join(&self.lab_keep))); }
+        if !self.keep_apps.is_empty() { lines.push(format!("@keepapps={}", join(&self.keep_apps))); }
         if !self.match_close.is_empty() { lines.push(format!("@matchclose={}", join(&self.match_close))); }
         if !self.match_extra.is_empty() { lines.push(format!("@matchextra={}", join(&self.match_extra))); }
         if self.match_rec { lines.push("@matchrec=1".into()); }
@@ -744,7 +763,7 @@ impl App {
     }
 
     pub fn go(&mut self, section: usize, tab: usize) {
-        self.search.clear();   // the results page is in front while something is typed there
+        self.search.clear();
         self.section = section; self.tabs[section] = tab;
         self.save_settings();
     }
@@ -767,6 +786,5 @@ fn parse_changes(text: &str) -> HashMap<String, Vec<String>> {
 }
 
 impl Drop for App {
-    /// Closing the app lets go of the mouse.
     fn drop(&mut self) { self.web = None; omlink::stop(); }
 }

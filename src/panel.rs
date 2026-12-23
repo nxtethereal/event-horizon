@@ -2,7 +2,6 @@
 //! OpenMouse is (c) the OpenMouse Project, AGPL-3.0-or-later: https://github.com/OpenMouse-Project/openmouse
 pub const VERSION: &str = "2.0.0";
 pub const COMMIT: &str = "6891b93";
-/// (path, bytes, gzipped)
 pub const ASSETS: &[(&str, &[u8], bool)] = &[
     ("apple-touch-icon.png", include_bytes!("../panel/000.bin"), false),
     ("favicon-32.png", include_bytes!("../panel/001.bin"), false),

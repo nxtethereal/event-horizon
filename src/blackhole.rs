@@ -1,9 +1,7 @@
 //! The black hole: drawn live with additive meshes, so it scales from the 44 px emblem to the full-window opening.
-//! Disc colour is the app's accent (white with a blue cast). Nothing here is a bitmap.
 use eframe::egui::{self, epaint::Mesh, Color32, Painter, Pos2, Rect, Shape, Stroke};
 use std::f32::consts::{PI, TAU};
 
-/// Light that adds to what is underneath (premultiplied colour with zero alpha).
 fn glow(c: Color32, v: f32) -> Color32 {
     let v = v.clamp(0.0, 1.0);
     Color32::from_rgba_premultiplied((c.r() as f32 * v) as u8, (c.g() as f32 * v) as u8, (c.b() as f32 * v) as u8, 0)
@@ -15,8 +13,6 @@ fn hash(n: u32) -> f32 {
     (x & 0xFFFFFF) as f32 / 16777216.0
 }
 
-/// A band between two radii, squashed vertically by `squash`, from angle a0 to a1. `col(angle, u)` gives the light at
-/// each vertex, u = 0 on the inner edge and 1 on the outer.
 fn band(mesh: &mut Mesh, c: Pos2, r0: f32, r1: f32, squash: f32, a0: f32, a1: f32, seg: usize, rad: usize, col: &dyn Fn(f32, f32) -> Color32) {
     let base = mesh.vertices.len() as u32;
     for k in 0..=seg {
@@ -41,18 +37,14 @@ fn band(mesh: &mut Mesh, c: Pos2, r0: f32, r1: f32, squash: f32, a0: f32, a1: f3
 pub const DISC: Color32 = Color32::from_rgb(214, 229, 255);
 pub const HALO: Color32 = Color32::from_rgb(70, 130, 255);
 
-/// Draws the hole at `c` with shadow radius `r`. `t` is time in seconds (the disc turns), `power` 0..1 is how lit the
-/// disc is. `detail` trades mesh density for speed: 1.0 for the opening, less for the small emblem.
 pub fn draw(p: &Painter, c: Pos2, r: f32, t: f32, power: f32, detail: f32) { draw_faded(p, c, r, t, power, detail, 1.0); }
 
-/// As `draw`, with the shadow itself faded by `shadow` (the opening uses it to let the app show through at the end).
 pub fn draw_faded(p: &Painter, c: Pos2, r: f32, t: f32, power: f32, detail: f32, shadow: f32) {
     if r < 1.0 { return; }
     let seg = ((96.0 * detail) as usize).max(24);
     let squash = 0.23;
     let (inner, outer) = (r * 1.28, r * 3.3);
     let spin = t * 0.55;
-    // light along the disc: bright inner edge, streaks that turn with the disc, approaching side (left) brighter
     let disc = |a: f32, u: f32| {
         let edge = (u * 9.0).min(1.0) * (1.0 - u).powf(1.25);
         let streak = 0.72 + 0.28 * (a * 3.0 - spin * 2.0 + u * 9.0).sin() * (a * 7.0 + spin * 3.1 - u * 5.0).cos();
@@ -60,13 +52,10 @@ pub fn draw_faded(p: &Painter, c: Pos2, r: f32, t: f32, power: f32, detail: f32,
         glow(DISC, power * edge * streak * doppler * 1.5)
     };
     let mut m = Mesh::default();
-    // wide soft halo
     band(&mut m, c, r * 0.9, r * 3.6, 1.0, 0.0, TAU, seg, 4, &|_, u| glow(HALO, power * 0.16 * (1.0 - u).powf(2.2)));
-    // far half of the disc, behind the hole
     band(&mut m, c, inner, outer, squash, PI, TAU, seg / 2, 6, &disc);
     p.add(Shape::mesh(m));
 
-    // light from behind the hole, bent over the top and under the bottom of it
     let mut m = Mesh::default();
     band(&mut m, c, r * 0.985, r * 1.95, 1.0, 0.0, TAU, seg, 8, &|a, u| {
         let s = a.sin();
@@ -78,18 +67,15 @@ pub fn draw_faded(p: &Painter, c: Pos2, r: f32, t: f32, power: f32, detail: f32,
     });
     p.add(Shape::mesh(m));
 
-    // the shadow and the photon ring around it
     p.circle_filled(c, r, Color32::from_black_alpha((shadow.clamp(0.0, 1.0) * 255.0) as u8));
     p.circle_stroke(c, r * 1.005, Stroke::new((r * 0.035).clamp(0.8, 3.0), glow(DISC, power * 0.95)));
     p.circle_stroke(c, r * 1.06, Stroke::new((r * 0.02).clamp(0.5, 2.0), glow(DISC, power * 0.35)));
 
-    // near half of the disc, in front of the hole
     let mut m = Mesh::default();
     band(&mut m, c, inner, outer, squash, 0.0, PI, seg / 2, 6, &disc);
     p.add(Shape::mesh(m));
 }
 
-/// Fixed stars over `rect`; `seed` keeps separate fields apart, `alpha` scales them.
 pub fn stars(p: &Painter, rect: Rect, count: u32, seed: u32, t: f32, alpha: f32) {
     for i in 0..count {
         let n = seed.wrapping_mul(7919).wrapping_add(i * 3);
@@ -100,15 +86,12 @@ pub fn stars(p: &Painter, rect: Rect, count: u32, seed: u32, t: f32, alpha: f32)
     }
 }
 
-/// Length of the opening in seconds.
 pub const INTRO_SECS: f32 = 3.3;
 
 fn ease_out(x: f32) -> f32 { let x = x.clamp(0.0, 1.0); 1.0 - (1.0 - x).powi(3) }
 fn ease_in(x: f32) -> f32 { let x = x.clamp(0.0, 1.0); x * x * x }
 fn ramp(t: f32, a: f32, b: f32) -> f32 { ((t - a) / (b - a)).clamp(0.0, 1.0) }
 
-/// The opening, painted over the whole window on top of the app. Returns how much of the app shows through (0..1).
-/// Matter spirals in, the disc lights, the name appears, then the view falls through the horizon into the app.
 pub fn intro(p: &Painter, full: Rect, t: f32) -> f32 {
     let reveal = ramp(t, 2.75, INTRO_SECS);
     let cover = 1.0 - ease_out(reveal);
@@ -121,7 +104,6 @@ pub fn intro(p: &Painter, full: Rect, t: f32) -> f32 {
     let power = ease_out(ramp(t, 0.35, 1.5)) * (1.0 - ramp(t, 2.55, 2.85)) * cover.max(0.0001).powf(0.3);
     stars(p, full, 240, 11, t, ramp(t, 0.0, 0.5) * (1.0 - fall) * cover);
 
-    // matter falling in: each grain spirals inward and leaves a short trail
     let infall = ramp(t, 0.0, 1.7);
     if infall < 1.0 {
         for i in 0..150u32 {
@@ -144,7 +126,6 @@ pub fn intro(p: &Painter, full: Rect, t: f32) -> f32 {
     }
     draw_faded(p, c, r, t * 1.6 + 2.0, power, 1.0, cover);
 
-    // the name, letter-spaced, under the hole
     let name = ramp(t, 1.15, 1.75) * (1.0 - ramp(t, 2.1, 2.45));
     if name > 0.01 {
         let font = egui::FontId::new(15.0, egui::FontFamily::Name("semi".into()));

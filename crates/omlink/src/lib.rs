@@ -1,16 +1,10 @@
 //! The link between the OpenMouse control panel and the mouse.
-//!
-//! The panel is a web app. Browsers no longer let it reach some mice by itself, so it looks for a helper on
-//! 127.0.0.1:17846 and sends its HID traffic there. OpenMouse's own helper is "OpenMouse Bridge", a tray program
-//! that starts with Windows. This crate is the same HID code (see hid.rs) without the tray program around it: it
-//! runs inside Event Horizon, only while the Mouse page is open, and also serves the panel's own files so the
-//! panel and the link share one origin.
 #![allow(dead_code)]
 
 mod hid;
 
-/// `hid.rs` takes these locks so that the Bridge's own native drivers stay off a device the panel is using.
-/// There are no such drivers here, so they are plain locks.
+/// `hid.rs` takes these locks so that the Bridge's own native drivers stay off a device the panel is using. There are
+/// no such drivers here, so they are plain locks.
 pub(crate) mod drivers {
     use std::sync::{Mutex, MutexGuard};
     static DEVICE_ACCESS: Mutex<()> = Mutex::new(());
@@ -32,10 +26,8 @@ use std::sync::{Arc, Mutex, OnceLock};
 use std::time::Instant;
 
 pub const PORT: u16 = 17846;
-/// Version of OpenMouse Bridge whose HID code this is; the panel shows it and compares it with the newest release.
 pub const BRIDGE_VERSION: &str = "1.0.5";
 
-/// One file of the panel: path as requested ("index.html", "assets/app.js"), its bytes, and whether they are gzipped.
 pub type Asset = (&'static str, &'static [u8], bool);
 
 struct Running { stop: tokio::sync::oneshot::Sender<()>, thread: std::thread::JoinHandle<()> }
@@ -44,8 +36,6 @@ static STARTED: OnceLock<Instant> = OnceLock::new();
 
 pub fn is_running() -> bool { RUNNING.lock().unwrap_or_else(|p| p.into_inner()).is_some() }
 pub fn url() -> String { format!("http://127.0.0.1:{PORT}/") }
-/// How many devices the panel has open right now.
-/// Every HID interface Windows lists, as "vvvv:pppp product", one line per device. Read-only: nothing is opened.
 pub fn hid_devices() -> Result<Vec<String>, String> {
     let api = hidapi::HidApi::new().map_err(|e| e.to_string())?;
     let mut seen = std::collections::BTreeSet::new();
@@ -58,7 +48,6 @@ pub fn hid_devices() -> Result<Vec<String>, String> {
 pub fn open_devices() -> usize { hid::active_devices().len() }
 pub fn panel_connected() -> bool { hid::client_session_active() }
 
-/// Starts the link. Fails when the port is taken, which normally means OpenMouse Bridge itself is running.
 pub fn start(assets: &'static [Asset]) -> Result<(), String> {
     let mut running = RUNNING.lock().unwrap_or_else(|p| p.into_inner());
     if running.is_some() { return Ok(()); }
@@ -74,14 +63,12 @@ pub fn start(assets: &'static [Asset]) -> Result<(), String> {
             let Ok(listener) = tokio::net::TcpListener::from_std(listener) else { return };
             let _ = axum::serve(listener, router(assets)).with_graceful_shutdown(async { let _ = stopped.await; }).await;
         });
-        // open sockets must not keep the mouse after the page is left
         rt.shutdown_timeout(std::time::Duration::from_millis(500));
     }).map_err(|e| e.to_string())?;
     *running = Some(Running { stop, thread });
     Ok(())
 }
 
-/// Stops the link and lets go of every device.
 pub fn stop() {
     let running = RUNNING.lock().unwrap_or_else(|p| p.into_inner()).take();
     if let Some(r) = running { let _ = r.stop.send(()); let _ = r.thread.join(); }
@@ -94,7 +81,6 @@ fn router(assets: &'static [Asset]) -> Router {
         .route("/v1/hid", get(hid_upgrade))
         .route("/v1/status", get(status))
         .route("/v1/handshake", put(ok))
-        // the Bridge's per-game profile features are not part of this app: the panel sees an empty, read-only set
         .route("/v1/games", get(empty))
         .route("/v1/custom-games", get(empty).put(ok))
         .route("/v1/local-applications", get(empty).put(ok))
@@ -109,7 +95,6 @@ fn router(assets: &'static [Asset]) -> Router {
         .layer(middleware::from_fn(gate))
 }
 
-/// Loopback only, and only for pages this server itself served: no other site may talk to the mouse through it.
 async fn gate(request: Request, next: Next) -> Response {
     let headers = request.headers();
     let host_ok = headers.get(header::HOST).and_then(|h| h.to_str().ok()).is_some_and(|h| h == format!("127.0.0.1:{PORT}") || h == format!("localhost:{PORT}"));
@@ -158,7 +143,6 @@ fn serve_asset(assets: &'static [Asset], path: &str) -> Response {
     // no service worker: the panel must always be the copy this build carries, never a cached older one
     if wanted == "sw.js" || wanted.starts_with("v1/") { return StatusCode::NOT_FOUND.into_response(); }
     let found = assets.iter().find(|(p, _, _)| *p == wanted)
-        // a route inside the single-page app: hand it the app
         .or_else(|| if wanted.contains('.') { None } else { assets.iter().find(|(p, _, _)| *p == "index.html") });
     match found {
         Some((p, bytes, gz)) => {

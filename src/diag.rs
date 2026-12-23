@@ -1,5 +1,5 @@
 //! The self-check: read-only tests of every part of the app that talks to Windows, the engine, the graphics driver
-//! and the mouse. Nothing is changed by it. It exists so a problem on one PC can be pinned down from one page.
+//! and the mouse.
 use crate::reg::Hive;
 use crate::{engine, native, nvidia, reg, sys, updater};
 
@@ -17,11 +17,9 @@ const WEBVIEW_KEYS: [(Hive, &str); 3] = [
     (Hive::User, r"Software\Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}"),
 ];
 
-/// Runs every check. Takes a few seconds: it starts PowerShell once and asks GitHub for the update manifest.
 pub fn run() -> Vec<Item> {
     let mut v = Vec::new();
 
-    // where the app keeps its files
     let dir = sys::data_dir();
     let probe = dir.join("self-check.tmp");
     match std::fs::create_dir_all(&dir).and_then(|_| std::fs::write(&probe, b"x")) {
@@ -35,7 +33,6 @@ pub fn run() -> Vec<Item> {
         Err(e) => add(&mut v, Mark::Fail, "Data folder", format!("{} cannot be written ({e}): settings, logs and undo journals would be lost", dir.display())),
     }
 
-    // the program itself
     let exe = std::env::current_exe().ok();
     let folder = exe.as_ref().and_then(|p| p.parent().map(|d| d.to_path_buf()));
     let where_ = exe.as_ref().map(|p| p.display().to_string()).unwrap_or_else(|| "unknown".into());
@@ -52,7 +49,6 @@ pub fn run() -> Vec<Item> {
         None => add(&mut v, Mark::Fail, "WebView2 runtime", "not found. The OpenMouse panel needs it: install \"WebView2 Runtime\" from Microsoft, or use Open in browser"),
     }
 
-    // Windows read-outs
     match reg::get_str(Hive::Machine, r"SOFTWARE\Microsoft\Windows NT\CurrentVersion", "CurrentBuild") {
         Some(b) => add(&mut v, Mark::Ok, "Registry", format!("readable, Windows build {b}")),
         None => add(&mut v, Mark::Fail, "Registry", "the Windows version could not be read from the registry"),
@@ -71,7 +67,6 @@ pub fn run() -> Vec<Item> {
     let games = crate::games::read();
     add(&mut v, Mark::Ok, "Games", if games.is_empty() { "none found in the usual places".to_owned() } else { format!("{} found", games.len()) });
 
-    // the engine: one real scan, the same call the window makes when it opens
     match engine::run_blocking("-Detect", 180) {
         Err(e) => add(&mut v, Mark::Fail, "Engine", e),
         Ok((out, err)) => {
@@ -83,7 +78,6 @@ pub fn run() -> Vec<Item> {
         }
     }
 
-    // the mouse link
     match omlink::hid_devices() {
         Err(e) => add(&mut v, Mark::Fail, "Mouse link", format!("Windows' device list could not be read ({e})")),
         Ok(list) => {
@@ -93,7 +87,6 @@ pub fn run() -> Vec<Item> {
         }
     }
 
-    // the graphics driver interface
     if sys::gpu_vendor() == "nvidia" {
         let st = nvidia::run("read", None);
         match st.error {
@@ -104,14 +97,12 @@ pub fn run() -> Vec<Item> {
         add(&mut v, Mark::Note, "NVIDIA driver", "no NVIDIA card, so the driver settings window is not offered");
     }
 
-    // updates
     match updater::check() {
         Ok(Some(info)) => add(&mut v, Mark::Ok, "Updates", format!("GitHub answered: newest is {}{}", info.version, if updater::is_newer(crate::app::VERSION, &info.version) { " (newer than this copy)" } else { "" })),
         Ok(None) => add(&mut v, Mark::Note, "Updates", "GitHub answered, but no 2.x version is published there"),
         Err(e) => add(&mut v, Mark::Note, "Updates", e),
     }
 
-    // the lab's own maths, briefly, on the first core
     let stop = std::sync::atomic::AtomicBool::new(false);
     let r = crate::labtools::core_run(0, 0.25, &stop, false);
     add(&mut v, if r.errors == 0 && r.rounds > 0 { Mark::Ok } else { Mark::Fail }, "Core check", format!("{} rounds on core 0, {} wrong answers{}", r.rounds, r.errors, if r.pinned { "" } else { ", could not be pinned to the core" }));
@@ -120,7 +111,6 @@ pub fn run() -> Vec<Item> {
 
 pub fn failures(items: &[Item]) -> usize { items.iter().filter(|i| i.mark == Mark::Fail).count() }
 
-/// The check as text, one line each, for the dialog, the saved file and the support report.
 pub fn text(items: &[Item]) -> String {
     let mut s = String::new();
     for i in items {
@@ -130,7 +120,6 @@ pub fn text(items: &[Item]) -> String {
     s
 }
 
-/// Runs the check and keeps the result next to the logs as self-check.txt.
 pub fn run_and_save() -> (usize, String) {
     let items = run();
     let (y, mo, da, h, mi, _) = native::local_now();

@@ -1,19 +1,13 @@
 //! Lab tools that run inside the app rather than the engine: the core check and the drive wake test.
-//! Each is a small self-contained piece so it can be exercised without the window.
 use sha2::{Digest, Sha256};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
-/// What a running tool shows on its card, and whether it has finished.
 #[derive(Default)]
 pub struct Progress { pub text: String, pub done: bool }
 pub type Shared = Arc<Mutex<Progress>>;
 
-// ---------------------------------------------------------------- core check
-// Load one logical CPU at a time with work whose answer is known, in short bursts so the core keeps ramping between
-// idle and full boost (where a too-aggressive Curve Optimizer or undervolt shows first). A wrong answer is a
-// calculation error. It is a quick screen, not a full stress test: passing proves little, failing proves the core is unstable.
 
 #[derive(Default, Debug)]
 pub struct CoreResult { pub rounds: u64, pub errors: u32, pub pinned: bool, pub first_error: String }
@@ -23,7 +17,6 @@ fn fill(buf: &mut [u8], mut seed: u64) {
     for b in buf.iter_mut() { seed ^= seed << 13; seed ^= seed >> 7; seed ^= seed << 17; *b = (seed >> 24) as u8; }
 }
 
-/// Plain radix-2 FFT; the point is deterministic floating-point work, not speed.
 fn fft(re: &mut [f64], im: &mut [f64], inverse: bool) {
     let n = re.len();
     let mut j = 0usize;
@@ -53,7 +46,6 @@ fn fft(re: &mut [f64], im: &mut [f64], inverse: bool) {
     if inverse { let k = n as f64; for i in 0..n { re[i] /= k; im[i] /= k; } }
 }
 
-// big integers as little-endian 32-bit limbs: just enough to check (x + 1)^2 = x^2 + 2x + 1
 fn big_mul(a: &[u32], b: &[u32]) -> Vec<u32> {
     let mut out = vec![0u32; a.len() + b.len()];
     for (i, &x) in a.iter().enumerate() {
@@ -81,7 +73,6 @@ fn big_identity(x: &[u32]) -> bool {
 pub fn core_run(cpu: u32, seconds: f64, stop: &AtomicBool, fault_for_test: bool) -> CoreResult {
     let mut res = CoreResult { pinned: crate::native::pin_thread(cpu), ..Default::default() };
     let start = Instant::now();
-    // reference answers, computed once
     let mut buf = vec![0u8; 256 * 1024];
     fill(&mut buf, 12345);
     let ref_hash = Sha256::digest(&buf);
@@ -93,16 +84,13 @@ pub fn core_run(cpu: u32, seconds: f64, stop: &AtomicBool, fault_for_test: bool)
     let fail = |res: &mut CoreResult, what: String| { res.errors += 1; if res.first_error.is_empty() { res.first_error = what; } };
     let mut burst_end: Option<Instant> = None;
     while start.elapsed().as_secs_f64() < seconds && !stop.load(Ordering::Relaxed) {
-        // 1. integer: SHA-256 of a fixed buffer must give the fixed digest
         let mut h = Sha256::digest(&buf);
         if fault_for_test && res.rounds == 3 { h[5] ^= 0x10; }
         if h != ref_hash { fail(&mut res, "SHA-256 digest differed".into()); }
-        // 2. floating point: a transform and its inverse must return the input
         re.copy_from_slice(&re0); im.iter_mut().for_each(|v| *v = 0.0);
         fft(&mut re, &mut im, false); fft(&mut re, &mut im, true);
         let worst = re.iter().zip(&re0).map(|(a, b)| (a - b).abs()).fold(0.0f64, |m, d| if d > m || d.is_nan() { d } else { m });
         if worst > 1e-9 || worst.is_nan() { fail(&mut res, format!("transform round trip off by {worst:.3e}")); }
-        // 3. big integers: (x + 1)^2 must equal x^2 + 2x + 1
         big[0] = big[0].wrapping_add(1);
         if !big_identity(&big) { fail(&mut res, "big-integer identity failed".into()); }
         res.rounds += 1;
@@ -113,11 +101,9 @@ pub fn core_run(cpu: u32, seconds: f64, stop: &AtomicBool, fault_for_test: bool)
     res
 }
 
-/// Every core in turn, with the card kept up to date. `seconds` is per core.
 pub fn core_check(shared: Shared, stop: Arc<AtomicBool>, seconds: f64) {
     std::thread::spawn(move || {
         let logical = std::thread::available_parallelism().map(|n| n.get() as u32).unwrap_or(1).min(64);
-        // with two threads a core, one of each pair is enough: both share the core's voltage and cache
         let pairs = crate::native::threads_per_core() == 2;
         let cpus: Vec<u32> = (0..logical).step_by(if pairs { 2 } else { 1 }).collect();
         let mut lines: Vec<String> = Vec::new();
@@ -137,10 +123,6 @@ pub fn core_check(shared: Shared, stop: Arc<AtomicBool>, seconds: f64) {
     });
 }
 
-// ---------------------------------------------------------------- drive wake test
-// How long the first read takes after the drive has had nothing to do for a few seconds, against reads done back to
-// back. A drive that drops into a low-power state shows up as a slow first read. Reads go round the Windows file cache
-// (FILE_FLAG_NO_BUFFERING), otherwise the drive would not be asked at all.
 
 #[derive(Debug)]
 pub struct WakeResult { pub idle_median_ms: f64, pub busy_median_ms: f64, pub idle_worst_ms: f64, pub sleeps: bool, pub verdict: String }
@@ -211,12 +193,11 @@ mod imp {
                 // GENERIC_READ, share read/write, OPEN_EXISTING, FILE_FLAG_NO_BUFFERING
                 let h = CreateFileW(w.as_ptr(), 0x8000_0000, 3, null(), 3, 0x2000_0000, null_mut());
                 if h == INVALID_HANDLE_VALUE || h.is_null() { return Err("the test file could not be opened for unbuffered reads".into()); }
-                let buf = VirtualAlloc(null(), BLOCK, 0x3000, 0x04) as *mut u8;   // page-aligned, as unbuffered reads require
+                let buf = VirtualAlloc(null(), BLOCK, 0x3000, 0x04) as *mut u8;
                 if buf.is_null() { CloseHandle(h); return Err("no memory for the read buffer".into()); }
                 Ok(Reader { h, buf })
             }
         }
-        /// One timed 4 KB read at an aligned offset, in milliseconds.
         pub fn timed_read(&mut self, offset: u64) -> f64 {
             unsafe {
                 let mut ov: OVERLAPPED = std::mem::zeroed();

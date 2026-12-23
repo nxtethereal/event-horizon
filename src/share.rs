@@ -1,5 +1,4 @@
-//! A selection as one line of text, short enough to paste in a chat: "EH1-" + deflate + base64url.
-//! The same format 1.5 and 1.6 write, so codes travel between versions.
+//! A selection as one line of text, short enough to paste in a chat.
 use std::io::{Read, Write};
 
 pub const PREFIX: &str = "EH1-";
@@ -34,7 +33,6 @@ pub fn encode(switches: &[&str]) -> String {
     format!("{PREFIX}{}", b64_encode(&z.finish().unwrap_or_default()))
 }
 
-/// None = not a share code. Only names made of letters, digits and underscores come back; anything else is dropped.
 pub fn decode(text: &str) -> Option<Vec<String>> {
     let at = text.find(PREFIX)?;
     let body: String = text[at + PREFIX.len()..].chars().take_while(|c| c.is_ascii_alphanumeric() || *c == '_' || *c == '-').take(6000).collect();

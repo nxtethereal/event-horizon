@@ -1,5 +1,4 @@
-//! Colours, fonts and the small set of widgets every page uses. One hue (218) for everything that is not a status
-//! colour, as in the earlier versions: backgrounds, borders, text and the accent are shades of it.
+//! Colours, fonts and the small set of widgets every page uses.
 use eframe::egui::{self, Color32, CornerRadius, FontFamily, FontId, Pos2, Response, Sense, Stroke, StrokeKind, Ui, Vec2};
 use std::sync::Arc;
 
@@ -30,7 +29,6 @@ pub fn ui_font(size: f32) -> FontId { FontId::new(size, FontFamily::Proportional
 pub fn semi(size: f32) -> FontId { FontId::new(size, FontFamily::Name("semi".into())) }
 pub fn mono(size: f32) -> FontId { FontId::new(size, FontFamily::Monospace) }
 
-/// Segoe UI on Windows (it ships with the OS, so nothing is bundled); Inter on the Linux test rig.
 pub fn install(ctx: &egui::Context) {
     let mut fonts = egui::FontDefinitions::default();
     let win = crate::native::windows_dir().display().to_string();
@@ -89,7 +87,6 @@ pub fn install(ctx: &egui::Context) {
 #[derive(Clone, Copy, PartialEq)]
 pub enum Kind { Primary, Plain, Quiet }
 
-/// A button. Width follows the text unless `min_w` is larger.
 pub fn button(ui: &mut Ui, text: &str, kind: Kind, enabled: bool, min_w: f32) -> Response {
     let font = if kind == Kind::Primary { semi(13.0) } else { ui_font(12.5) };
     let galley = ui.painter().layout_no_wrap(text.to_owned(), font, TEXT);
@@ -112,7 +109,6 @@ pub fn button(ui: &mut Ui, text: &str, kind: Kind, enabled: bool, min_w: f32) ->
     resp
 }
 
-/// The on/off switch on a tweak card.
 pub fn toggle(ui: &mut Ui, on: &mut bool, danger: bool, enabled: bool) -> Response {
     let (rect, mut resp) = ui.allocate_exact_size(Vec2::new(44.0, 24.0), if enabled { Sense::click() } else { Sense::hover() });
     if resp.clicked() { *on = !*on; resp.mark_changed(); }
@@ -131,7 +127,6 @@ pub fn toggle(ui: &mut Ui, on: &mut bool, danger: bool, enabled: bool) -> Respon
     resp
 }
 
-/// Small text link in the accent colour.
 pub fn link(ui: &mut Ui, text: &str) -> Response {
     let galley = ui.painter().layout_no_wrap(text.to_owned(), ui_font(11.5), ACCENT_TEXT);
     let (rect, resp) = ui.allocate_exact_size(galley.size(), Sense::click());

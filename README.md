@@ -16,14 +16,18 @@ The installer is not code-signed, so Windows may show "Windows protected your PC
 | --- | --- |
 | Home | Overview, PC check, My PC, Restore |
 | Tweaks | Performance, GPU & display, CPU & X3D, Input & latency, Network |
-| Debloat | Privacy & apps, Services, Desktop, Updates, Hardware, Advanced |
+| Debloat | Privacy & apps, Strip Windows, Services, Desktop, Updates, Hardware, Advanced |
 | Mouse | OpenMouse, Polling, Latency |
 | Tools | Games, Startup, Processes, Services, Uninstaller, Cleanup, Browsers |
 | Diagnose | Lab, BIOS |
 
 It reads the hardware first. Dual-CCD Ryzen, laptops, gaming handhelds (ROG Ally and Xbox Ally, Legion Go, MSI Claw and others) and PCs on integrated graphics each get a recommended setup that leaves out what would hurt them, and every held-back option says why.
 
-Left alone unless you opt in under Debloat > Advanced: Secure Boot, TPM, IOMMU, Exploit Protection, boot settings, anti-cheat services, the Windows Update service, the Store and Xbox services.
+Debloat > Strip Windows takes 42 parts out of Windows one by one: Xbox, Edge, built-in apps, old components, spare drivers and languages, WSL, Hyper-V and more. Nothing there is ticked for you, a part this PC uses stays and says why, and each one can be put back (Edge by installing it again from Microsoft).
+
+Remove bloat apps lets you choose which apps go, and what you tick can be saved as a setup under a name of your own.
+
+Never touched: Secure Boot, TPM, IOMMU, Exploit Protection and anti-cheat services. Left alone unless you opt in: boot settings (only left-over timer tweaks can be cleared), the Windows Update service (Debloat > Advanced), the Store and Xbox services (Debloat > Strip Windows).
 
 ## Coming from 1.x
 
@@ -38,7 +42,7 @@ cargo build --release --target x86_64-pc-windows-gnu
 python3 tools/gen_notices.py
 cp ~/.cargo/registry/src/*/webview2-com-sys-*/x64/WebView2Loader.dll dist/
 cp LICENSE dist/LICENSE.txt
-makensis -DVERSION=2.2.0 installer/eventhorizon.nsi
+makensis -DVERSION=2.3.0 installer/eventhorizon.nsi
 ```
 
 `WebView2Loader.dll` has to sit next to `EventHorizon.exe`. `panel/` holds OpenMouse's control panel as built from its source; `tools/pack_panel.py` regenerates it from an OpenMouse checkout.

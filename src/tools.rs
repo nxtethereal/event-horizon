@@ -1,4 +1,4 @@
-//! Tools > Services, Cleanup and Uninstaller. All three are lists the engine fills; the app only shows and asks.
+//! Tools > Services, Cleanup and Uninstaller.
 use crate::app::{App, Dialog, Pending};
 use crate::pages::action_card;
 use crate::theme::{self, *};
@@ -26,6 +26,7 @@ pub const CLEAN: &[(&str, &str, &str, bool, bool)] = &[
     ("browsers", "Browser caches", "Cached pages and images for Chrome, Edge, Brave, Vivaldi, Opera GX and Firefox. Cookies, logins, history and bookmarks are not touched. Close the browser first or most of it is in use.", false, false),
     ("appcache", "Discord, Steam, Spotify and Epic caches", "Their web caches and Spotify's offline song cache. Logins and settings are not touched. Close the apps first.", false, false),
     ("gpudrivers", "Old graphics driver packages", "Copies of earlier graphics drivers that Windows keeps in its driver store after an update, 1 to 2 GB each. Only packages from the maker of the driver in use now, that no device uses. After this, Device Manager can no longer roll back to those versions.", false, false),
+    ("olddrivers", "Other old driver packages", "Older copies of audio, network, chipset, USB and other drivers. One is listed only when a device in this PC runs a newer version of the very same driver, and Windows itself refuses to remove one that is still in use. Device Manager can no longer roll back to it afterwards.", false, false),
     ("recycle", "Recycle Bin", "Everything in the Recycle Bin on every drive.", false, false),
     ("emptydirs", "Empty leftover folders", "Top-level folders in Program Files, ProgramData and AppData that contain no files at all: what uninstalled programs leave behind. Windows' and Microsoft's own folders are skipped. The names are listed after a scan.", false, false),
     ("rootjunk", "Loose files in the root of C:", "Stray .log, .tmp, .old, .bak, .dmp and .etl files sitting directly in C:\\. System files like the page file are never included. The names are listed after a scan.", false, false),
@@ -43,7 +44,6 @@ fn find_box(ui: &mut Ui, text: &mut String, hint: &str) {
     inner.add(egui::TextEdit::singleline(text).hint_text(RichText::new(hint).color(FAINT)).frame(false).desired_width(196.0).font(ui_font(12.5)));
 }
 
-/// A list row: name, a line under it, something right-aligned, and optionally a button. Returns true when pressed.
 fn list_row(ui: &mut Ui, id: Id, name: &str, sub: &str, right: &str, button: Option<(&str, bool)>, note: &str) -> bool {
     let (rect, _) = ui.allocate_exact_size(Vec2::new(ui.available_width(), 52.0), Sense::hover());
     let mut pressed = false;
@@ -63,7 +63,6 @@ fn list_row(ui: &mut Ui, id: Id, name: &str, sub: &str, right: &str, button: Opt
                 pressed = theme::button(&mut child, label, Btn::Plain, enabled, 116.0).clicked();
             }
             None => {
-                // no switch for this one: the reason sits where the button would be, the size above it
                 p.text(Pos2::new(rect.right() - 16.0, rect.top() + 17.0), Align2::RIGHT_CENTER, right, ui_font(12.5), ACCENT_TEXT);
                 p.text(Pos2::new(rect.right() - 16.0, rect.top() + if right.is_empty() { 26.0 } else { 36.0 }), Align2::RIGHT_CENTER, note, ui_font(11.0), FAINT);
             }
@@ -78,7 +77,6 @@ impl App {
         self.dialog = Some(Dialog::Confirm { title: title.into(), text: text.into(), yes: yes.into(), no: "Cancel".into(), danger, then: Pending::Engine(mode.into(), args.into()) });
     }
 
-    // ---------------------------------------------------------------- Tools > Services
 
     pub fn services_page(&mut self, ui: &mut Ui) {
         let ctx = ui.ctx().clone();
@@ -88,10 +86,8 @@ impl App {
             let free = !app.busy();
             let rows: Vec<Vec<String>> = app.rows("SVC").iter().filter(|f| f.len() >= 6).cloned().collect();
             let running = |f: &Vec<String>| f[3] == "1";
-            // switched off, but Windows keeps it alive until the next restart
             let pending = |f: &Vec<String>| f.get(6).map(|p| p == "1").unwrap_or(false);
             let off_here = |f: &Vec<String>| f[4] == "1" && (f[3] != "1" || pending(f));
-            // what this PC uses it for right now ("a virtual machine or WSL is installed"); empty = nothing found
             let in_use = |f: &Vec<String>| f.get(7).map(|s| s.trim().to_owned()).unwrap_or_default();
             let safe: Vec<&Vec<String>> = rows.iter().filter(|f| f[2] == "safe" && running(f) && !pending(f)).collect();
             let opt: Vec<&Vec<String>> = rows.iter().filter(|f| f[2] == "opt" && running(f) && !pending(f) && in_use(f).is_empty()).collect();
@@ -144,7 +140,6 @@ impl App {
         });
     }
 
-    // ---------------------------------------------------------------- Tools > Cleanup
 
     pub fn cleanup_page(&mut self, ui: &mut Ui) {
         let ctx = ui.ctx().clone();
@@ -203,7 +198,6 @@ impl App {
         });
     }
 
-    /// How full each fixed drive is, with the bar turning amber under 15% free and red under 7%.
     fn drive_bars(&mut self, ui: &mut Ui) {
         if self.drives_read.map(|t| t.elapsed().as_secs() >= 5).unwrap_or(true) {
             self.drives_read = Some(std::time::Instant::now());
@@ -228,7 +222,6 @@ impl App {
         });
     }
 
-    // ---------------------------------------------------------------- Tools > Uninstaller
 
     pub fn uninstaller_page(&mut self, ui: &mut Ui) {
         let ctx = ui.ctx().clone();
@@ -279,7 +272,6 @@ impl App {
         });
     }
 
-    /// What follows an uninstall: look for leftovers, ask, quarantine, list again.
     pub fn tools_finished(&mut self, ctx: &egui::Context, mode: &str) -> bool {
         match mode {
             "Startup tasks" => self.startup_tasks_arrived(),
@@ -323,7 +315,6 @@ impl App {
         true
     }
 
-    /// The leftovers dialog was answered: quarantine what was ticked, or leave everything.
     pub fn leftovers_answer(&mut self, ctx: &egui::Context, picked: Vec<String>) {
         if picked.is_empty() {
             self.sticky = Some(format!("{} is uninstalled. Its leftovers were left where they are.", self.app_done_name));

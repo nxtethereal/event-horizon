@@ -1,5 +1,4 @@
 //! Per-game Windows settings: the same two values the Settings app and the exe's Properties dialog write.
-//! HKCU only, one value per exe, nothing global, nothing anti-cheat reads. Not Image File Execution Options.
 use crate::reg::{self, Hive};
 use crate::sys;
 use std::path::{Path, PathBuf};
@@ -11,7 +10,6 @@ const GPU_KEY: &str = "Software\\Microsoft\\DirectX\\UserGpuPreferences";
 const LAYERS_KEY: &str = "Software\\Microsoft\\Windows NT\\CurrentVersion\\AppCompatFlags\\Layers";
 const FSO_FLAG: &str = "DISABLEDXMAXIMIZEDWINDOWEDMODE";
 
-/// display name, Steam folder under steamapps\common, exe names to look for inside it
 const STEAM: &[(&str, &str, &str)] = &[
     ("Counter-Strike 2", "Counter-Strike Global Offensive", "cs2.exe"),
     ("Apex Legends", "Apex Legends", "r5apex_dx12.exe;r5apex.exe"),
@@ -38,7 +36,7 @@ pub fn read() -> Vec<Game> {
             if exe.trim().is_empty() || list.iter().any(|g| g.exe.eq_ignore_ascii_case(exe)) { return; }
             list.push(Game { name: name.to_owned(), exe: exe.to_owned(), source, manual, high_gpu: false, no_fso: false });
         };
-        if cfg!(not(windows)) {   // the test rig
+        if cfg!(not(windows)) {
             add("VALORANT", "C:\\Riot Games\\VALORANT\\live\\ShooterGame\\Binaries\\Win64\\VALORANT-Win64-Shipping.exe", "Riot", false);
             add("Counter-Strike 2", "D:\\SteamLibrary\\steamapps\\common\\Counter-Strike Global Offensive\\game\\bin\\win64\\cs2.exe", "Steam", false);
             add("KovaaK's", "D:\\SteamLibrary\\steamapps\\common\\FPSAimTrainer\\FPSAimTrainer\\Binaries\\Win64\\FPSAimTrainer-Win64-Shipping.exe", "Steam", false);
@@ -46,7 +44,6 @@ pub fn read() -> Vec<Game> {
         } else {
             find_riot(&mut add); find_steam(&mut add); find_epic(&mut add); find_others(&mut add);
         }
-        // anything already carrying one of our two settings, wherever it is installed
         for n in reg::value_names(Hive::User, GPU_KEY) { if is_exe(&n) && token(reg::get_str(Hive::User, GPU_KEY, &n).as_deref(), "GpuPreference").as_deref() == Some("2") { add(&stem(&n), &n, "Set earlier", false); } }
         for n in reg::value_names(Hive::User, LAYERS_KEY) { if is_exe(&n) && has_flag(reg::get_str(Hive::User, LAYERS_KEY, &n).as_deref(), FSO_FLAG) { add(&stem(&n), &n, "Set earlier", false); } }
         for m in read_manual() { add(&stem(&m), &m, "Added by you", true); }
@@ -62,9 +59,7 @@ pub fn refresh(g: &mut Game) {
     g.no_fso = has_flag(reg::get_str(Hive::User, LAYERS_KEY, &g.exe).as_deref(), FSO_FLAG);
 }
 
-// ---------------------------------------------------------------- the two switches
 
-/// "GpuPreference=2;" = high performance GPU. Other tokens in the value (Windows keeps per-app VRR / Auto HDR there) are preserved.
 pub fn set_gpu(g: &mut Game, on: bool) -> Result<(), String> {
     let v = with_token(reg::get_str(Hive::User, GPU_KEY, &g.exe).as_deref(), "GpuPreference", if on { Some("2") } else { None });
     if v.is_empty() { reg::delete(Hive::User, GPU_KEY, &g.exe)?; } else { reg::set_str(Hive::User, GPU_KEY, &g.exe, &v)?; }
@@ -72,7 +67,6 @@ pub fn set_gpu(g: &mut Game, on: bool) -> Result<(), String> {
     Ok(())
 }
 
-/// "~ DISABLEDXMAXIMIZEDWINDOWEDMODE" = the "Disable fullscreen optimizations" tick box. Other compatibility flags are preserved.
 pub fn set_fso(g: &mut Game, on: bool) -> Result<(), String> {
     let v = with_flag(reg::get_str(Hive::User, LAYERS_KEY, &g.exe).as_deref(), FSO_FLAG, on);
     if v.is_empty() { reg::delete(Hive::User, LAYERS_KEY, &g.exe)?; } else { reg::set_str(Hive::User, LAYERS_KEY, &g.exe, &v)?; }
@@ -101,7 +95,6 @@ pub fn with_flag(value: Option<&str>, flag: &str, on: bool) -> String {
     if p.is_empty() { String::new() } else { format!("~ {}", p.join(" ")) }
 }
 
-// ---------------------------------------------------------------- your own additions
 
 pub fn read_manual() -> Vec<String> {
     let mut out: Vec<String> = Vec::new();
@@ -114,7 +107,6 @@ fn write_manual(list: &[String]) { let _ = std::fs::create_dir_all(sys::data_dir
 pub fn add_manual(exe: &str) { let mut l = read_manual(); if !l.iter().any(|o| o.eq_ignore_ascii_case(exe)) { l.push(exe.to_owned()); write_manual(&l); } }
 pub fn remove_manual(exe: &str) { let l: Vec<String> = read_manual().into_iter().filter(|o| !o.eq_ignore_ascii_case(exe)).collect(); write_manual(&l); }
 
-// ---------------------------------------------------------------- finding installed games
 
 type Add<'a> = dyn FnMut(&str, &str, &'static str, bool) + 'a;
 fn reg_any(key: &str, name: &str) -> Option<String> { reg::get_str(Hive::User, key, name).or_else(|| reg::get_str(Hive::Machine, key, name)).filter(|s| !s.is_empty()) }
@@ -130,7 +122,6 @@ fn find_riot(add: &mut Add) {
     for r in roots { let exe = r.join(rel); if exe.is_file() { add("VALORANT", &show(&exe), "Riot", false); return; } }
 }
 
-/// Every "path" "..." pair in Steam's libraryfolders.vdf.
 pub fn vdf_paths(text: &str) -> Vec<String> {
     let mut out = Vec::new();
     let mut rest = text;
@@ -167,7 +158,6 @@ fn find_epic(add: &mut Add) {
         let s = |k: &str| j.get(k).and_then(|v| v.as_str()).unwrap_or("").to_owned();
         let (loc, name, launch) = (s("InstallLocation"), s("DisplayName"), s("LaunchExecutable"));
         if loc.is_empty() || !Path::new(&loc).is_dir() { continue; }
-        // Unreal games launch through a small stub; the settings have to sit on the real game exe
         let mut exe = find_file(Path::new(&loc), &|n| n.to_lowercase().ends_with("-win64-shipping.exe"), 6);
         if exe.is_none() && !launch.is_empty() { let p = Path::new(&loc).join(launch.replace('/', "\\")); if p.is_file() { exe = Some(p); } }
         if let Some(exe) = exe { let e = show(&exe); add(if name.is_empty() { stem(&e) } else { name }.as_str(), &e, "Epic", false); }

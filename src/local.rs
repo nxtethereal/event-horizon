@@ -9,7 +9,6 @@ use eframe::egui::{self, Align2, CursorIcon, Id, Pos2, Rect, RichText, Sense, St
 fn blurb(ui: &mut Ui, text: &str) { ui.add(egui::Label::new(RichText::new(text).font(ui_font(12.5)).color(MUTED)).wrap()); ui.add_space(10.0); }
 fn note(ui: &mut Ui, text: &str) { ui.add(egui::Label::new(RichText::new(text).font(ui_font(12.0)).color(MUTED)).wrap()); ui.add_space(6.0); }
 
-/// Title, a small source tag after it, one clipped line underneath. Returns where the tag ended.
 fn card_text(ui: &Ui, rect: Rect, right: f32, title: &str, source: &str, line: &str, dim: bool) -> f32 {
     let p = ui.painter().with_clip_rect(Rect::from_min_max(rect.min, Pos2::new(right, rect.bottom())));
     let t = p.text(Pos2::new(rect.left() + 18.0, rect.top() + 21.0), Align2::LEFT_CENTER, title, semi(13.5), if dim { MUTED } else { TEXT });
@@ -19,17 +18,15 @@ fn card_text(ui: &Ui, rect: Rect, right: f32, title: &str, source: &str, line: &
 }
 
 impl App {
-    // ---------------------------------------------------------------- Tools > Startup
 
     pub fn startup_reload(&mut self, ctx: &egui::Context) {
         self.startup = startup::read();
-        startup::mark_known(&self.startup);   // looked at now: the NEW marks stay for this session
+        startup::mark_known(&self.startup);
         self.startup_read = true;
         self.startup_tasks_due = true;
         let _ = ctx;
     }
 
-    /// The engine has listed the scheduled tasks that start at sign-in: they join the list.
     pub fn startup_tasks_arrived(&mut self) {
         let tasks: Vec<startup::Entry> = self.rows("STASK").iter().filter_map(|f| startup::from_task(f)).collect();
         self.startup.retain(|e| e.task.is_empty());
@@ -42,7 +39,6 @@ impl App {
     pub fn startup_page(&mut self, ui: &mut Ui) {
         let ctx = ui.ctx().clone();
         if !self.startup_read { self.startup_reload(&ctx); }
-        // programs that start from a scheduled task come from the engine: asked for once it is free
         if self.startup_tasks_due && !self.busy() { self.startup_tasks_due = false; self.run_engine(&ctx, "Startup tasks", "-StartupTasks", true, true); }
         self.page_scroll(ui, "startup", |app, ui| {
             blurb(ui, "Every program here launches when you sign in and keeps running: each one is processes and RAM before you have opened a game. Switch off what you do not need (launchers, updaters, RGB and peripheral tools you only open now and then). It is the same switch Task Manager uses: nothing is uninstalled, the change is instant, and switching it back on undoes it. It takes effect the next time you sign in.");
@@ -67,7 +63,6 @@ impl App {
                     let tr = Rect::from_center_size(Pos2::new(rect.right() - 18.0 - 22.0, rect.center().y), Vec2::new(44.0, 24.0));
                     let mut child = ui.new_child(UiBuilder::new().max_rect(tr).id_salt(("su", i)));
                     let mut v = e.enabled;
-                    // a task goes through the engine, so its switch waits for the engine to be free
                     if e.off_limits() { ui.painter().text(Pos2::new(rect.right() - 18.0, rect.center().y), Align2::RIGHT_CENTER, "anti-cheat", ui_font(11.0), FAINT); }
                     else if theme::toggle(&mut child, &mut v, false, free || e.task.is_empty()).changed() { flip = Some(i); }
                 }
@@ -95,7 +90,6 @@ impl App {
         });
     }
 
-    // ---------------------------------------------------------------- Tools > Games
 
     pub fn games_page(&mut self, ui: &mut Ui) {
         if !self.games_read { self.games = games::read(); self.games_read = true; }
@@ -129,7 +123,6 @@ impl App {
                     p.rect_stroke(rect, 10.0, Stroke::new(1.0_f32, BORDER), StrokeKind::Inside);
                     let text_right = rect.right() - 290.0;
                     let tag_end = card_text(ui, rect, text_right, &g.name, g.source, "", false);
-                    // the path opens its folder
                     let pg = p.layout_no_wrap(g.exe.clone(), ui_font(11.5), MUTED);
                     let pr = Rect::from_min_size(Pos2::new(rect.left() + 18.0, rect.top() + 40.0), Vec2::new(pg.size().x.min(text_right - rect.left() - 18.0), pg.size().y));
                     let presp = ui.interact(pr, Id::new(("gpath", i)), Sense::click()).on_hover_cursor(CursorIcon::PointingHand).on_hover_text("Show in File Explorer");

@@ -6,7 +6,6 @@ use crate::theme::{self, Kind as Btn, *};
 use crate::tools::CLEAN;
 use eframe::egui::{Align2, CursorIcon, Pos2, RichText, Sense, Stroke, StrokeKind, Ui, Vec2};
 
-/// Things that are not a tweak switch: (name, what it is, other words people use, the tab it is on).
 const PLACES: &[(&str, &str, &str, &str)] = &[
     ("Undo a run", "Take back the last run or any earlier one, and see what each changed.", "restore revert roll back journal history", "Restore"),
     ("Restore point", "Create a Windows restore point, or open System Restore.", "backup system restore", "Restore"),
@@ -25,6 +24,9 @@ const PLACES: &[(&str, &str, &str, &str)] = &[
     ("Processes", "Where the process count comes from, and closing a program.", "task manager ram count", "Processes"),
     ("Match mode", "Close programs and stop services until the next restart.", "game boost session tournament", "Processes"),
     ("Services", "Every running service, what it is for, and a switch for the ones that can go.", "background service disable bluetooth printer", "Services"),
+    ("Strip Windows", "Take Xbox, Edge, built-in apps, old components and drivers out of Windows, one by one.", "remove debloat lighter msedge microsoft edge xbox gaming services store features capabilities uninstall", "Strip Windows"),
+    ("Choose which apps go", "Which of the preinstalled apps Remove bloat apps uninstalls, and which stay.", "camera clock sticky notes keep bloat weather media player", "Privacy & apps"),
+    ("My setups", "Save what is ticked under a name and load it back. Profile, at the bottom left.", "profile preset save load backup", "Overview"),
     ("Uninstaller", "Uninstall a program and remove what it leaves behind.", "remove app revo leftovers quarantine", "Uninstaller"),
     ("Cleanup", "Temporary files, caches, crash dumps and old Windows folders.", "storage space disk junk full", "Cleanup"),
     ("Biggest files", "The 30 largest files on the Windows drive.", "storage space disk full large", "Cleanup"),
@@ -35,7 +37,6 @@ pub struct Hit { pub title: &'static str, pub what: String, pub tab: &'static st
 
 fn first_line(s: &str) -> String { let l = s.split('\n').next().unwrap_or(""); l.to_owned() }
 
-/// Every word has to be in there somewhere.
 pub fn matches(hay: &str, needle: &str) -> bool { let h = hay.to_lowercase(); needle.to_lowercase().split_whitespace().all(|w| h.contains(w)) }
 
 pub fn tools(q: &str) -> Vec<Hit> {

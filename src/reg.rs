@@ -1,17 +1,13 @@
 //! Registry values, read and written the plain way: the two hives the app's own pages use (Startup, Games).
-//! Everything the tweak engine changes goes through the engine and its undo journal, not through here.
-//! On the test rig there is no registry, so a small in-memory stand-in with a few made-up entries takes its place.
 
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
 pub enum Hive { User, Machine }
 
 pub fn value_names(h: Hive, key: &str) -> Vec<String> { imp::value_names(h, key) }
-/// A text value, exactly as stored (environment variables are not expanded).
 pub fn get_str(h: Hive, key: &str, name: &str) -> Option<String> { imp::get_str(h, key, name) }
 pub fn get_bin(h: Hive, key: &str, name: &str) -> Option<Vec<u8>> { imp::get_bin(h, key, name) }
 pub fn set_str(h: Hive, key: &str, name: &str, value: &str) -> Result<(), String> { imp::set_str(h, key, name, value) }
 pub fn set_bin(h: Hive, key: &str, name: &str, value: &[u8]) -> Result<(), String> { imp::set_bin(h, key, name, value) }
-/// Removing a value that is not there counts as done.
 pub fn delete(h: Hive, key: &str, name: &str) -> Result<(), String> { imp::delete(h, key, name) }
 
 #[cfg(windows)]
@@ -28,7 +24,6 @@ mod imp {
     struct Key(HKEY);
     impl Drop for Key { fn drop(&mut self) { unsafe { RegCloseKey(self.0); } } }
 
-    /// write: with the right to set values. create: make the key if it is not there (only ever together with write).
     fn open_as(h: Hive, key: &str, write: bool, create: bool) -> Result<Key, u32> {
         unsafe {
             let mut k: HKEY = null_mut();

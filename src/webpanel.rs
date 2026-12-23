@@ -1,5 +1,4 @@
 //! The OpenMouse panel shown inside the app's own window: a WebView2 view placed over the page area.
-//! Windows only. Elsewhere (the Linux test rig) there is nothing to embed and the panel opens in a browser.
 use eframe::egui;
 
 #[cfg(windows)]
@@ -26,7 +25,6 @@ impl WebPanel {
             .map_err(|e| e.to_string())?;
         Ok(Self { view, _ctx: ctx, last: None, visible: true })
     }
-    /// Keeps the view over `rect` (in egui points) and shows or hides it.
     pub fn place(&mut self, rect: egui::Rect, scale: f32, visible: bool) {
         let b = to_tuple(rect, scale);
         if self.last != Some(b) { let _ = self.view.set_bounds(to_bounds(rect, scale)); self.last = Some(b); }
@@ -57,7 +55,6 @@ impl WebPanel {
     pub fn reload(&self, _url: &str) {}
 }
 
-/// The window's own handle, for the few Windows calls that want an owner (file dialogs, rounded corners). 0 elsewhere.
 #[cfg(windows)]
 pub fn hwnd_of(frame: &eframe::Frame) -> isize {
     use wry::raw_window_handle::{HasWindowHandle, RawWindowHandle};

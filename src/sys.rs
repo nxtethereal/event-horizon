@@ -1,8 +1,8 @@
-//! What the app reads about this PC by itself (no WMI, no helper process). The engine fills in the rest on a scan.
+//! What the app reads about this PC by itself (no WMI, no helper process).
 use std::path::PathBuf;
 
 pub fn data_dir() -> PathBuf {
-    #[cfg(not(windows))]   // the test rig only: on a real PC this folder is not up to a variable any program can set
+    #[cfg(not(windows))]
     if let Ok(d) = std::env::var("EVENTHORIZON_DATA") { return PathBuf::from(d); }
     #[cfg(windows)]
     { crate::native::program_data().join("EventHorizon") }
@@ -21,7 +21,6 @@ pub fn short_cpu(name: &str) -> String {
     for cut in [" CPU @", " @ ", "-Core Processor", " Processor"] {
         if let Some(i) = s.find(cut) { s.truncate(i); }
     }
-    // "... 8" left over from "8-Core Processor"
     let t = s.trim_end();
     let t = t.strip_suffix(|c: char| c.is_ascii_digit()).map(|x| x.trim_end_matches(|c: char| c.is_ascii_digit())).filter(|x| x.ends_with(' ')).unwrap_or(t);
     t.trim().to_owned()
@@ -41,7 +40,6 @@ pub fn windows_name() -> String {
 pub fn utc_now_iso() -> String {
     let secs = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0) as i64;
     let (days, rem) = (secs.div_euclid(86400), secs.rem_euclid(86400));
-    // civil date from days since 1970-01-01
     let z = days + 719468;
     let era = z.div_euclid(146097);
     let doe = z.rem_euclid(146097);
@@ -60,7 +58,6 @@ pub fn write_whole(path: &std::path::Path, text: &str) -> std::io::Result<()> {
     std::fs::rename(&tmp, path).or_else(|_| { let _ = std::fs::remove_file(&tmp); std::fs::write(path, text) })
 }
 
-/// Civil date for a count of days since 1970-01-01.
 pub fn civil_from_days(days: i64) -> (i64, u32, u32) {
     let z = days + 719468;
     let era = z.div_euclid(146097);
@@ -74,18 +71,15 @@ pub fn civil_from_days(days: i64) -> (i64, u32, u32) {
 
 pub const MONTHS: [&str; 12] = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 
-/// Now as the count of 100 ns ticks since year 1, the stamp the earlier versions wrote into their files.
 pub fn dotnet_ticks_now() -> u64 {
     let d = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap_or_default();
     (d.as_secs() + 62_135_596_800) * 10_000_000 + (d.subsec_nanos() / 100) as u64
 }
-/// "17 Dec" for such a stamp.
 pub fn ticks_day(ticks: u64) -> String {
     let (_, m, d) = civil_from_days((ticks / 864_000_000_000) as i64 - 719_162);
     format!("{d} {}", MONTHS[(m as usize).clamp(1, 12) - 1])
 }
 
-/// Starts a Windows program (Explorer on a folder, the restore wizard). On the test rig it only notes what was asked.
 pub fn launch(program: &str, args: &[&str]) {
     #[cfg(windows)]
     { let _ = std::process::Command::new(program).args(args).spawn(); }
@@ -107,22 +101,18 @@ pub fn show_in_folder(path: &str) {
 pub fn refresh_hz() -> u32 {
     if let Ok(v) = std::env::var("EVENTHORIZON_FAKE_DISPLAY") { if let Some(hz) = v.split('@').nth(1).and_then(|h| h.split('/').next()).and_then(|h| h.parse::<u32>().ok()) { return hz; } }
     let hz = imp::refresh_hz();
-    // Windows reports 59, 119, 143, 239, 359...: the fractional rates rounded down
     for std in [60, 75, 100, 120, 144, 165, 170, 180, 200, 240, 280, 300, 360, 390, 480, 500, 540, 600] { if hz + 1 == std { return std; } }
     hz
 }
 
-/// (total GB rounded, percent in use)
 pub fn ram() -> (u32, u32) { imp::ram() }
 
-/// "26200.7462": the build and the update level, which goes up with every monthly update.
 pub fn windows_build() -> String {
     if let Ok(v) = std::env::var("EVENTHORIZON_FAKE_SEEN") { return v.split(',').next().unwrap_or("").to_owned(); }
     let k = "SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion";
     match (imp::reg_string(k, "CurrentBuild"), imp::reg_dword(k, "UBR")) { (Some(b), Some(u)) => format!("{b}.{u}"), _ => String::new() }
 }
 
-/// The driver version of the graphics card in use, the way its maker writes it ("591.44"); empty when unknown.
 pub fn gpu_driver() -> String {
     if let Ok(v) = std::env::var("EVENTHORIZON_FAKE_SEEN") { return v.split(',').nth(1).unwrap_or("").to_owned(); }
     let ids = imp::present_adapters();
@@ -140,8 +130,9 @@ pub fn nvidia_version(windows: &str) -> String {
     format!("{}.{}", &d[..3], &d[3..])
 }
 
-/// "nvidia", "amd", "intel" or "unknown", from the graphics cards that are in the PC now. The driver keys in the registry
-/// outlive the card they were made for, so after a swap from one maker to the other they name both: only a fallback.
+/// "nvidia", "amd", "intel" or "unknown", from the graphics cards that are in the PC now. The driver keys in the
+/// registry outlive the card they were made for, so after a swap from one maker to the other they name both: only a
+/// fallback.
 pub fn gpu_vendor() -> &'static str {
     if let Ok(v) = std::env::var("EVENTHORIZON_FAKE_GPU") { return match v.as_str() { "amd" => "amd", "intel" => "intel", _ => "nvidia" }; }
     let present = imp::present_adapters();
@@ -179,7 +170,6 @@ mod imp {
         fn CM_Get_Device_ID_List_SizeW(len: *mut u32, filter: *const u16, flags: u32) -> u32;
         fn CM_Get_Device_ID_ListW(filter: *const u16, buffer: *mut u16, len: u32, flags: u32) -> u32;
     }
-    /// Device ids ("PCI\\VEN_10DE&DEV_2206...") of the display adapters Windows has running or ready right now.
     pub fn present_adapters() -> Vec<String> {
         let class = wide("{4d36e968-e325-11ce-bfc1-08002be10318}");
         let flags = 0x0000_0200 | 0x0000_0100;   // CM_GETIDLIST_FILTER_CLASS | CM_GETIDLIST_FILTER_PRESENT

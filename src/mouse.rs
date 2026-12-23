@@ -10,12 +10,10 @@ use std::sync::mpsc::{channel, Receiver};
 #[derive(Clone, Default)]
 pub struct PollStats { pub reports: usize, pub rate: f64, pub nominal: f64, pub median_ms: f64, pub p99_ms: f64, pub late: usize, pub moving_secs: f64, pub coarse: bool, pub verdict: String }
 
-/// Kept apart from the capture so it can be checked with made-up time stamps. `ticks` are seconds.
 pub fn analyse(ticks: &[f64]) -> PollStats {
     let mut s = PollStats { reports: ticks.len(), ..Default::default() };
     if ticks.len() < 200 { s.verdict = "Not enough movement. Keep the mouse moving in circles for the whole test.".into(); return s; }
     let gaps: Vec<f64> = ticks.windows(2).map(|w| (w[1] - w[0]) * 1000.0).collect();
-    // a gap over 20 ms is the hand stopping, not a late report
     let moving: Vec<f64> = gaps.iter().copied().filter(|g| *g <= 20.0).collect();
     if moving.len() < 150 { s.verdict = "Not enough continuous movement.".into(); return s; }
     let total: f64 = moving.iter().sum();
@@ -25,7 +23,6 @@ pub fn analyse(ticks: &[f64]) -> PollStats {
     sorted.sort_by(|a, b| a.partial_cmp(b).unwrap());
     s.median_ms = sorted[sorted.len() / 2];
     s.p99_ms = sorted[(sorted.len() as f64 * 0.99) as usize];
-    // the nominal rate is the standard one nearest the average
     let mut best = f64::MAX;
     for r in [125.0, 250.0, 500.0, 1000.0, 2000.0, 4000.0, 8000.0] { let d = (s.rate / r).ln().abs(); if d < best { best = d; s.nominal = r; } }
     s.coarse = s.nominal > 2000.0;
@@ -38,7 +35,6 @@ pub fn analyse(ticks: &[f64]) -> PollStats {
     s
 }
 
-/// Counts raw mouse reports for `secs` seconds on a thread of its own and sends back the time stamps.
 pub fn capture(ctx: &egui::Context, secs: f32) -> Receiver<Result<Vec<f64>, String>> {
     let (tx, rx) = channel();
     let ctx = ctx.clone();
@@ -55,7 +51,6 @@ mod raw {
 
     pub fn capture(secs: f32) -> Result<Vec<f64>, String> {
         unsafe {
-            // a message-only window: raw input needs somewhere to be delivered, and this keeps it off the app's own window
             let class: Vec<u16> = "Static\0".encode_utf16().collect();
             let hwnd = CreateWindowExW(0, class.as_ptr(), null(), 0, 0, 0, 0, 0, HWND_MESSAGE, null_mut(), null_mut(), null());
             if hwnd.is_null() { return Err("Windows would not create the listening window.".into()); }
@@ -88,7 +83,6 @@ mod raw {
 
 #[cfg(not(windows))]
 mod raw {
-    /// The test rig has no raw input: a made-up 1000 Hz stream with two late reports, so the page can be exercised.
     pub fn capture(secs: f32) -> Result<Vec<f64>, String> {
         std::thread::sleep(std::time::Duration::from_secs_f32(secs.min(1.5)));
         if std::env::var("EVENTHORIZON_FAKE_POLL").is_err() { return Err("Raw mouse input is only available on Windows.".into()); }
@@ -100,7 +94,6 @@ mod raw {
 
 pub struct BudgetRow { pub stage: &'static str, pub ms: f64, pub known: bool, pub detail: String }
 
-/// Averages from the standard model of the input-to-photon chain. Not a measurement.
 pub fn budget(polling: f64, fps: f64, refresh: f64) -> Vec<BudgetRow> {
     let frame = if fps > 0.0 { 1000.0 / fps } else { 0.0 };
     let scan = if refresh > 0.0 { 1000.0 / refresh } else { 0.0 };
@@ -117,7 +110,6 @@ const FPS: [f64; 7] = [144.0, 240.0, 360.0, 400.0, 500.0, 600.0, 800.0];
 const RATES: [f64; 5] = [500.0, 1000.0, 2000.0, 4000.0, 8000.0];
 
 impl App {
-    // ---------------------------------------------------------------- Mouse > OpenMouse
 
     pub fn mouse_start(&mut self) {
         match omlink::start(panel::ASSETS) {
@@ -149,7 +141,6 @@ impl App {
             });
             return;
         }
-        // running: a slim strip, and the panel fills the rest
         let p = ui.painter().clone();
         let strip = Rect::from_min_size(area.min, Vec2::new(area.width(), 44.0));
         p.rect_filled(strip, 0.0, WINDOW);
@@ -164,7 +155,6 @@ impl App {
         let body = Rect::from_min_max(Pos2::new(area.left(), strip.bottom()), area.max);
         self.web_rect = Some(body);
         if self.web.is_none() {
-            // not embedded (yet, or not possible here): say where the panel is
             p.rect_filled(body, 0.0, WINDOW);
             let c = body.center();
             let msg = if self.web_err.is_empty() { "Opening the panel...".to_owned() } else { format!("The panel could not be shown inside the window ({}).", self.web_err) };
@@ -175,13 +165,11 @@ impl App {
         }
     }
 
-    /// Creates, moves and hides the embedded panel. Called once per frame, after the page has been laid out.
     pub fn sync_web(&mut self, ctx: &egui::Context, frame: &eframe::Frame) {
         let here = self.tab().kind == crate::catalog::Kind::OpenMouse;
         if self.mouse_on && !here { self.mouse_stop(); self.status = "OpenMouse closed: the link to the mouse only runs while its tab is open.".into(); return; }
         if !self.mouse_on { return; }
         let scale = ctx.pixels_per_point();
-        // the page was not drawn this frame (search results are showing instead): nothing to sit over
         let Some(rect) = self.web_rect.take() else { if let Some(w) = &mut self.web { w.show(false); } return };
         // a native view sits above everything egui draws, so it steps aside for dialogs, open menus and the opening
         let visible = self.dialog.is_none() && !self.intro && !ctx.memory(|m| m.any_popup_open());
@@ -194,11 +182,9 @@ impl App {
         if let Some(w) = &mut self.web { w.place(rect, scale, visible); }
     }
 
-    // ---------------------------------------------------------------- Mouse > Polling
 
     pub fn polling_page(&mut self, ui: &mut Ui) {
         let ctx = ui.ctx().clone();
-        // a finished capture?
         if let Some(rx) = &self.poll_rx {
             if let Ok(result) = rx.try_recv() {
                 self.poll_rx = None;
@@ -229,7 +215,6 @@ impl App {
         });
     }
 
-    // ---------------------------------------------------------------- Mouse > Latency
 
     pub fn latency_page(&mut self, ui: &mut Ui) {
         self.page_scroll(ui, "latency", |app, ui| {
@@ -266,7 +251,6 @@ impl App {
                 let value = if r.known { format!("{:.2} ms", r.ms) } else { "not known".to_owned() };
                 p.text(Pos2::new(rect.right() - 16.0, rect.center().y), Align2::RIGHT_CENTER, value, semi(13.0), if r.known { ACCENT_TEXT } else { FAINT });
                 if r.known {
-                    // a bar for its share, so the biggest part is obvious
                     let track = Rect::from_min_size(Pos2::new(rect.right() - 330.0, rect.center().y - 2.0), Vec2::new(210.0, 4.0));
                     p.rect_filled(track, 2.0, BORDER);
                     p.rect_filled(Rect::from_min_size(track.min, Vec2::new(210.0 * (r.ms / longest) as f32, 4.0)), 2.0, ACCENT);

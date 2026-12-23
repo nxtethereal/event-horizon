@@ -1,4 +1,4 @@
-Event Horizon 2.2 - by EtherealAim (@EtherealAim)
+Event Horizon 2.3 - by EtherealAim (@EtherealAim)
 ===================================================
 Windows 11 debloat and latency tuning. Anti-cheat safe by default.
 
@@ -27,12 +27,28 @@ Sections
 - Home:     Overview, PC check, My PC, Restore.
 - Tweaks:   Performance, GPU & display, CPU & X3D, Input & latency,
             Network.
-- Debloat:  Privacy & apps, Services, Desktop, Updates, Hardware,
-            Advanced.
+- Debloat:  Privacy & apps, Strip Windows, Services, Desktop, Updates,
+            Hardware, Advanced.
 - Mouse:    OpenMouse, Polling, Latency.
 - Tools:    Games, Startup, Processes, Services, Uninstaller, Cleanup,
             Browsers.
 - Diagnose: Lab, BIOS.
+
+Strip Windows
+- Debloat > Strip Windows takes parts out of Windows itself, one by one: Xbox,
+  Edge, built-in apps, old components, drivers for hardware you don't have,
+  WSL, Hyper-V and more. Nothing there is ticked for you, and each card says
+  what you lose.
+- A part this PC uses stays, and the card says why.
+- "Put back" on a card, or undoing the run, brings a part back. Windows
+  downloads it again. Edge is the exception: reinstall it from Microsoft.
+- Profile > Lightest Windows ticks every part that is not held back.
+  Photos and Snipping Tool are among them, so read the list first.
+
+Keep what you use
+- "Choose apps" on Remove bloat apps (Debloat > Privacy & apps): untick the
+  apps you want to keep, the Camera or Clock for example.
+- Profile > My setups saves what is ticked under a name and loads it back.
 
 Handhelds, laptops and integrated graphics
 - Recognised handhelds: ROG Ally and Xbox Ally, Legion Go, MSI Claw, Steam Deck
@@ -67,20 +83,21 @@ Undo
   undo a run. Every run that changed something is listed with its date and
   what it changed, and each one can be undone on its own. A restore point
   is requested before an Apply.
-- Removed apps and optional features are not reinstalled by an undo.
+- What Strip Windows removed is downloaded again by an undo. Apps from the
+  bloat list are not.
 - Uninstalling Event Horizon does not undo tweaks. Use Restore first.
 
 Never touched
-- Secure Boot, TPM, IOMMU, Exploit Protection, boot settings, anti-cheat
-  services, the Windows Update service, the Store and Xbox services.
-  Options that go near any of these are opt-in under Debloat > Advanced
-  and say what they cost.
+- Secure Boot, TPM, IOMMU, Exploit Protection, anti-cheat services.
+- Left alone unless you opt in: boot settings (only left-over timer tweaks
+  can be cleared), the Windows Update service (Debloat > Advanced), the Store
+  and Xbox services (Debloat > Strip Windows).
 - The BIOS page reads and suggests. It does not write BIOS settings.
 
 Shortcuts
 - Ctrl+F search tweaks and tools    Esc clear search
 - F5 scan again    Ctrl+Enter apply
-- Ctrl+1 to Ctrl+6 sections    Ctrl+Tab next tab
+- Ctrl+1 to Ctrl+6 sections    Ctrl+Tab next tab    F1 this list
 
 Unattended
 - EventHorizon.exe --apply my-profile.ehp

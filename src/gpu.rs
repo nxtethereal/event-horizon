@@ -1,4 +1,5 @@
-//! Tweaks > GPU: the two cards that act straight away, the display's refresh rate and the NVIDIA driver settings window.
+//! Tweaks > GPU: the two cards that act straight away, the display's refresh rate and the NVIDIA driver settings
+//! window.
 use crate::app::{App, Dialog};
 use crate::nvidia;
 use crate::pages::action_card;
@@ -9,7 +10,6 @@ use eframe::egui::{self, Align, Color32, Layout, Pos2, RichText, Sense, Ui, Vec2
 use std::time::{Duration, Instant};
 
 impl App {
-    /// The primary display, re-read every few seconds while something is looking at it.
     pub fn display(&mut self) -> &native::Display {
         if self.display.is_none() || self.display_read.elapsed() > Duration::from_secs(4) { self.display = Some(native::display()); self.display_read = Instant::now(); }
         self.display.as_ref().unwrap()
@@ -52,7 +52,6 @@ impl App {
         self.display = None;
     }
 
-    /// The answer to "Keep 360 Hz?", or the 12 seconds running out.
     pub fn keep_hz(&mut self, keep: bool, hz: u32, old: u32) {
         if keep { self.status = format!("Display now runs at {} Hz. Set your in-game FPS cap and refresh rate to match.", native::nominal(hz)); }
         else {
@@ -61,7 +60,6 @@ impl App {
         self.display = None;
     }
 
-    // ---------------------------------------------------------------- NVIDIA driver settings
 
     pub fn nv_start(&mut self, verb: &'static str, argument: Option<String>, message: &str) {
         if self.nv_rx.is_some() { return; }
@@ -71,7 +69,6 @@ impl App {
         std::thread::spawn(move || { let st = nvidia::run(verb, argument.as_deref()); let _ = tx.send((verb, st)); });
     }
 
-    /// A helper run has come back: show what the driver now says.
     pub fn nv_pump(&mut self) {
         let Some(rx) = &self.nv_rx else { return };
         let Ok((verb, st)) = rx.try_recv() else { return };
@@ -90,7 +87,6 @@ impl App {
     }
 }
 
-/// name on the left, current value on the right, suggestion and reason underneath
 fn nv_row(ui: &mut Ui, name: &str, value: &str, good: Option<bool>, suggestion: &str, why: &str) {
     let width = ui.available_width();
     let p = ui.painter().clone();
@@ -102,7 +98,6 @@ fn nv_row(ui: &mut Ui, name: &str, value: &str, good: Option<bool>, suggestion: 
     p.galley(Pos2::new(rect.left(), rect.top() + 36.0), body, MUTED);
 }
 
-/// What was pressed in the driver settings window.
 pub enum NvAct { Apply(String), Undo, Close }
 
 pub fn nvidia_dialog(ui: &mut Ui, state: Option<&nvidia::State>, busy: bool, note: &(String, Color32)) -> Option<NvAct> {

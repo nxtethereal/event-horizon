@@ -1,12 +1,11 @@
 //! Runs the tweak engine (the PowerShell script that does every read and every change) and streams its lines back.
-//! The engine is the same tested script the earlier versions shipped; this app is its front end.
 use eframe::egui;
 use std::io::{BufRead, BufReader};
 use std::path::PathBuf;
 use std::process::{Command, Stdio};
 use std::sync::mpsc::{channel, Receiver};
 
-const ENGINE: &str = include_str!("../assets/engine.ps1");
+pub const ENGINE: &str = include_str!("../assets/engine.ps1");
 
 pub enum Ev { Out(String), Err(String), Done }
 
@@ -15,8 +14,8 @@ pub struct Run {
     pub rx: Receiver<Ev>,
 }
 
-/// Writes the embedded engine next to the logs and returns its path. The script runs as administrator, so the first call
-/// of a session throws the old folder away and makes a new one: nothing another program left there is ever run.
+/// Writes the embedded engine next to the logs and returns its path. The script runs as administrator, so the first
+/// call of a session throws the old folder away and makes a new one: nothing another program left there is ever run.
 fn extract() -> std::io::Result<PathBuf> {
     static FRESH: std::sync::Once = std::sync::Once::new();
     let dir = crate::sys::data_dir().join("engine");
@@ -54,8 +53,8 @@ pub fn q(value: &str) -> String {
     o
 }
 
-/// The script as one double-quoted command-line argument: a quote is escaped, and any backslashes in front of a
-/// quote (or at the very end) are doubled so they stay backslashes.
+/// The script as one double-quoted command-line argument: a quote is escaped, and any backslashes in front of a quote
+/// (or at the very end) are doubled so they stay backslashes.
 pub fn as_argument(script: &str) -> String {
     let mut o = String::with_capacity(script.len() + 16);
     o.push('"');
@@ -85,7 +84,6 @@ pub fn self_test() -> String {
     if bad.is_empty() { "engine command quoting: 8 of 8 ok".into() } else { format!("engine command quoting FAILED: {}", bad.join(", ")) }
 }
 
-/// The PowerShell command line for one engine call.
 fn command(args: &str) -> Result<Command, String> {
     let engine = extract().map_err(|e| format!("Could not prepare the engine: {e}"))?;
     #[cfg_attr(not(windows), allow(unused_variables))]
@@ -96,8 +94,9 @@ fn command(args: &str) -> Result<Command, String> {
         use std::os::windows::process::CommandExt;
         cmd.raw_arg(format!("-NoProfile -ExecutionPolicy Bypass -Command {}", as_argument(&script)));
         cmd.creation_flags(0x0800_0000);   // CREATE_NO_WINDOW
-        // A normal program can set variables for this user account that would send an administrator's PowerShell to other
-        // folders, other modules or a "profiler" of its choosing. The ones that matter are set here instead of inherited.
+        // A normal program can set variables for this user account that would send an administrator's PowerShell to
+        // other folders, other modules or a "profiler" of its choosing. The ones that matter are set here instead of
+        // inherited.
         let win = crate::native::windows_dir();
         let sys32 = win.join("System32");
         let path = format!("{0};{1};{0}\\Wbem;{0}\\WindowsPowerShell\\v1.0;{2}", sys32.display(), win.display(), std::env::var("PATH").unwrap_or_default());
@@ -106,7 +105,6 @@ fn command(args: &str) -> Result<Command, String> {
     }
     #[cfg(not(windows))]
     {
-        // the test rig's stand-in takes the same argument list the C# app passed
         let plain = format!("& '{}' {}", engine.display(), args.trim());
         cmd.args(["-NoProfile", "-ExecutionPolicy", "Bypass", "-Command", &plain]);
     }
@@ -114,8 +112,6 @@ fn command(args: &str) -> Result<Command, String> {
     Ok(cmd)
 }
 
-/// Runs the engine and waits for it: for the self-check, which has no window to hand lines to.
-/// Returns what it printed (standard output, then anything on the error stream) or why it could not run.
 pub fn run_blocking(args: &str, secs: u64) -> Result<(Vec<String>, Vec<String>), String> {
     let mut child = command(args)?.spawn().map_err(|e| format!("Could not start PowerShell: {e}"))?;
     let (out, err) = (child.stdout.take(), child.stderr.take());
@@ -167,7 +163,7 @@ pub fn start(ctx: &egui::Context, mode: &str, args: &str) -> Result<Run, String>
     Ok(Run { mode: mode.to_owned(), rx })
 }
 
-/// "@@LEVEL@@text" -> (LEVEL, text). Plain lines come back as ("", line).
+/// "@@LEVEL@@text" -> (LEVEL, text).
 pub fn split(line: &str) -> (&str, &str) {
     if let Some(rest) = line.strip_prefix("@@") {
         if let Some(i) = rest.find("@@") {
@@ -178,7 +174,6 @@ pub fn split(line: &str) -> (&str, &str) {
     ("", line)
 }
 
-/// Drops the engine's "[hh:mm:ss] " stamp.
 pub fn unstamp(text: &str) -> &str {
     let t = text.trim_start();
     if t.starts_with('[') { if let Some(i) = t.find(']') { if i <= 9 { return t[i + 1..].trim_start(); } } }

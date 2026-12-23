@@ -1,5 +1,4 @@
-//! Diagnose > BIOS: firmware read-out, the maker's download page, suggested settings. Writes nothing:
-//! Windows cannot change firmware settings on a consumer board, so this page reads, explains and gets you there.
+//! Diagnose > BIOS: firmware read-out, the maker's download page, suggested settings.
 use crate::app::{App, Dialog, Pending, APP_NAME, VERSION};
 use crate::pages::state_row;
 use crate::theme::{self, *};
@@ -9,16 +8,15 @@ use eframe::egui::{self, Id, Pos2, Rect, RichText, Sense, Stroke, StrokeKind, Ui
 
 #[derive(Default, Clone, Debug)]
 pub struct Target {
-    pub url: String,          // best guess at this exact board's BIOS download page
-    pub search_url: String,   // always works: a search limited to the maker's own site
-    pub name: String,         // what we think the product is called
-    pub site: Option<String>, // whose site it is
-    pub exact: bool,          // true = url is a deep link built from the maker's URL pattern
-    pub clip: String,         // text worth having on the clipboard for that site (a service tag)
-    pub hint: String,         // one line on what to do when the page opens
+    pub url: String,
+    pub search_url: String,
+    pub name: String,
+    pub site: Option<String>,
+    pub exact: bool,
+    pub clip: String,
+    pub hint: String,
 }
 
-// ---------------------------------------------------------------- the maker's page for this board
 
 const GENERIC: &[&str] = &["system product name", "to be filled by o.e.m.", "default string", "system version", "system manufacturer", "not applicable", "none", "oem", "all series", "invalid", "type1productconfigid"];
 /// maker pattern -> support domain, for the brands that get a site search rather than a deep link
@@ -39,9 +37,7 @@ fn search(q: &str) -> String { format!("https://www.google.com/search?q={}", esc
 fn is_generic(s: &str) -> bool { s.trim().is_empty() || GENERIC.contains(&s.trim().to_lowercase().as_str()) }
 fn clean(s: &str) -> String { s.split_whitespace().collect::<Vec<_>>().join(" ") }
 fn has(s: &str, pats: &[&str]) -> bool { let l = s.to_lowercase(); pats.iter().any(|p| l.contains(&p.to_lowercase())) }
-/// "MS-7C91": MSI's internal board number, which is not a product name
 fn ms_code(s: &str) -> bool { let b = s.as_bytes(); b.len() == 7 && s.is_ascii() && s[..3].eq_ignore_ascii_case("MS-") && b[3..].iter().all(|c| c.is_ascii_alphanumeric()) }
-/// "G513QM", "FX506HM": one to four letters, at least three digits, then letters or digits
 fn asus_code(s: &str) -> bool {
     let b = s.as_bytes();
     let letters = b.iter().take_while(|c| c.is_ascii_alphabetic()).count();
@@ -55,7 +51,6 @@ pub fn resolve(bb_maker: &str, bb_product: &str, sys_maker: &str, sys_model: &st
     let (bb_maker, bb_product, sys_maker, sys_model, sys_version) = (clean(bb_maker), clean(bb_product), clean(sys_maker), clean(sys_model), clean(sys_version));
     let mut t = Target::default();
 
-    // ---- branded PCs and laptops: the support site is keyed on the machine, not the board
     if has(&sys_maker, &["Dell", "Alienware"]) {
         t.name = format!("Dell {sys_model}"); t.site = Some("Dell".into()); t.url = "https://www.dell.com/support/home/".into(); t.clip = serial.to_owned();
         t.hint = if serial.is_empty() { "Enter the Service Tag from the sticker on the PC, then Drivers & Downloads > BIOS." } else { "Paste the Service Tag (it is on your clipboard) into the search box, then Drivers & Downloads > BIOS." }.into();
@@ -76,10 +71,8 @@ pub fn resolve(bb_maker: &str, bb_product: &str, sys_maker: &str, sys_model: &st
     let (asus, msi, giga, asrock) = (has(&bb_maker, &["ASUS"]), has(&bb_maker, &["Micro-Star", "MSI"]), has(&bb_maker, &["Gigabyte", "GIGA-BYTE"]), has(&bb_maker, &["ASRock"]));
     let real_sys_model = !is_generic(&sys_model) && !sys_model.eq_ignore_ascii_case(&bb_product) && !ms_code(&sys_model);
 
-    // ---- laptops and prebuilts from the board makers
     if (laptop || (real_sys_model && !asrock)) && (asus || msi || giga) && real_sys_model {
         if asus {
-            // "ROG Strix G513QM_G513QM", "ASUS TUF Gaming F15 FX506HM_FX506HM": the support site uses the short code
             let code = if let Some(i) = sys_model.rfind('_') { sys_model[i + 1..].to_owned() } else { sys_model.rsplit(' ').next().unwrap_or("").to_owned() };
             t.name = format!("ASUS {}", sys_model.replace(&format!("_{code}"), "")); t.site = Some("ASUS".into());
             t.search_url = search(&format!("\"{code}\" BIOS site:asus.com"));
@@ -92,7 +85,6 @@ pub fn resolve(bb_maker: &str, bb_product: &str, sys_maker: &str, sys_model: &st
         t.url = t.search_url.clone(); t.hint = "Open the result for your exact model, then Support > BIOS.".into(); return t;
     }
 
-    // ---- retail motherboards: the big four have predictable addresses
     let product = bb_product.clone();
     if asus && !is_generic(&product) {
         t.name = format!("ASUS {product}"); t.site = Some("ASUS".into()); t.exact = true;
@@ -101,7 +93,6 @@ pub fn resolve(bb_maker: &str, bb_product: &str, sys_maker: &str, sys_model: &st
         t.hint = "The newest version is at the top of the list. Flash it with EZ Flash from the BIOS.".into(); return t;
     }
     if msi && !is_generic(&product) {
-        // "MAG B550 TOMAHAWK (MS-7C91)"
         let mut name = product.clone();
         if name.is_ascii() { if let Some(a) = name.to_uppercase().find("(MS-") { if let Some(b) = name[a..].find(')') { name.replace_range(a..a + b + 1, ""); } } }
         let name = clean(&name);
@@ -115,22 +106,20 @@ pub fn resolve(bb_maker: &str, bb_product: &str, sys_maker: &str, sys_model: &st
         t.hint = "The newest version is at the top of the BIOS tab. Flash it with M-Flash from the BIOS.".into(); return t;
     }
     if asrock && !is_generic(&product) {
-        let name = product.replace('/', "");   // "X370 Killer SLI/ac" is ".../X370 Killer SLIac/"
+        let name = product.replace('/', "");
         t.name = format!("ASRock {product}"); t.site = Some("ASRock".into()); t.exact = true;
         t.url = format!("https://www.asrock.com/mb/{}/{}/index.asp#BIOS", if amd_cpu { "AMD" } else { "Intel" }, esc(&name));
         t.search_url = search(&format!("\"{product}\" BIOS site:asrock.com"));
         t.hint = "The newest version is at the top of the BIOS table. Flash it with Instant Flash from the BIOS.".into(); return t;
     }
     if giga && !is_generic(&product) {
-        // Gigabyte addresses carry a board revision ("-rev-10") that Windows does not reliably report, so go through a search of their site
-        let name = if product.is_ascii() && product.to_uppercase().ends_with("-CF") { product[..product.len() - 3].to_owned() } else { product.clone() };   // older boards report "B450M DS3H-CF"
+        let name = if product.is_ascii() && product.to_uppercase().ends_with("-CF") { product[..product.len() - 3].to_owned() } else { product.clone() };
         t.name = format!("Gigabyte {name}"); t.site = Some("Gigabyte".into());
         t.search_url = search(&format!("\"{name}\" support BIOS site:gigabyte.com/Motherboard"));
         t.url = t.search_url.clone();
         t.hint = "Open the result for your exact board and revision (printed on the board's corner), then Support > BIOS. Flash with Q-Flash.".into(); return t;
     }
 
-    // ---- everyone else: search the maker's own site, or the open web when we don't know the maker
     let maker = if is_generic(&bb_maker) { sys_maker.clone() } else { bb_maker.clone() };
     let what = if !is_generic(&product) { product.clone() } else if !is_generic(&sys_model) { sys_model.clone() } else { String::new() };
     for (pats, site) in SITES {
@@ -178,12 +167,10 @@ pub fn self_test() -> String {
     if fails.is_empty() { "bios links and CPU rules: 19 of 19 ok".into() } else { format!("bios links FAILED: {}", fails.join("; ")) }
 }
 
-// ---------------------------------------------------------------- which CPU this is, for the tips
 
 #[derive(Default, Debug)]
 pub struct Cpu { pub amd: bool, pub intel: bool, pub raptor: bool, pub x3d: bool, pub am5: bool, pub ryzen7000x3d: bool, pub ultra200k: bool, pub hybrid: bool }
 
-/// After `marker` in the name: the run of digits, and what follows them up to the next space.
 fn number_after<'a>(name: &'a str, marker: &str) -> Option<(u32, usize, &'a str)> {
     let at = name.find(marker)? + marker.len();
     let rest = &name[at..];
@@ -197,7 +184,6 @@ impl Cpu {
     pub fn of(name: &str) -> Cpu {
         let l = name.to_lowercase();
         let mut c = Cpu { amd: l.contains("amd") || l.contains("ryzen"), intel: l.contains("intel"), x3d: l.contains("x3d"), ..Default::default() };
-        // Core i5 / i7 / i9: "i7-13700KF"
         for tier in [5u8, 7, 9] {
             if let Some((model, digits, tail)) = number_after(name, &format!("i{tier}-")) {
                 if digits != 5 { continue; }
@@ -206,14 +192,12 @@ impl Cpu {
                 if c.intel && (gen == 13 || gen == 14) && (tail.starts_with('K') || (tier != 5 && tail.is_empty())) { c.raptor = true; }
             }
         }
-        // Core Ultra 200S: "Ultra 7 265K"
         for tier in ['5', '7', '9'] {
             if let Some((model, digits, tail)) = number_after(name, &format!("Ultra {tier} ")) {
                 if digits == 3 && model / 100 == 2 { c.hybrid = true; if c.intel && tail.starts_with('K') { c.ultra200k = true; } }
             }
         }
         if !c.intel { c.hybrid = false; }
-        // Ryzen: "Ryzen 7 7800X3D"
         for tier in ['3', '5', '7', '9'] {
             if let Some((model, digits, tail)) = number_after(name, &format!("Ryzen {tier} ")) {
                 if digits != 4 { continue; }
@@ -260,7 +244,6 @@ impl App {
         resolve(self.hw_text("bbmaker"), self.hw_text("bbproduct"), self.hw_text("sysmaker"), self.hw_text("sysmodel"), self.hw_text("sysversion"), self.hw_text("serial"), self.hw_is("islaptop"), c.amd)
     }
 
-    /// Where a setting lives on this board's BIOS. Menu names move between BIOS versions, so these are "usually".
     fn bios_where(&self, asus: &str, msi: &str, gigabyte: &str, asrock: &str) -> String {
         match self.hw_text("boardvendor") {
             "asus" => format!("On ASUS it is usually under {asus}."),
@@ -282,7 +265,6 @@ impl App {
         let mut items: Vec<Tip> = Vec::new();
         let mut add = |title: String, body: String, group: &'static str| items.push(Tip { title, body, group });
 
-        // ------------------------------------------------ every PC
         add(format!("Memory profile: {profile}{}", if self.hw_is("xmp") { "  (already on, by the look of it)" } else { "" }),
             format!("Set: load profile 1. {} Why: RAM runs at a slow safe default until you do; on most gaming PCs this is the biggest free FPS gain there is. If the PC fails to start afterwards the board retries and falls back by itself; worst case, clear CMOS and you are back to defaults.",
                 self.bios_where("Ai Tweaker (or Extreme Tweaker) > Ai Overclock Tuner", &format!("OC > {}, also the button on the EZ Mode front page", if c.amd { "A-XMP / EXPO" } else { "XMP" }), "Tweaker > Extreme Memory Profile (X.M.P. / EXPO)", "OC Tweaker > DRAM Profile Configuration > Load XMP / EXPO Setting")), ALL);
@@ -298,7 +280,6 @@ impl App {
                 self.bios_where("Advanced > PCI Subsystem Settings (there is also a ReSize BAR button at the top of Advanced Mode)", "Settings > Advanced > PCIe/PCI Sub-system Settings", "Settings > IO Ports", "Advanced > PCI Configuration (ASRock calls it C.A.M.)"),
                 if legacy { "Not available on this PC until Windows is on UEFI (see Firmware mode above)." } else { "Needs UEFI mode, which this PC already uses." }), ALL);
 
-        // ------------------------------------------------ AMD
         if c.amd && steer {
             add("CPPC Dynamic Preferred Cores: Auto or Driver".into(), "Set: Auto (same as Driver). Usually under Advanced > AMD CBS > SMU Common Options on every brand. Why: on a two-CCD Ryzen the chipset driver decides per game which half of the CPU to use, and the steering this app sets up on the CPU tab relies on it. Cache or Frequency forces one answer for everything and breaks that. While there: CPPC and CPPC Preferred Cores should be Enabled or Auto.".into(), AMD);
             add("Global C-state Control: Enabled, not Auto".into(), "Set: Enabled. Usually under Advanced > AMD CBS, sometimes one level down in CPU Common Options. Why: on some boards Auto means Disabled on X3D chips, and without C-states Windows cannot park the second CCD, so games can land on the wrong cores. Owners report this fixes steering that won't engage. Nobody has published a measured FPS figure, so treat it as a fix for a problem, not a boost.".into(), AMD);
@@ -317,7 +298,6 @@ impl App {
                     self.bios_where("Ai Tweaker > Precision Boost Overdrive, or Advanced > AMD Overclocking", "OC > Advanced CPU Configuration > AMD Overclocking", "Tweaker > Advanced CPU Settings > Precision Boost Overdrive", "Advanced > AMD Overclocking")), AMD);
         }
 
-        // ------------------------------------------------ Intel
         if c.raptor {
             add("Intel Default Settings profile".into(),
                 format!("Set: the power profile called Intel Default Settings (Performance). {} Why: Intel's own instruction for 13th and 14th-gen chips. The board makers' unlimited power profiles are part of what wore these CPUs out; the loss in games is close to nothing.",
@@ -375,8 +355,6 @@ impl App {
         s
     }
 
-    /// Opens the maker's own BIOS download page for this board (or, with `search`, a search limited to the maker's site).
-    /// The app downloads nothing and flashes nothing: it gets you to the right page and tells you what you have now.
     fn open_bios_page(&mut self, ctx: &egui::Context, search: bool) {
         if self.hw_text("bbmaker").is_empty() && self.hw_text("sysmaker").is_empty() { self.status = "The board hasn't been read yet. Press Read again first.".into(); return; }
         let t = self.bios_target();
@@ -400,7 +378,7 @@ impl App {
 
     pub fn bios_finished(&mut self) {
         let rank = |s: &str| match s { "FAIL" => 0, "WARN" => 1, "INFO" => 2, _ => 3 };
-        self.bios_rows.sort_by_key(|r| rank(&r.0));   // stable: the engine's order is kept inside each rank
+        self.bios_rows.sort_by_key(|r| rank(&r.0));
         let look = self.bios_rows.iter().filter(|r| rank(&r.0) <= 1).count();
         self.status = format!("BIOS read-out finished: {} Nothing was changed.", if look == 0 { "nothing flagged.".to_owned() } else { format!("{look} thing{} flagged, listed first.", if look == 1 { "" } else { "s" }) });
     }

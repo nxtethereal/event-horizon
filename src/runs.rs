@@ -1,5 +1,5 @@
-//! Runs that can still be taken back: every Apply, Revert or service switch leaves an undo journal, and this reads them:
-//! when it was, what it changed in plain words, and which switches it came from.
+//! Runs that can still be taken back: every Apply or Revert (and some Lab tools) leaves an undo journal, and this
+//! reads them: when it was, what it changed in plain words, and which switches it came from.
 use crate::app::{App, Dialog, Pending};
 use crate::catalog;
 use crate::theme::{self, Kind as Btn, *};
@@ -7,7 +7,6 @@ use crate::sys;
 use eframe::egui::{Align2, Pos2, Rect, Sense, Stroke, StrokeKind, Ui, UiBuilder, Vec2};
 use serde_json::Value;
 
-/// Which switches each journal belongs to: "undo-....json|Apply|NoMPO,MsiMode", newest last.
 const KNOWN: &str = "undo-switches.txt";
 
 #[derive(Clone, Default, Debug)]
@@ -22,7 +21,6 @@ pub fn journal_when(name: &str) -> Option<String> {
     Some(format!("{d} {} {y}, {h}:{mi}", sys::MONTHS[m - 1]))
 }
 
-/// Only names the engine writes itself are ever handed back to it.
 pub fn is_journal(name: &str) -> bool {
     name.strip_prefix("undo-").and_then(|r| r.strip_suffix(".json")).map(|m| !m.is_empty() && m.bytes().all(|c| c.is_ascii_digit() || c == b'-')).unwrap_or(false)
 }
@@ -37,17 +35,14 @@ fn text(v: &Value) -> String {
 }
 fn short(s: &str, max: usize) -> String { if s.chars().count() > max { format!("{}...", s.chars().take(max).collect::<String>()) } else { s.to_owned() } }
 
-/// The app's own notes about what it did sit in the registry too; they are undone with the rest but say nothing to a reader.
 fn own_note(e: &Value) -> bool { text(&e["path"]).to_lowercase().contains("\\software\\eventhorizon") }
 
-/// The name of a power plan, from its id; empty when that plan is gone.
 fn plan_name(id: &str) -> String {
     if id.is_empty() || !id.bytes().all(|b| b.is_ascii_hexdigit() || b == b'-') { return String::new(); }
     let raw = crate::reg::get_str(crate::reg::Hive::Machine, &format!(r"SYSTEM\CurrentControlSet\Control\Power\User\PowerSchemes\{id}"), "FriendlyName").unwrap_or_default();
-    if raw.starts_with('@') { raw.rsplit(',').next().unwrap_or("").trim().to_owned() } else { raw.trim().to_owned() }   // "@%SystemRoot%\...powrprof.dll,-15,Balanced"
+    if raw.starts_with('@') { raw.rsplit(',').next().unwrap_or("").trim().to_owned() } else { raw.trim().to_owned() }
 }
 
-/// One journal entry in words: what it was before, and what it was set to when the journal says so (2.2 and later).
 fn describe(e: &Value) -> (&'static str, String) {
     let g = |k: &str| text(&e[k]);
     let val = |v: String| if v.is_empty() { "empty".to_owned() } else { short(&v, 40) };
@@ -69,21 +64,22 @@ fn describe(e: &Value) -> (&'static str, String) {
         "task" => ("scheduled task", format!("{}: was switched on", g("name"))),
         "task-disable" => ("scheduled task", format!("{}: was switched off", g("name"))),
         "mmagent" => ("memory setting", if g("feature") == "PageCombining" { "page combining was on".into() } else { "memory compression was on".into() }),
+        "app" => ("app", format!("{}: was installed", g("name"))),
+        "cap" | "feat" => ("part of Windows", format!("{}: was installed", g("name").split('~').next().unwrap_or(""))),
         "fsutil" => ("drive setting", format!("{}: was {}", g("setting"), g("oldValue"))),
         other => ("other change", other.to_owned()),
     }
 }
 
-/// (number of changes, "12 registry values, 3 services", every change in words)
 pub fn read_journal(json: &str) -> (usize, String, Vec<String>) {
     let Ok(v) = serde_json::from_str::<Value>(json.trim_start_matches('\u{feff}')) else { return (0, String::new(), Vec::new()) };
     let mut items: Vec<Value> = match v { Value::Array(a) => a, Value::Object(_) => vec![v], _ => Vec::new() };
     items.retain(|e| !own_note(e));
     let mut groups: Vec<(&'static str, Vec<String>)> = Vec::new();
     for e in &items { let (k, l) = describe(e); match groups.iter_mut().find(|g| g.0 == k) { Some(g) => g.1.push(l), None => groups.push((k, vec![l])) } }
-    let kinds = groups.iter().map(|(k, l)| format!("{} {k}{}", l.len(), if l.len() == 1 { "" } else { "s" })).collect::<Vec<_>>().join(", ");
+    let kinds = groups.iter().map(|(k, l)| if *k == "part of Windows" { format!("{} part{} of Windows", l.len(), if l.len() == 1 { "" } else { "s" }) } else { format!("{} {k}{}", l.len(), if l.len() == 1 { "" } else { "s" }) }).collect::<Vec<_>>().join(", ");
     let mut lines = Vec::new();
-    for (k, l) in &groups { lines.push(format!("{}S", k.to_uppercase())); lines.extend(l.iter().map(|x| format!("  {x}"))); lines.push(String::new()); }
+    for (k, l) in &groups { lines.push(if *k == "part of Windows" { "PARTS OF WINDOWS".into() } else { format!("{}S", k.to_uppercase()) }); lines.extend(l.iter().map(|x| format!("  {x}"))); lines.push(String::new()); }
     (items.len(), kinds, lines)
 }
 
@@ -91,7 +87,6 @@ fn known() -> Vec<(String, String, Vec<String>)> {
     std::fs::read_to_string(sys::data_dir().join(KNOWN)).map(|t| t.lines().filter_map(|l| { let f: Vec<&str> = l.trim().split('|').collect(); if f.len() >= 3 { Some((f[0].to_owned(), f[1].to_owned(), f[2].split(',').filter(|s| !s.is_empty()).map(String::from).collect())) } else { None } }).collect()).unwrap_or_default()
 }
 
-/// Remembers which switches a journal came from.
 pub fn remember(journal: &str, mode: &str, switches: &[String]) {
     if !is_journal(journal) { return; }
     let mut all = known();
@@ -102,10 +97,8 @@ pub fn remember(journal: &str, mode: &str, switches: &[String]) {
     let _ = sys::write_whole(&sys::data_dir().join(KNOWN), &all[from..].iter().map(|k| format!("{}|{}|{}\r\n", k.0, k.1, k.2.join(","))).collect::<String>());
 }
 
-/// What a journal is known to have come from: ("Apply", its switches).
 pub fn origin(journal: &str) -> Option<(String, Vec<String>)> { known().into_iter().rev().find(|k| k.0 == journal).map(|k| (k.1, k.2)) }
 
-/// Runs that can still be undone, newest first.
 pub fn read(max: usize) -> Vec<Run> {
     let Ok(dir) = std::fs::read_dir(sys::data_dir()) else { return Vec::new() };
     let mut names: Vec<String> = dir.flatten().map(|e| e.file_name().to_string_lossy().into_owned()).filter(|n| is_journal(n)).collect();
@@ -120,11 +113,9 @@ pub fn read(max: usize) -> Vec<Run> {
 }
 
 impl Run {
-    /// "Apply: Mouse settings, MSI mode and 4 more", or what kind of things it changed when the switches are not known.
     pub fn about(&self) -> String {
         let titles: Vec<&str> = self.switches.iter().filter_map(|s| catalog::feature(s)).map(|f| f.title).collect();
         if titles.is_empty() {
-            // a service or two: their names say more than the count
             let names: Vec<&str> = self.lines.iter().filter(|l| l.starts_with("  ") && !l.starts_with("      ")).filter_map(|l| l.trim().split(": was").next()).collect();
             if self.kinds.ends_with("service") || self.kinds.ends_with("services") && !self.kinds.contains(',') { return format!("{}: {}{}", self.kinds, names.iter().take(6).cloned().collect::<Vec<_>>().join(", "), if names.len() > 6 { " and more" } else { "" }); }
             return self.kinds.clone();
@@ -134,15 +125,14 @@ impl Run {
     }
     pub fn needs_restart(&self) -> bool {
         if !self.switches.is_empty() { return self.switches.iter().any(|s| catalog::RESTART.contains(&s.as_str())); }
-        self.lines.iter().any(|l| ["REGISTRY", "MEMORY", "SERVICE"].iter().any(|k| l.starts_with(k)))   // not known: better one restart too many
+        self.lines.iter().any(|l| ["REGISTRY", "MEMORY", "SERVICE", "PARTS"].iter().any(|k| l.starts_with(k)))
     }
 }
 
 impl App {
-    /// Home > Restore: one row per run that can still be undone.
     pub fn runs_list(&mut self, ui: &mut Ui) {
         if self.runs.is_empty() {
-            ui.label(eframe::egui::RichText::new("Runs that can be undone: none yet. Every Apply, Revert and service switch is listed here.").font(ui_font(12.0)).color(MUTED));
+            ui.label(eframe::egui::RichText::new("Runs that can be undone: none yet. Every Apply and Revert is listed here. Services switched on the Services tab go back on from there.").font(ui_font(12.0)).color(MUTED));
             return;
         }
         ui.label(eframe::egui::RichText::new("RUNS THAT CAN BE UNDONE").font(semi(10.0)).color(FAINT));
@@ -171,7 +161,6 @@ impl App {
         if let Some(i) = undo { self.ask_undo_run(i); }
     }
 
-    /// Everything one run changed, in words.
     pub fn show_run(&mut self, i: usize) {
         if let Some(r) = self.runs.get(i) {
             let titles: Vec<&str> = r.switches.iter().filter_map(|s| catalog::feature(s)).map(|f| f.title).collect();
@@ -183,7 +172,7 @@ impl App {
     fn ask_undo_run(&mut self, i: usize) {
         let Some(r) = self.runs.get(i).cloned() else { return };
         let older = if i == 0 { String::new() } else { format!("\n\n{i} later run{} can have changed the same settings. Those go back to what they were before this run as well.", if i == 1 { "" } else { "s" }) };
-        self.dialog = Some(Dialog::Confirm { title: "Undo this run".into(), text: format!("Take back the run of {} ({})?\n\n{}.{older}\n\nRemoved apps and features are not reinstalled.", r.when, r.kinds, r.about()),
+        self.dialog = Some(Dialog::Confirm { title: "Undo this run".into(), text: format!("Take back the run of {} ({})?\n\n{}.{older}\n\n{}", r.when, r.kinds, r.about(), if r.kinds.contains("Windows") || r.kinds.contains("app") { "Parts that were removed are downloaded again, so this PC has to be online and it can take a few minutes." } else { "Apps removed by the bloat list are not reinstalled." }),
             yes: "Undo".into(), no: "Cancel".into(), danger: false, then: Pending::Engine("Undo".into(), format!("-Undo -UndoFile {}", crate::engine::q(&r.file))) });
     }
 }
