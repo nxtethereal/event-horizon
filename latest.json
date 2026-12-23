@@ -1,13 +1,13 @@
 {
-  "version": "2.4.2",
-  "notes": "- New opening. You fall into the black hole now instead of just zooming at it. Click or press Esc to skip.\n- On an old graphics card you get the simpler opening from before.\n\nNew in 2.4.1:\n\n- Fix it is a lot quicker. It was spending about two seconds on every file type.\n- Fix it does text files too. If the classic Notepad is missing, it uses the copy that's left or brings it back.\n- If you reinstall Photos yourself, your pictures go back to it on the next Apply.\n- Ctrl+Tab, Ctrl+F and the other shortcuts work every time. Quick taps could get missed.\n- Nothing gets cut off in a small window any more. This was hiding buttons on Services and Uninstaller.\n- Long titles on Home no longer run into the buttons.\n\nStill on 1.x? It can't update itself to 2.x. Download EventHorizon.exe below, run it, then delete your old one. Your settings and undo history carry over.",
-  "sha256": "c514bd6b28bcea83f2e5c4e93a8048c583562052236fcbb8d785c991509467d7",
-  "size": 5175149,
+  "version": "2.5",
+  "notes": "- Swap Windows' own apps for something better, on Strip Windows: VLC instead of Media Player, qView instead of Photos, SumatraPDF for PDFs. It installs the new one, moves your files over, then removes the Windows one. If the download fails, nothing gets removed.\n- You can put the Windows ones back.\n- Media Player can be taken out on its own too, once you have another player.\n\nNew in 2.4.2:\n\n- New opening. You fall into the black hole now instead of just zooming at it. Click or press Esc to skip.\n- On an old graphics card you get the simpler opening from before.\n\nStill on 1.x? It can't update itself to 2.x. Download EventHorizon.exe below, run it, then delete your old one. Your settings and undo history carry over.",
+  "sha256": "093f5c02b5faaea08a891ff0b89e2c0c041a57a6ccf6288571f03e216f2a496c",
+  "size": 5175104,
   "v2": {
-    "version": "2.4.2",
-    "notes": "- New opening. You fall into the black hole now instead of just zooming at it. Click or press Esc to skip.\n- On an old graphics card you get the simpler opening from before.\n\nNew in 2.4.1:\n\n- Fix it is a lot quicker. It was spending about two seconds on every file type.\n- Fix it does text files too. If the classic Notepad is missing, it uses the copy that's left or brings it back.\n- If you reinstall Photos yourself, your pictures go back to it on the next Apply.\n- Ctrl+Tab, Ctrl+F and the other shortcuts work every time. Quick taps could get missed.\n- Nothing gets cut off in a small window any more. This was hiding buttons on Services and Uninstaller.\n- Long titles on Home no longer run into the buttons.",
-    "sha256": "c514bd6b28bcea83f2e5c4e93a8048c583562052236fcbb8d785c991509467d7",
-    "size": 5175149,
-    "url": "https://raw.githubusercontent.com/nxtethereal/event-horizon/e6cadca128fdee8e6b102c63b5ddec206239b890c44abbafbf60f8c04729521a/EventHorizon.exe"
+    "version": "2.5",
+    "notes": "- Swap Windows' own apps for something better, on Strip Windows: VLC instead of Media Player, qView instead of Photos, SumatraPDF for PDFs. It installs the new one, moves your files over, then removes the Windows one. If the download fails, nothing gets removed.\n- You can put the Windows ones back.\n- Media Player can be taken out on its own too, once you have another player.\n\nNew in 2.4.2:\n\n- New opening. You fall into the black hole now instead of just zooming at it. Click or press Esc to skip.\n- On an old graphics card you get the simpler opening from before.",
+    "sha256": "093f5c02b5faaea08a891ff0b89e2c0c041a57a6ccf6288571f03e216f2a496c",
+    "size": 5175104,
+    "url": "https://raw.githubusercontent.com/nxtethereal/event-horizon/6e8608262eecbe6fec71b8de78dfd810ed9c44a2ad2fee2f18f05d21d04e9232/EventHorizon.exe"
   }
 }
