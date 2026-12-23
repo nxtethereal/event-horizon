@@ -50,6 +50,14 @@ pub fn file_types_changed() { imp::file_types_changed() }
 /// Windows' own answer to whether double-clicking such a file opens it. Print starts the same viewer as Open does for a
 /// picture; only its drop target tells them apart.
 pub fn file_opens(ext: &str) -> bool { imp::file_opens(ext) }
+/// The program a command line starts, if it names one by its full path.
+pub fn command_program(cmd: &str) -> Option<&str> {
+    let c = cmd.trim_start();
+    let exe = match c.strip_prefix('"') { Some(rest) => rest.split('"').next()?, None => &c[..c.to_ascii_lowercase().find(".exe")? + 4] };
+    (exe.as_bytes().get(1) == Some(&b':')).then_some(exe)
+}
+#[cfg_attr(not(windows), allow(dead_code))]
+fn command_exists(cmd: &str) -> bool { command_program(cmd).is_none_or(|exe| std::path::Path::new(exe).exists()) }
 /// 2 when every core runs two threads (SMT / Hyper-Threading with no efficiency cores in the mix), otherwise 1.
 pub fn threads_per_core() -> u32 { imp::threads_per_core() }
 pub fn pin_thread(cpu: u32) -> bool { imp::pin_thread(cpu) }
@@ -372,7 +380,8 @@ mod imp {
             (hr == 0).then(|| String::from_utf16_lossy(&buf[..buf.iter().position(|c| *c == 0).unwrap_or(buf.len())]))
         };
         if ask(ASSOCSTR_DROPTARGET, None).is_some_and(|s| s.to_ascii_lowercase().contains("60fd46de")) { return false; }
-        [ASSOCSTR_COMMAND, ASSOCSTR_DROPTARGET, ASSOCSTR_DELEGATEEXECUTE].iter().any(|w| ask(*w, Some("open")).is_some())
+        if let Some(cmd) = ask(ASSOCSTR_COMMAND, Some("open")) { return super::command_exists(&cmd); }
+        [ASSOCSTR_DROPTARGET, ASSOCSTR_DELEGATEEXECUTE].iter().any(|w| ask(*w, Some("open")).is_some())
     }
     pub fn file_types_changed() {
         use windows_sys::Win32::UI::Shell::{SHChangeNotify, SHCNE_ASSOCCHANGED, SHCNF_IDLIST};

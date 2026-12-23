@@ -224,12 +224,14 @@ impl App {
             let refresh = sys::refresh_hz() as f64;
             let measured = app.poll_hz > 0.0;
             let polling = if measured { app.poll_hz } else { app.budget_rate };
-            ui.allocate_ui_with_layout(Vec2::new(ui.available_width(), 34.0), egui::Layout::left_to_right(egui::Align::Center), |ui| {
+            let narrow = ui.available_width() < 820.0;
+            ui.allocate_ui_with_layout(Vec2::new(ui.available_width(), 34.0), egui::Layout::left_to_right(egui::Align::Center).with_main_wrap(true), |ui| {
                 ui.label(RichText::new("Frame rate").font(ui_font(11.5)).color(FAINT));
                 let mut i = FPS.iter().position(|f| *f == app.budget_fps).unwrap_or(3);
                 crate::ui::segmented_id(ui, "fps", &mut i, &["144", "240", "360", "400", "500", "600", "800"]);
                 app.budget_fps = FPS[i];
-                ui.add_space(14.0);
+                // the label stays with its buttons when they no longer fit beside the first set
+                if narrow { ui.end_row(); } else { ui.add_space(14.0); }
                 ui.label(RichText::new("Polling").font(ui_font(11.5)).color(FAINT));
                 if measured { ui.label(RichText::new(format!("{:.0} Hz, measured", app.poll_hz)).font(ui_font(12.0)).color(ACCENT_TEXT)); }
                 else {
@@ -252,9 +254,10 @@ impl App {
                 let value = if r.known { format!("{:.2} ms", r.ms) } else { "not known".to_owned() };
                 p.text(Pos2::new(rect.right() - 16.0, rect.center().y), Align2::RIGHT_CENTER, value, semi(13.0), if r.known { ACCENT_TEXT } else { FAINT });
                 if r.known {
-                    let track = Rect::from_min_size(Pos2::new(rect.right() - 330.0, rect.center().y - 2.0), Vec2::new(210.0, 4.0));
+                    let long = if narrow { 150.0 } else { 210.0 };
+                    let track = Rect::from_min_size(Pos2::new(rect.right() - 120.0 - long, rect.center().y - 2.0), Vec2::new(long, 4.0));
                     p.rect_filled(track, 2.0, BORDER);
-                    p.rect_filled(Rect::from_min_size(track.min, Vec2::new(210.0 * (r.ms / longest) as f32, 4.0)), 2.0, ACCENT);
+                    p.rect_filled(Rect::from_min_size(track.min, Vec2::new(long * (r.ms / longest) as f32, 4.0)), 2.0, ACCENT);
                 }
                 ui.add_space(0.0);
             }

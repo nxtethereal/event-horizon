@@ -122,6 +122,10 @@ pub fn setups_text(list: &[(String, Vec<String>)]) -> String { list.iter().map(|
 pub fn setup_name(name: &str) -> String { name.chars().filter(|c| !c.is_control() && *c != '|').take(40).collect::<String>().trim().to_owned() }
 
 pub const WHATS_NEW: &[(&str, &str)] = &[
+    ("Fix it is quicker", "2.4.1. It used to spend about two seconds on every file type. If you reinstall Photos yourself, it gets your pictures back on the next Apply."),
+    ("Text files too", "2.4.1. If the classic Notepad is missing, Fix it uses the copy that's left or brings it back."),
+    ("Keyboard shortcuts work every time", "2.4.1. Quick taps of Ctrl+Tab, Ctrl+F and the rest could get missed."),
+    ("Nothing cut off in a small window", "2.4.1. Buttons on Services, Uninstaller, Latency and BIOS move to a second row instead of running off the edge. Long titles wrap too."),
     ("Your files still open", "2.4. Take out Photos, Media Player or Edge and your pictures, videos, music and PDFs still open, with the small programs already in Windows or your browser. If you've already lost them, there's a Fix it button on Home."),
     ("New black hole", "2.4. Redrawn with proper detail in the disc."),
     ("HEVC is separate", "2.4. It has its own option now, because getting it back can cost money. It's no longer part of Lightest Windows, and neither are the other codecs."),
@@ -717,6 +721,9 @@ pub fn self_test() -> String {
     if numbers_after("[10:00:01] BEFORE  processes: 142   running services: 96   RAM in use: 5123 MB", "BEFORE", &["processes:", "running services:", "RAM in use:"]) != Some(vec![142, 96, 5123]) { bad.push("snapshot line"); }
     if numbers_after("FORECAST processes: 118 running services: 74", "FORECAST", &["processes:", "running services:"]) != Some(vec![118, 74]) { bad.push("forecast line"); }
     if numbers_after("nothing here", "BEFORE", &["processes:"]).is_some() { bad.push("no match"); }
+    for (cmd, want) in [("C:\\WINDOWS\\system32\\NOTEPAD.EXE %1", Some("C:\\WINDOWS\\system32\\NOTEPAD.EXE")), ("\"C:\\Program Files (x86)\\Windows Media Player\\wmplayer.exe\" /prefetch:6 /Open \"%L\"", Some("C:\\Program Files (x86)\\Windows Media Player\\wmplayer.exe")), ("notepad.exe %1", None), ("", None), ("\"", None)] {
+        if native::command_program(cmd) != want { bad.push("program in a command line"); }
+    }
     if crc32(b"123456789") != 0xCBF4_3926 { bad.push("crc32"); }
     let z = zip_stored(&[("a.txt".into(), b"hello".to_vec()), ("logs/b.log".into(), b"world!".to_vec())], (2026, 12, 17, 9, 30, 0));
     if &z[0..4] != b"PK\x03\x04" || &z[z.len() - 22..z.len() - 18] != b"PK\x05\x06" || z[z.len() - 12] != 2 { bad.push("zip layout"); }

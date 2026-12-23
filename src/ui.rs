@@ -13,6 +13,13 @@ const BANNER_H: f32 = 88.0;
 const REST_AFTER_SECS: u64 = 30;
 
 impl eframe::App for App {
+    /// Ctrl shortcuts, read from the key press itself: by the time a frame is drawn Ctrl may be up again. Ctrl+Tab goes no
+    /// further, or the plain Tab in it would also move the cursor into the search box.
+    fn raw_input_hook(&mut self, _ctx: &egui::Context, raw: &mut egui::RawInput) {
+        self.chords.clear();
+        for e in &raw.events { if let egui::Event::Key { key, pressed: true, modifiers, .. } = e { if modifiers.command { self.chords.push((*key, modifiers.shift)); } } }
+        raw.events.retain(|e| !matches!(e, egui::Event::Key { key: egui::Key::Tab, modifiers, .. } if modifiers.command));
+    }
     fn clear_color(&self, _v: &egui::Visuals) -> [f32; 4] { [8.0 / 255.0, 10.0 / 255.0, 13.0 / 255.0, 1.0] }
 
     fn on_exit(&mut self, _gl: Option<&eframe::glow::Context>) {
@@ -83,21 +90,23 @@ impl eframe::App for App {
 }
 
 impl App {
+    fn chord(&self, key: egui::Key) -> bool { self.chords.iter().any(|c| c.0 == key) }
     fn shortcuts(&mut self, ctx: &egui::Context) {
         if self.dialog.is_some() { return; }
-        let (f5, apply, tab, back, esc, digit) = ctx.input(|i| {
-            let digit = [egui::Key::Num1, egui::Key::Num2, egui::Key::Num3, egui::Key::Num4, egui::Key::Num5, egui::Key::Num6].iter().position(|k| i.modifiers.command && i.key_pressed(*k));
-            (i.key_pressed(egui::Key::F5), i.modifiers.command && i.key_pressed(egui::Key::Enter), i.modifiers.command && !i.modifiers.shift && i.key_pressed(egui::Key::Tab), i.modifiers.command && i.modifiers.shift && i.key_pressed(egui::Key::Tab), i.key_pressed(egui::Key::Escape), digit)
-        });
+        const DIGITS: [egui::Key; 6] = [egui::Key::Num1, egui::Key::Num2, egui::Key::Num3, egui::Key::Num4, egui::Key::Num5, egui::Key::Num6];
+        let (f5, esc) = ctx.input(|i| (i.key_pressed(egui::Key::F5), i.key_pressed(egui::Key::Escape)));
+        let apply = self.chord(egui::Key::Enter);
+        let digit = DIGITS.iter().position(|k| self.chord(*k));
+        let steps: i32 = self.chords.iter().filter(|c| c.0 == egui::Key::Tab).map(|c| if c.1 { -1 } else { 1 }).sum();
         if ctx.input(|i| i.key_pressed(egui::Key::F1)) { self.dialog = Some(Dialog::List { title: "Keyboard shortcuts".into(), items: crate::home::SHORTCUTS }); }
         if f5 && !self.busy() { self.start_scan(ctx, false, false); }
         if apply && !self.busy() { self.ask_apply(); }
         if esc && !self.search.is_empty() { self.search.clear(); }
         if let Some(s) = digit { let t = self.tabs[s]; self.go(s, t); }
-        if tab || back {
+        if steps != 0 {
             let all: Vec<(usize, usize)> = SECTIONS.iter().enumerate().flat_map(|(s, sec)| (0..sec.tabs.len()).map(move |t| (s, t))).collect();
             let at = all.iter().position(|x| *x == (self.section, self.tabs[self.section])).unwrap_or(0);
-            let next = all[(at + if tab { 1 } else { all.len() - 1 }) % all.len()];
+            let next = all[(at as i32 + steps).rem_euclid(all.len() as i32) as usize];
             self.go(next.0, next.1);
         }
     }
@@ -158,7 +167,7 @@ impl App {
             p.rect_stroke(box_r, 8.0, Stroke::new(1.0_f32, BORDER), StrokeKind::Inside);
             let mut inner = ui.new_child(UiBuilder::new().max_rect(box_r.shrink2(Vec2::new(12.0, 6.0))).layout(Layout::left_to_right(Align::Center)));
             let resp = inner.add(egui::TextEdit::singleline(&mut self.search).hint_text(RichText::new("Search tweaks and tools").color(FAINT)).frame(false).desired_width(226.0).font(ui_font(12.5)));
-            if ctx.input(|i| i.modifiers.command && i.key_pressed(egui::Key::F)) { resp.request_focus(); }
+            if self.chord(egui::Key::F) { resp.request_focus(); }
 
             let mut x = rect.right() - 8.0;
             let maxed = ctx.input(|i| i.viewport().maximized.unwrap_or(false));

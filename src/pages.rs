@@ -15,7 +15,7 @@ pub fn action_card2(ui: &mut Ui, id: &str, title: &str, desc: &str, button: &str
     let bg = p.layout_no_wrap(button.to_owned(), ui_font(12.5), TEXT);
     let btn_w = (bg.size().x + 34.0).max(120.0);
     let text_w = (width - 36.0 - btn_w - 22.0).max(160.0);
-    let tg = p.layout_no_wrap(title.to_owned(), semi(14.0), TEXT);
+    let tg = p.layout(title.to_owned(), semi(14.0), TEXT, text_w);
     let dg = p.layout(desc.to_owned(), ui_font(12.0), MUTED, text_w);
     let h = (14.0 + tg.size().y + 4.0 + dg.size().y + 14.0).max(if second.is_empty() { 62.0 } else { 96.0 });
     let (rect, _) = ui.allocate_exact_size(Vec2::new(width, h), Sense::hover());
@@ -241,7 +241,7 @@ impl App {
         let ctx = ui.ctx().clone();
         self.page_scroll(ui, "check", |app, ui| {
             blurb(ui, "Read-only assessment of this PC, with a link to the setting behind each finding. Nothing here changes anything.");
-            ui.horizontal(|ui| {
+            ui.horizontal_wrapped(|ui| {
                 let free = !app.busy();
                 if theme::button(ui, "Run check", Btn::Primary, free, 120.0).clicked() { app.checks.clear(); app.run_engine(&ctx, "System check", "-Report", false, true); }
                 if theme::button(ui, "Crashes and hardware errors", Btn::Plain, free, 0.0).on_hover_text("What the crash and hardware-error logs of the last 30 days say.").clicked() { app.checks.clear(); app.run_engine(&ctx, "System check", "-Stability", false, true); }
@@ -258,7 +258,7 @@ impl App {
             }
             let (warn, fail) = (app.checks.iter().filter(|c| c.0 == "WARN").count(), app.checks.iter().filter(|c| c.0 == "FAIL").count());
             let summary = if app.busy() && app.mode == "System check" { "Checking...".to_owned() } else if warn + fail == 0 { "Nothing needs attention.".to_owned() } else { format!("{} thing{} to look at.", warn + fail, if warn + fail == 1 { "" } else { "s" }) };
-            ui.horizontal(|ui| {
+            ui.horizontal_wrapped(|ui| {
                 ui.label(RichText::new(summary).font(semi(13.0)).color(if fail > 0 { DANGER } else if warn > 0 { WARN } else { GOOD }));
                 if !app.busy() && !app.checks_when.is_empty() { ui.label(RichText::new(format!("Checked {}", app.checks_when)).font(ui_font(12.0)).color(FAINT)); }
             });
@@ -283,7 +283,7 @@ impl App {
         if self.rows("SPEC").is_empty() && !self.busy() && !self.specs_asked { self.specs_asked = true; self.run_engine(&ctx, "Hardware read-out", "-Specs", true, true); }
         self.page_scroll(ui, "mypc", |app, ui| {
             blurb(ui, "This PC's hardware in detail, read from Windows and the firmware tables. Nothing here changes anything.");
-            ui.horizontal(|ui| {
+            ui.horizontal_wrapped(|ui| {
                 if theme::button(ui, "Refresh", Btn::Plain, !app.busy(), 100.0).clicked() { app.run_engine(&ctx, "Hardware read-out", "-Specs", true, true); }
                 if theme::button(ui, "Copy specs", Btn::Plain, !app.rows("SPEC").is_empty(), 0.0).clicked() {
                     let mut out = String::new(); let mut last = String::new();
@@ -324,7 +324,7 @@ impl App {
             }
             ui.add_space(6.0);
             let sum: Vec<String> = app.rows("PROCSUM").last().cloned().unwrap_or_default();
-            ui.horizontal(|ui| {
+            ui.horizontal_wrapped(|ui| {
                 if theme::button(ui, "Refresh", Btn::Plain, free, 96.0).clicked() { app.run_engine(&ctx, "Process list", "-ProcList", true, true); }
                 if sum.len() >= 5 { ui.label(RichText::new(format!("{} processes  \u{b7}  {} Windows  \u{b7}  {} service hosts  \u{b7}  {} from {} programs", sum[0], sum[1], sum[2], sum[3], sum[4])).font(ui_font(12.5)).color(ACCENT_TEXT)); }
             });
@@ -535,7 +535,7 @@ impl App {
             }
             ui.add_space(-2.0);
         }
-        ui.horizontal(|ui| {
+        ui.horizontal_wrapped(|ui| {
             ui.add_space(28.0);
             let n = picked.len();
             if theme::button(ui, &format!("Put back {n} selected"), Btn::Primary, n > 0 && !self.busy(), 0.0).clicked() {

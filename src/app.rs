@@ -5,7 +5,7 @@ use eframe::egui::{self, Color32};
 use std::collections::{HashMap, HashSet};
 use std::time::Instant;
 
-pub const VERSION: &str = "2.4";
+pub const VERSION: &str = "2.4.1";
 pub const APP_NAME: &str = "Event Horizon";
 pub const PREVIEW: bool = false;
 
@@ -162,6 +162,7 @@ pub struct App {
     pub updates_at_start: bool,
     pub intro_setting: bool,
     pub other_settings: Vec<String>,
+    pub chords: Vec<(egui::Key, bool)>,
     pub window: Option<[f32; 2]>,
 }
 
@@ -196,7 +197,7 @@ impl App {
             nv: None, nv_rx: None, nv_note: (String::new(), theme::MUTED), display: None, display_read: Instant::now(), local: HashMap::new(),
             bios_rows: Vec::new(), bios_ran: false, startup: Vec::new(), startup_read: false, startup_tasks_due: false, games: Vec::new(), games_read: false, hwnd: 0,
             mouse_on: false, mouse_err: String::new(), web: None, web_rect: None, web_err: String::new(), poll_rx: None, poll_text: String::new(), poll_hz: 0.0, budget_fps: 400.0, budget_rate: 1000.0,
-            dialog: None, seen: String::new(), updates_at_start: true, intro_setting: true, other_settings: Vec::new(), window: None,
+            dialog: None, seen: String::new(), updates_at_start: true, intro_setting: true, other_settings: Vec::new(), chords: Vec::new(), window: None,
         };
         app.load_settings();
         app.whats_new_due = !app.seen.is_empty() && app.seen != VERSION && std::env::var("EVENTHORIZON_NO_WHATSNEW").is_err();

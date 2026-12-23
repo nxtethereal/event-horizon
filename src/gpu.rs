@@ -118,7 +118,7 @@ pub fn nvidia_dialog(ui: &mut Ui, state: Option<&nvidia::State>, busy: bool, not
     ui.add_space(12.0);
     let mut act = None;
     let wanted = if ok { s.recommended_args() } else { String::new() };
-    ui.horizontal(|ui| {
+    ui.horizontal_wrapped(|ui| {
         if theme::button(ui, "Put back", Btn::Plain, ok && !busy && s.can_undo, 100.0).clicked() { act = Some(NvAct::Undo); }
         ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
             if theme::button(ui, "Close", Btn::Plain, true, 90.0).clicked() { act = Some(NvAct::Close); }

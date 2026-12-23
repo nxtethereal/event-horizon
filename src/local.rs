@@ -44,7 +44,7 @@ impl App {
             blurb(ui, "Every program here launches when you sign in and keeps running: each one is processes and RAM before you have opened a game. Switch off what you do not need (launchers, updaters, RGB and peripheral tools you only open now and then). It is the same switch Task Manager uses: nothing is uninstalled, the change is instant, and switching it back on undoes it. It takes effect the next time you sign in.");
             let free = !app.busy();
             let (on, all) = (app.startup.iter().filter(|e| e.enabled).count(), app.startup.len());
-            ui.allocate_ui_with_layout(Vec2::new(ui.available_width(), 34.0), egui::Layout::left_to_right(egui::Align::Center), |ui| {
+            ui.allocate_ui_with_layout(Vec2::new(ui.available_width(), 34.0), egui::Layout::left_to_right(egui::Align::Center).with_main_wrap(true), |ui| {
                 if theme::button(ui, "Refresh", Btn::Plain, free, 90.0).clicked() { app.startup_reload(&ctx); app.status = "Startup list refreshed.".into(); }
                 if all > 0 { ui.label(RichText::new(format!("{on} of {all} start with Windows{}", if all > on { format!("  \u{b7}  {} switched off", all - on) } else { String::new() })).font(ui_font(12.5)).color(ACCENT_TEXT)); }
             });
@@ -99,7 +99,7 @@ impl App {
             note(ui, "Fullscreen optimizations off: makes a game's Fullscreen mode true exclusive fullscreen instead of Windows' borderless-style version. On Windows 11 the two usually perform the same, and Microsoft recommends leaving it alone. Results vary by game: some run steadier with it off, some the opposite. Test per game and keep the better result. No effect on games that only run borderless.");
             ui.add_space(4.0);
             let set = app.games.iter().filter(|g| g.high_gpu || g.no_fso).count();
-            ui.allocate_ui_with_layout(Vec2::new(ui.available_width(), 34.0), egui::Layout::left_to_right(egui::Align::Center), |ui| {
+            ui.allocate_ui_with_layout(Vec2::new(ui.available_width(), 34.0), egui::Layout::left_to_right(egui::Align::Center).with_main_wrap(true), |ui| {
                 if theme::button(ui, "Add a game...", Btn::Plain, true, 130.0).clicked() {
                     if let Some(exe) = native::pick_file(app.hwnd, "Pick the game's .exe", "Programs (*.exe)", "*.exe") {
                         games::add_manual(&exe);

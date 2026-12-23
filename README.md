@@ -48,7 +48,7 @@ cargo build --release --target x86_64-pc-windows-gnu
 python3 tools/gen_notices.py
 cp ~/.cargo/registry/src/*/webview2-com-sys-*/x64/WebView2Loader.dll dist/
 cp LICENSE dist/LICENSE.txt
-makensis -DVERSION=2.4 installer/eventhorizon.nsi
+makensis -DVERSION=2.4.1 installer/eventhorizon.nsi
 ```
 
 `WebView2Loader.dll` has to be next to `EventHorizon.exe`. `panel/` is OpenMouse's control panel, built from its source. `tools/pack_panel.py` makes it again from an OpenMouse checkout.

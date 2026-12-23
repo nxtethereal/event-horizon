@@ -1664,6 +1664,7 @@ $script:KnownOpeners = '(?i)VLC|mpv|mpc-?(hc|be)|PotPlayer|KMPlayer|SMPlayer|foo
 # The command a file type's Open runs; $null when it has none or its program is gone, '' for a Store app.
 function Get-ProgIdCommand([string]$ProgId, [string]$Not = '') {
     if (-not $ProgId) { return $null }
+    if ($ProgId -like 'cmd:*') { return $ProgId.Substring(4) }
     foreach ($root in 'HKCU:\Software\Classes','HKLM:\SOFTWARE\Classes') {
         $k = "$root\$ProgId"
         $cmd = $null; foreach ($verb in 'open','play') { if ($null -eq $cmd -and (Test-Path "$k\shell\$verb\command")) { $cmd = "$(Read-DetValLive "$k\shell\$verb\command" '(default)')" } }
@@ -1681,30 +1682,40 @@ function Get-PickedProgId([string]$Key) {
     foreach ($k in "$Key\UserChoiceLatest\ProgId","$Key\UserChoiceLatest","$Key\UserChoice") { $v = "$(Read-DetValLive $k 'ProgId')"; if ($v) { return $v } }
     return ''
 }
-function Test-FileOpens([string]$Ext, [string]$Not = '') {
+# The types Windows tries for a file: the default you picked and nothing else, or without one what is registered for it.
+function Get-FileProgIds([string]$Ext) {
     $fe = "HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\FileExts\$Ext"
     $pick = Get-PickedProgId $fe
+    if ($pick) { return @($pick) }
     # Windows' own names for web files lead to Internet Explorer
-    $ids = if ($pick) { @($pick) } else {
-        @("$(Read-DetValLive "HKCU:\Software\Classes\$Ext" '(default)')","$(Read-DetValLive "HKLM:\SOFTWARE\Classes\$Ext" '(default)')") +
-        @(foreach ($k in $fe,"HKCU:\Software\Classes\$Ext","HKLM:\SOFTWARE\Classes\$Ext") { Get-RegValueNames "$k\OpenWithProgids" }) | Where-Object { $_ -and $_ -notmatch '(?i)^(x?htmlfile|svgfile)$' }
-    }
-    foreach ($id in $ids) { if (Test-ProgIdOpens $id $Not) { return $true } }
+    return @(@("$(Read-DetValLive "HKCU:\Software\Classes\$Ext" '(default)')","$(Read-DetValLive "HKLM:\SOFTWARE\Classes\$Ext" '(default)')") +
+        @(foreach ($k in $fe,"HKCU:\Software\Classes\$Ext","HKLM:\SOFTWARE\Classes\$Ext") { Get-RegValueNames "$k\OpenWithProgids" }) | Where-Object { $_ -and $_ -notmatch '(?i)^(x?htmlfile|svgfile)$' })
+}
+function Test-FileOpens([string]$Ext, [string]$Not = '') {
+    foreach ($id in (Get-FileProgIds $Ext)) { if (Test-ProgIdOpens $id $Not) { return $true } }
     if ($Not) { return $false }
+    # a type that still names a missing program hides the actions below it
+    if (Get-StaleProgId $Ext) { return $false }
     foreach ($root in 'HKCU:\Software\Classes','HKLM:\SOFTWARE\Classes') { if ("$(Read-DetValLive "$root\SystemFileAssociations\$Ext\shell\open\command" '(default)')") { return $true } }
     return $false
+}
+function Get-StaleProgId([string]$Ext) {
+    foreach ($id in @(Get-FileProgIds $Ext | Select-Object -First 1)) {
+        foreach ($root in 'HKCU:\Software\Classes','HKLM:\SOFTWARE\Classes') { if ("$(Read-DetValLive "$root\$id\shell\open\command" '(default)')" -and -not (Test-ProgIdOpens $id)) { return $id } }
+    }
+    return ''
 }
 function Test-OldViewer { return ((Test-Path "$env:ProgramFiles\Windows Photo Viewer\PhotoViewer.dll") -and (Test-ProgIdOpens $script:OldViewer)) }
 $script:RegApps = $null
 function Get-RegisteredApps {
     if ($null -ne $script:RegApps) { return $script:RegApps }
-    $script:RegApps = @(foreach ($h in 'HKCU:','HKLM:') { foreach ($n in (Get-RegValueNames "$h\SOFTWARE\RegisteredApplications")) { $p = "$(Read-DetValLive "$h\SOFTWARE\RegisteredApplications" $n)"; if ($p) { [pscustomobject]@{ Name = "$n"; Key = "$h\$($p.Trim('\'))\FileAssociations" } } } })
+    $script:RegApps = @(foreach ($h in 'HKCU:','HKLM:') { foreach ($n in (Get-RegValueNames "$h\SOFTWARE\RegisteredApplications")) { $p = "$(Read-DetValLive "$h\SOFTWARE\RegisteredApplications" $n)"; if ($p -and "$n $p" -match $script:KnownOpeners) { "$h\$($p.Trim('\'))\FileAssociations" } } })
     return $script:RegApps
 }
 function Find-KnownOpener([string]$Ext) {
-    foreach ($a in (Get-RegisteredApps)) {
-        $id = "$(Read-DetValLive $a.Key $Ext)"
-        if ($id -and "$($a.Name) $id" -match $script:KnownOpeners -and (Get-ProgIdCommand $id)) { return $id }
+    foreach ($k in (Get-RegisteredApps)) {
+        $id = "$(Read-DetValLive $k $Ext)"
+        if ($id -and (Get-ProgIdCommand $id)) { return $id }
     }
     return ''
 }
@@ -1729,7 +1740,7 @@ function Find-Opener([string]$Ext, $By) {
             'viewer'  { if (Test-OldViewer) { $script:OldViewer } }
             'player'  { foreach ($p in "$(Read-DetValLive $script:OldPlayerCaps $Ext)","WMP11.AssocFile.$($Ext.Trim('.').ToUpper())","$(Read-DetValLive $script:OldPlayerCaps '.mp4')") { if (Test-ProgIdOpens $p) { $p; break } } }
             'browser' { if ($script:BrowserReads -contains $Ext) { Get-BrowserProgId } }
-            'notepad' { "$(Read-DetValLive 'HKLM:\SOFTWARE\Classes\.txt' '(default)')" }
+            'notepad' { foreach ($e in "$env:SystemRoot\System32\notepad.exe","$env:SystemRoot\notepad.exe") { if (Test-Path $e) { "cmd:`"$e`" `"%1`""; break } } }
         }
         if ($id -and (Get-ProgIdCommand $id)) { return $id }
     }
@@ -1746,21 +1757,27 @@ function Get-BrokenKinds {
         if (@($k.test | Where-Object { -not (Test-FileOpens $_) }).Count -gt 0) { $k }
     }
 }
-# The old Windows Media Player is small, has no background part, and is Microsoft's own optional feature.
-function Add-OldPlayer {
-    Write-Line "OPEN nothing on this PC plays videos, so Windows' own old Media Player comes back. This can take a few minutes..." 'STEP'
+# Both are Microsoft's own optional features, small, with nothing in the background.
+function Add-OldApp([string]$What, [string]$Name, [string]$Cap, [string]$Feature = '') {
+    Write-Line "OPEN nothing on this PC opens $What, so Windows' own old $Name comes back. This can take a few minutes..." 'STEP'
     try {
-        $f = Get-WindowsOptionalFeature -Online -FeatureName WindowsMediaPlayer -ErrorAction SilentlyContinue
-        if ($f -and "$($f.State)" -like 'Disabled*') { Enable-WindowsOptionalFeature -Online -FeatureName WindowsMediaPlayer -All -NoRestart -WarningAction SilentlyContinue -ErrorAction Stop | Out-Null }
-        else { foreach ($c in @(Get-CapAllOnce | Where-Object { "$($_.Name)" -like 'Media.WindowsMediaPlayer*' -and "$($_.State)" -ne 'Installed' } | Select-Object -First 1)) { Add-WindowsCapability -Online -Name $c.Name -ErrorAction Stop | Out-Null } }
+        $f = $null; if ($Feature) { $f = Get-WindowsOptionalFeature -Online -FeatureName $Feature -ErrorAction SilentlyContinue }
+        if ($f -and "$($f.State)" -like 'Disabled*') { Enable-WindowsOptionalFeature -Online -FeatureName $Feature -All -NoRestart -WarningAction SilentlyContinue -ErrorAction Stop | Out-Null }
+        else { foreach ($c in @(Get-CapAllOnce | Where-Object { "$($_.Name)" -like "$Cap*" -and "$($_.State)" -ne 'Installed' } | Select-Object -First 1)) { Add-WindowsCapability -Online -Name $c.Name -ErrorAction Stop | Out-Null } }
     } catch { Write-Line "OPEN it could not be added ($(("$($_.Exception.Message)" -split "`n")[0].Trim())). Windows Update has to be on for this." 'WARN' }
 }
 function Test-PlayerLeft { return ((Find-KnownOpener '.mp4') -or @(Get-AppxAllOnce | Where-Object { "$($_.Name)" -eq 'Microsoft.ZuneMusic' }).Count -gt 0) }
-function Set-Openers([switch]$AddPlayer) {
+function Set-Openers([switch]$AddMissing) {
     $script:RegApps = $null; $script:BrowserId = $null
+    if (@(Get-AppxAllOnce).Count -eq 0) { return }
     $gone = @($script:OpenKinds | Where-Object { Test-OpenerGone $_ })
+    Clear-OpenerKinds @($script:OpenKinds | Where-Object { $gone -notcontains $_ })
     if ($gone.Count -eq 0) { return }
-    if ($AddPlayer -and -not $DryRun -and @(Get-BrokenKinds | Where-Object { $_.id -eq 'videos' }).Count -gt 0 -and -not (Find-Opener '.mov' @('player'))) { Add-OldPlayer }
+    if ($AddMissing -and -not $DryRun) {
+        $no = @(Get-BrokenKinds | ForEach-Object { $_.id })
+        if ($no -contains 'videos' -and -not (Find-Opener '.mov' @('player'))) { Add-OldApp 'videos' 'Media Player' 'Media.WindowsMediaPlayer' 'WindowsMediaPlayer' }
+        if ($no -contains 'text' -and -not (Find-Opener '.txt' @('notepad'))) { Add-OldApp 'text files' 'Notepad' 'Microsoft.Windows.Notepad.System' }
+    }
     foreach ($k in $gone) {
         $did = @{}
         foreach ($x in $k.ext) {
@@ -1772,28 +1789,43 @@ function Set-Openers([switch]$AddPlayer) {
                 Set-Reg -Path $a -Name '(Default)' -Value 'open' -Type String
                 Set-Reg -Path "$a\open" -Name 'EventHorizon' -Value '1' -Type String
                 Set-Reg -Path "$a\open\command" -Name '(Default)' -Value (Get-ProgIdCommand $id) -Type String
+                $stale = Get-StaleProgId $x
+                if ($stale) {
+                    Set-Reg -Path "HKCU:\Software\Classes\$stale\shell\open" -Name 'EventHorizon' -Value '1' -Type String
+                    Set-Reg -Path "HKCU:\Software\Classes\$stale\shell\open\command" -Name '(Default)' -Value (Get-ProgIdCommand $id) -Type String
+                }
             }
             $did[$id] = $true
         }
         if ($did.Count -gt 0) {
-            $with = @($did.Keys | ForEach-Object { if ($_ -eq $script:OldViewer) { 'the old Windows Photo Viewer' } elseif ($_ -like 'WMP*') { 'the old Windows Media Player' } elseif ($_ -like 'txtfile*') { 'the classic Notepad' } elseif ($_ -eq $script:BrowserId) { 'your browser' } else { ($_ -split '[.\-]')[0] } } | Select-Object -Unique) -join ' and '
+            $with = @($did.Keys | ForEach-Object { if ($_ -eq $script:OldViewer) { 'the old Windows Photo Viewer' } elseif ($_ -like 'WMP*') { 'the old Windows Media Player' } elseif ($_ -like 'cmd:*notepad.exe*') { 'the classic Notepad' } elseif ($_ -eq $script:BrowserId) { 'your browser' } else { ($_ -split '[.\-]')[0] } } | Select-Object -Unique) -join ' and '
             Write-Line "OPEN $($k.what): $(if ($DryRun) { 'would open in ' })$with" $(if ($DryRun) { 'DRY' } else { 'OK' })
         }
         # offered under Open with too
         if ($k.id -eq 'pictures' -and -not $DryRun -and (Test-OldViewer)) { foreach ($x in $k.ext) { if (-not (Read-DetValLive $script:OldViewerCaps $x)) { Set-Reg -Path $script:OldViewerCaps -Name $x -Value $script:OldViewer -Type String } } }
     }
     if ($DryRun) { return }
-    foreach ($k in @(Get-BrokenKinds)) { Write-Line "OPEN nothing on this PC opens $($k.what) any more. $(if ($k.id -in 'videos','music') { 'Fix it on Home brings back a small player, or install VLC' } else { 'Install a program for them' })." 'WARN' }
+    foreach ($k in @(Get-BrokenKinds)) { Write-Line "OPEN nothing on this PC opens $($k.what) any more. $(if ($k.id -in 'videos','music') { 'Fix it on Home brings back a small player, or install VLC' } elseif ($k.id -eq 'text') { 'Fix it on Home brings back the classic Notepad' } else { 'Install a program for them' })." 'WARN' }
 }
 # The app is back, so its file types go back to it. Only what this app set: the mark says which.
-function Clear-Openers([string]$AppName) {
-    if ($AppName -eq 'Microsoft.ScreenSketch' -and "$(Read-DetValLive $script:PartMark 'prtsc')") { Remove-RegValue $script:PrtScKey 'PrintScreenKeyForSnippingEnabled'; Remove-RegValue $script:PartMark 'prtsc' }
-    foreach ($x in @($script:OpenKinds | Where-Object { $_.app -contains $AppName } | ForEach-Object { $_.ext })) {
+function Clear-OpenerKinds($Kinds) {
+    $have = @(Get-RegSubKeyNames $script:TypeActions)
+    foreach ($x in @($Kinds | ForEach-Object { $_.ext } | Where-Object { $have -contains $_ })) {
+        foreach ($id in (Get-FileProgIds $x)) {
+            $o = "HKCU:\Software\Classes\$id\shell\open"
+            if (-not (Read-DetValLive $o 'EventHorizon')) { continue }
+            Remove-RegValue "$o\command" '(Default)'; Remove-RegValue $o 'EventHorizon'
+            foreach ($k in "$o\command",$o) { Remove-EmptyKey $k }
+        }
         $a = "$($script:TypeActions)\$x\shell"
         if (-not (Read-DetValLive "$a\open" 'EventHorizon')) { continue }
         Remove-RegValue "$a\open\command" '(Default)'; Remove-RegValue "$a\open" 'EventHorizon'; Remove-RegValue $a '(Default)'
         foreach ($k in "$a\open\command","$a\open",$a) { Remove-EmptyKey $k }
     }
+}
+function Clear-Openers([string]$AppName) {
+    if ($AppName -eq 'Microsoft.ScreenSketch' -and "$(Read-DetValLive $script:PartMark 'prtsc')") { Remove-RegValue $script:PrtScKey 'PrintScreenKeyForSnippingEnabled'; Remove-RegValue $script:PartMark 'prtsc' }
+    Clear-OpenerKinds @($script:OpenKinds | Where-Object { $_.app -contains $AppName })
 }
 function Get-PartHold([string]$Id) {
     switch -Regex ($Id) {
@@ -1898,7 +1930,7 @@ function Add-PartFeat([string]$Name) {
     catch { Write-Line "FEAT could not switch on $Name ($(("$($_.Exception.Message)" -split "`n")[0].Trim())). It is also under 'Turn Windows features on or off'." 'WARN' }
 }
 function Add-PartApp([string]$Name) {
-    if (@(Get-AppxPackage -Name $Name -ErrorAction SilentlyContinue).Count -gt 0) { Write-Line "APPX $Name is already back" 'OK'; return }
+    if (@(Get-AppxPackage -Name $Name -ErrorAction SilentlyContinue).Count -gt 0) { Write-Line "APPX $Name is already back" 'OK'; Clear-Openers $Name; return }
     if ($DryRun) { Write-Line "APPX would install $Name from the Microsoft Store" 'DRY'; return }
     if ($Name -eq 'Microsoft.WindowsStore') {
         try { Start-Process -FilePath "$env:SystemRoot\System32\WSReset.exe" -ArgumentList '-i' -ErrorAction Stop; Write-Line "APPX Windows is downloading the Microsoft Store again. It appears in Start in a few minutes." 'OK' }
@@ -5171,7 +5203,7 @@ if ($VanguardCheck) { $f = Test-Vanguard; exit $f }
 
 if ($FixOpeners) {
     Write-Line "Giving files something to open them again" 'STEP'
-    Set-Openers -AddPlayer
+    Set-Openers -AddMissing
     if (@(Get-BrokenKinds).Count -eq 0) { Write-Line "Everything opens again. If Windows asks once which program to use, the one named above is the right pick." 'OK' }
     Write-UndoJournal; exit 0
 }

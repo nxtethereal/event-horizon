@@ -412,7 +412,7 @@ impl App {
                 let note = if t.exact { format!("Goes to {}'s BIOS page for {}.", t.site.clone().unwrap_or_default(), t.name) }
                     else if let Some(s) = &t.site { if t.url != t.search_url { format!("Goes to {s} support for {}.", t.name) } else { format!("Goes to a search of {s}'s own site for {}.", t.name) } }
                     else { format!("Unknown maker: goes to a web search for {}.", t.name) };
-                ui.horizontal(|ui| {
+                ui.horizontal_wrapped(|ui| {
                     ui.label(RichText::new(note).font(ui_font(11.5)).color(FAINT));
                     if t.url != t.search_url && theme::link(ui, "Wrong page? Search the maker's site for this board instead").clicked() { app.open_bios_page(&ctx, true); }
                 });

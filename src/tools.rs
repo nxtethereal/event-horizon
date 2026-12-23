@@ -93,7 +93,7 @@ impl App {
             let opt: Vec<&Vec<String>> = rows.iter().filter(|f| f[2] == "opt" && running(f) && !pending(f) && in_use(f).is_empty()).collect();
             let held = rows.iter().filter(|f| f[2] == "opt" && running(f) && !pending(f) && !in_use(f).is_empty()).count();
             let ok_name = |n: &str| !n.contains([',', '"', '`']);   // a comma would split one name into two
-            ui.allocate_ui_with_layout(Vec2::new(ui.available_width(), 34.0), egui::Layout::left_to_right(egui::Align::Center), |ui| {
+            ui.allocate_ui_with_layout(Vec2::new(ui.available_width(), 34.0), egui::Layout::left_to_right(egui::Align::Center).with_main_wrap(true), |ui| {
                 find_box(ui, &mut app.svc_filter, "Find a service");
                 if theme::button(ui, if app.svc_all { "Show: all running" } else { "Show: can turn off" }, Btn::Plain, true, 150.0).clicked() { app.svc_all = !app.svc_all; }
                 if theme::button(ui, "Refresh", Btn::Plain, free, 90.0).clicked() { app.run_engine(&ctx, "Service list", "-SvcList", false, true); }
@@ -149,7 +149,7 @@ impl App {
             let found: std::collections::HashMap<String, (f64, u32, String)> = app.rows("CLEAN").iter().filter(|f| f.len() >= 3).map(|f| (f[0].clone(), (f[1].parse().unwrap_or(0.0), f[2].parse().unwrap_or(0), f.get(3).cloned().unwrap_or_default()))).collect();
             let picked: Vec<&str> = CLEAN.iter().filter(|c| *app.clean_pick.get(c.0).unwrap_or(&c.3)).map(|c| c.0).collect();
             let total: f64 = picked.iter().filter_map(|id| found.get(*id)).map(|f| f.0).sum();
-            ui.allocate_ui_with_layout(Vec2::new(ui.available_width(), 34.0), egui::Layout::left_to_right(egui::Align::Center), |ui| {
+            ui.allocate_ui_with_layout(Vec2::new(ui.available_width(), 34.0), egui::Layout::left_to_right(egui::Align::Center).with_main_wrap(true), |ui| {
                 if theme::button(ui, "Scan", Btn::Plain, free, 100.0).clicked() { app.run_engine(&ctx, "Leftover scan", "-CleanScan", false, true); }
                 let label = if found.is_empty() { format!("Clean {} selected", picked.len()) } else { format!("Clean {} selected  ({})", picked.len(), pretty(total)) };
                 if theme::button(ui, &label, Btn::Primary, free && !picked.is_empty(), 0.0).clicked() {
@@ -232,7 +232,7 @@ impl App {
             let rows: Vec<Vec<String>> = app.rows("APP").iter().filter(|f| f.len() >= 8).cloned().collect();
             let quar: Vec<String> = app.rows("QUAR").last().cloned().unwrap_or_default();
             let (qb, qn): (f64, u32) = (quar.first().and_then(|s| s.parse().ok()).unwrap_or(0.0), quar.get(1).and_then(|s| s.parse().ok()).unwrap_or(0));
-            ui.allocate_ui_with_layout(Vec2::new(ui.available_width(), 34.0), egui::Layout::left_to_right(egui::Align::Center), |ui| {
+            ui.allocate_ui_with_layout(Vec2::new(ui.available_width(), 34.0), egui::Layout::left_to_right(egui::Align::Center).with_main_wrap(true), |ui| {
                 find_box(ui, &mut app.app_filter, "Find a program");
                 crate::ui::segmented_id(ui, "app-sort", &mut app.app_sort, &["Name", "Largest", "Newest"]);
                 if theme::button(ui, "Refresh", Btn::Plain, free, 90.0).clicked() { app.run_engine(&ctx, "Program list", "-AppList", false, true); }
