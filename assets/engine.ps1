@@ -24,6 +24,7 @@ param(
     [switch]$Aggressive,
     [switch]$NoHibernate,
     [switch]$ReclaimDisk,
+    [switch]$FixOpeners,
     [switch]$NoIndexing,
     [switch]$NoSysMain,
     [switch]$NoMemoryCompression,
@@ -268,17 +269,21 @@ function Get-Snapshot {
     $os = Get-CimOnce Win32_OperatingSystem
     $usedKb = $os.TotalVisibleMemorySize - $os.FreePhysicalMemory
     [pscustomobject]@{
-        Processes  = (Get-Process).Count
-        Services   = (Get-Service | Where-Object { $_.Status -eq 'Running' }).Count
+        Processes  = ($procs = @(Get-Process)).Count
+        Services   = ($svcs = @(Get-Service | Where-Object { $_.Status -eq 'Running' })).Count
         RamUsedMB  = [math]::Round($usedKb / 1024, 0)
         RamTotalMB = [math]::Round($os.TotalVisibleMemorySize / 1024, 0)
+        ProcNames  = @($procs | ForEach-Object { "$($_.ProcessName)" })
+        SvcNames   = @($svcs | ForEach-Object { "$($_.Name)" })
     }
 }
 
 # What a restart will leave running, worked out from what is switched off but still running now. Services set to
-# manual are counted as staying, so this errs towards the higher number.
-function Get-RestartForecast {
-    $r = [pscustomobject]@{ Ok = $false; GoneServices = 0; GoneProcesses = 0 }
+# manual are counted as staying, so this errs towards the higher number. Given the snapshot from before the run, what
+# Windows started to carry it out (its installer services and their helpers) counts as going too.
+$script:RunHelpers = 'TiWorker','DismHost','Dism','MoUsoCoreWorker','mscorsvw','ngen','ngentask','WindowsPackageManagerServer','CompPkgSrv','backgroundTaskHost','SearchProtocolHost','SearchFilterHost'
+function Get-RestartForecast { param($Before, $After)
+    $r = [pscustomobject]@{ Ok = $false; GoneServices = 0; GoneProcesses = 0; Helpers = 0 }
     try {
         $root = 'HKLM:\SYSTEM\CurrentControlSet\Services'
         $running = @(Get-CimInstance Win32_Service -ErrorAction Stop | Where-Object { $_.State -eq 'Running' })
@@ -290,11 +295,19 @@ function Get-RestartForecast {
             if (-not $off -and "$($s.Name)" -match '^(.+)_[0-9a-f]{4,8}$') {
                 try { $off = ((Get-ItemProperty -Path "$root\$($Matches[1])" -Name Start -ErrorAction Stop).Start -eq 4) } catch {}
             }
+            $temp = $false
+            if (-not $off -and $Before -and @($Before.SvcNames).Count -gt 0 -and $Before.SvcNames -notcontains "$($s.Name)") {
+                try { $temp = ((Get-ItemProperty -Path "$root\$($s.Name)" -Name Start -ErrorAction Stop).Start -eq 3) } catch {}
+            }
             if ($off) { $r.GoneServices++ }
+            if ($temp) { $r.Helpers++; $off = $true }
             $id = 0; try { $id = [int]$s.ProcessId } catch {}
             if ($id -gt 0) { if (-not $hosts.ContainsKey($id)) { $hosts[$id] = $true }; if (-not $off) { $hosts[$id] = $false } }
         }
         $r.GoneProcesses = @($hosts.Values | Where-Object { $_ }).Count
+        if ($Before -and $After) {
+            foreach ($h in $script:RunHelpers) { $r.GoneProcesses += [math]::Max(0, @($After.ProcNames | Where-Object { $_ -eq $h }).Count - @($Before.ProcNames | Where-Object { $_ -eq $h }).Count) }
+        }
         $r.Ok = $true
     } catch {}
     return $r
@@ -475,6 +488,10 @@ function Set-Reg { param([string]$Path,[string]$Name,$Value,[string]$Type='DWord
     }
 }
 
+function Remove-EmptyKey([string]$Path) {
+    if ($DryRun -or -not (Test-Path $Path)) { return }
+    if ((Get-RegSubKeyNames $Path).Count -eq 0 -and (Get-RegValueNames $Path).Count -eq 0) { Remove-Item -Path $Path -Force -ErrorAction SilentlyContinue }
+}
 function Restore-Reg { param($e)
     if (-not (Test-Path $e.path)) {
         if (-not $e.keyExisted) { return }
@@ -492,6 +509,7 @@ function Restore-Reg { param($e)
         if ($isDefault) { Remove-ItemProperty -Path $e.path -Name '(default)' -ErrorAction SilentlyContinue }
         else { Remove-ItemProperty -Path $e.path -Name $e.name -ErrorAction SilentlyContinue }
         Write-Line "removed  REG $($e.path) :: $($e.name)" 'OK'
+        if ($e.keyExisted -eq $false) { Remove-EmptyKey $e.path }
     }
 }
 
@@ -1449,7 +1467,8 @@ $script:PartTable = [ordered]@{
     snip           = @{ title = 'Snipping Tool';            app = @('Microsoft.ScreenSketch') }
     terminal       = @{ title = 'Windows Terminal';         app = @('Microsoft.WindowsTerminal') }
     calc           = @{ title = 'Calculator';               app = @('Microsoft.WindowsCalculator') }
-    codecs         = @{ title = 'Store codecs';             app = @('Microsoft.HEIFImageExtension','Microsoft.HEVCVideoExtension','Microsoft.WebpImageExtension','Microsoft.VP9VideoExtensions','Microsoft.AV1VideoExtension','Microsoft.AVCEncoderVideoExtension','Microsoft.WebMediaExtensions','Microsoft.RawImageExtension','Microsoft.MPEG2VideoExtension') }
+    codecs         = @{ title = 'Picture and video codecs'; app = @('Microsoft.HEIFImageExtension','Microsoft.WebpImageExtension','Microsoft.VP9VideoExtensions','Microsoft.AV1VideoExtension','Microsoft.WebMediaExtensions','Microsoft.RawImageExtension','Microsoft.MPEG2VideoExtension') }
+    hevc           = @{ title = 'HEVC video';               app = @('Microsoft.HEVCVideoExtension','Microsoft.HEVCVideoExtensions') }
     promos         = @{ title = 'Promoted Store apps';      app = @('7EE7776C.LinkedInforWindows','king.com.*','Facebook.*','*.Facebook','BytedancePte.Ltd.TikTok','Disney.37853FC22B2CE','AmazonVideo.PrimeVideo','4DF9E0F8.Netflix','*.ESPNInc*','*.DuolingoInc*','D5EA27B7.Duolingo-LearnLanguagesforFree','AdobeSystemsIncorporated.AdobePhotoshopExpress','*.HuluLLC*','*.PicsArt*','*.TwitterInc*','9E2F88E3.Twitter') }
     store          = @{ title = 'Microsoft Store';          app = @('Microsoft.WindowsStore','Microsoft.StorePurchaseApp') }
     healthtools    = @{ title = 'Update nags';              custom = $true }
@@ -1485,7 +1504,7 @@ $script:StoreIds = @{
     'Microsoft.Windows.Photos' = '9WZDNCRFJBH4'; 'Microsoft.Paint' = '9PCFS5B6T72H'; 'Microsoft.WindowsNotepad' = '9MSMLRH6LZF3'; 'Microsoft.ScreenSketch' = '9MZ95KL8MR0L'
     'Microsoft.WindowsTerminal' = '9N0DX20HK701'; 'Microsoft.WindowsCalculator' = '9WZDNCRFHVN5'; 'Microsoft.HEIFImageExtension' = '9PMMSR1CGPWG'; 'Microsoft.HEVCVideoExtension' = '9N4WGH0Z6VHQ'
     'Microsoft.WebpImageExtension' = '9PG2DK419DRG'; 'Microsoft.VP9VideoExtensions' = '9N4D0MSMP0PT'; 'Microsoft.AV1VideoExtension' = '9MVZQVXJBQ9V'; 'Microsoft.WebMediaExtensions' = '9N5TDP8VCMHS'
-    'Microsoft.RawImageExtension' = '9NCTDW2W1BH8'; 'Microsoft.MPEG2VideoExtension' = '9N95Q1ZZPMH4'; 'MicrosoftCorporationII.WindowsSubsystemForLinux' = '9P9TQF7MRM4R'
+    'Microsoft.RawImageExtension' = '9NCTDW2W1BH8'; 'Microsoft.MPEG2VideoExtension' = '9N95Q1ZZPMH4'; 'Microsoft.AVCEncoderVideoExtension' = '9PB0TRCNRHFX'; 'Microsoft.HEVCVideoExtensions' = '9NMZLZ57R3T7'; 'MicrosoftCorporationII.WindowsSubsystemForLinux' = '9P9TQF7MRM4R'
 }
 $script:CapAll = $null; $script:FeatAll = $null; $script:CapFail = $false; $script:FeatFail = $false
 function Get-CapAllOnce {
@@ -1570,27 +1589,216 @@ function Get-HealthTools {
     return @($out)
 }
 $script:XboxHold = $null
+# The Xbox app installs to <drive>\XboxGames unless told otherwise; .GamingRoot in the drive's root names the folder.
+function Get-XboxFolders {
+    $out = @()
+    try {
+        foreach ($d in @(Get-CimOnce Win32_LogicalDisk | Where-Object { "$($_.DriveType)" -eq '3' })) {
+            $root = "$($d.DeviceID)"; $out += "$root\XboxGames"
+            try {
+                $f = "$root\.GamingRoot"
+                if (Test-Path $f) {
+                    $b = [IO.File]::ReadAllBytes($f)
+                    if ($b.Length -gt 10 -and [Text.Encoding]::ASCII.GetString($b, 0, 4) -eq 'RGBX') {
+                        $n = ([Text.Encoding]::Unicode.GetString($b, 8, $b.Length - 8) -split [char]0)[0].Trim('\')
+                        if ($n -and $n -notmatch '[:*?"<>|]') { $out += "$root\$n" }
+                    }
+                }
+            } catch {}
+        }
+    } catch {}
+    return @($out | Select-Object -Unique)
+}
+# Every add-on gets a folder of its own next to the games. Only a game lists a program to start.
+function Get-XboxGames {
+    $out = @()
+    foreach ($dir in (Get-XboxFolders)) {
+        if (-not (Test-Path $dir)) { continue }
+        foreach ($g in @(Get-ChildItem -Path $dir -Directory -ErrorAction SilentlyContinue | Where-Object { $_.Name -ne 'GameSave' })) {
+            $in = "$($g.FullName)\Content"
+            $text = $null; try { $text = [IO.File]::ReadAllText("$in\MicrosoftGame.config") } catch {}
+            if ($null -ne $text) { if ($text -match '(?i)<Executable\b') { $out += "$($g.Name)" }; continue }
+            $exe = $null; try { $exe = @([IO.Directory]::GetFiles($in, '*.exe')).Count } catch [IO.DirectoryNotFoundException] { $exe = 0 } catch {}
+            if ($null -eq $exe -or $exe -gt 0) { $out += "$($g.Name)" }
+        }
+    }
+    return @($out | Select-Object -Unique)
+}
 function Get-XboxHold {
     if ($null -ne $script:XboxHold) { return $script:XboxHold }
     $why = ''
     if (Get-HandheldName) { $why = 'handheld: Xbox mode and the Xbox button use it' }
     if (-not $why) {
-        $n = 0
-        try {
-            foreach ($d in @(Get-CimOnce Win32_LogicalDisk | Where-Object { "$($_.DriveType)" -eq '3' })) {
-                $dir = "$($d.DeviceID)\XboxGames"
-                if (Test-Path $dir) { $n += @(Get-ChildItem -Path $dir -Directory -ErrorAction SilentlyContinue | Where-Object { $_.Name -ne 'GameSave' }).Count }
-            }
-        } catch {}
-        if ($n -gt 0) { $why = "$n game$(if ($n -eq 1) { '' } else { 's' }) installed through the Xbox app need$(if ($n -eq 1) { 's' } else { '' }) it" }
+        $g = @(Get-XboxGames)
+        if ($g.Count -eq 1) { $why = "$($g[0]), installed through the Xbox app, needs it" }
+        elseif ($g.Count -eq 2) { $why = "$($g[0]) and $($g[1]), installed through the Xbox app, need it" }
+        elseif ($g.Count -gt 2) { $why = "$($g[0]) and $($g.Count - 1) other games installed through the Xbox app need it" }
         elseif (@(Get-AppxAllOnce | Where-Object { "$($_.Name)" -in 'Microsoft.MinecraftUWP','Microsoft.4297127D64EC6' }).Count -gt 0) { $why = 'Minecraft signs in with it' }
     }
     $script:XboxHold = $why
     return $why
 }
+# What opens a file once the app that did is gone. Windows keeps the default you once had even when that app is removed,
+# and then looks at nothing but that and the actions of the file type itself. For a picture the only one of those is
+# Print. So the replacement is an Open action on the file type (seen on a real PC: a new default alone is ignored).
+$script:OldViewer = 'PhotoViewer.FileAssoc.Tiff'
+$script:OldViewerCaps = 'HKLM:\SOFTWARE\Microsoft\Windows Photo Viewer\Capabilities\FileAssociations'
+$script:OldPlayerCaps = 'HKLM:\SOFTWARE\Clients\Media\Windows Media Player\Capabilities\FileAssociations'
+$script:TypeActions = 'HKCU:\Software\Classes\SystemFileAssociations'
+$script:PrtScKey = 'HKCU:\Control Panel\Keyboard'
+$script:OpenKinds = @(
+    @{ id = 'pictures'; what = 'pictures';           app = @('Microsoft.Windows.Photos'); test = @('.jpg','.png'); ext = @('.jpg','.jpeg','.jpe','.jfif','.png','.bmp','.dib','.tif','.tiff'); by = @('viewer') }
+    @{ id = 'webpics';  what = 'GIF and WebP files'; app = @('Microsoft.Windows.Photos'); test = @('.gif'); ext = @('.gif','.webp','.avif'); by = @('browser') }
+    @{ id = 'heic';     what = 'iPhone photos';      app = @('Microsoft.Windows.Photos'); ext = @('.heic','.heif'); by = @('viewer') }
+    @{ id = 'videos';   what = 'videos';             app = @('Microsoft.ZuneMusic','Microsoft.ZuneVideo'); test = @('.mp4','.mov'); ext = @('.mp4','.m4v','.mov','.avi','.wmv','.mkv','.mpg','.mpeg','.3gp','.mts','.m2ts'); by = @('player','browser') }
+    @{ id = 'webvideo'; what = 'WebM videos';        app = @('Microsoft.ZuneMusic','Microsoft.ZuneVideo'); ext = @('.webm'); by = @('browser') }
+    @{ id = 'music';    what = 'music';              app = @('Microsoft.ZuneMusic'); test = @('.mp3','.wav'); ext = @('.mp3','.wav','.flac','.m4a','.aac','.wma'); by = @('player','browser') }
+    @{ id = 'webmusic'; what = 'OGG and Opus files'; app = @('Microsoft.ZuneMusic'); ext = @('.ogg','.opus'); by = @('browser') }
+    @{ id = 'pdf';      what = 'PDF files';          app = @('edge'); test = @('.pdf'); ext = @('.pdf'); by = @('browser') }
+    @{ id = 'web';      what = 'saved web pages';    app = @('edge'); ext = @('.htm','.html','.xhtml','.svg'); by = @('browser') }
+    @{ id = 'text';     what = 'text files';         app = @('Microsoft.WindowsNotepad'); test = @('.txt'); ext = @('.txt','.log','.md'); by = @('notepad') }
+)
+$script:BrowserReads = '.gif','.webp','.avif','.svg','.webm','.mp4','.m4v','.mp3','.wav','.flac','.m4a','.ogg','.opus','.pdf','.htm','.html','.xhtml'
+# Programs made to look at or play files, as opposed to editors that merely can.
+$script:KnownOpeners = '(?i)VLC|mpv|mpc-?(hc|be)|PotPlayer|KMPlayer|SMPlayer|foobar2000|AIMP|Winamp|MusicBee|IrfanView|ImageGlass|XnView|FastStone|Honeyview|BandiView|nomacs|qView|JPEGView|PicView|SumatraPDF|Acro(bat|Exch)|Foxit|PDFXEdit'
+# The command a file type's Open runs; $null when it has none or its program is gone, '' for a Store app.
+function Get-ProgIdCommand([string]$ProgId, [string]$Not = '') {
+    if (-not $ProgId) { return $null }
+    foreach ($root in 'HKCU:\Software\Classes','HKLM:\SOFTWARE\Classes') {
+        $k = "$root\$ProgId"
+        $cmd = $null; foreach ($verb in 'open','play') { if ($null -eq $cmd -and (Test-Path "$k\shell\$verb\command")) { $cmd = "$(Read-DetValLive "$k\shell\$verb\command" '(default)')" } }
+        if ($null -eq $cmd) { continue }
+        if ($Not -and "$(Read-DetValLive "$k\Application" 'AppUserModelID')" -like "${Not}_*") { continue }
+        $cmd = [Environment]::ExpandEnvironmentVariables($cmd)
+        $exe = ''; if ($cmd -match '(?i)^\s*(?:"([^"]+\.exe)"|(\S+\.exe))') { $exe = "$($Matches[1])$($Matches[2])" }
+        if ($exe -like '?:\*' -and -not (Test-Path $exe)) { continue }
+        return $cmd
+    }
+    return $null
+}
+function Test-ProgIdOpens([string]$ProgId, [string]$Not = '') { return ($null -ne (Get-ProgIdCommand $ProgId $Not)) }
+function Get-PickedProgId([string]$Key) {
+    foreach ($k in "$Key\UserChoiceLatest\ProgId","$Key\UserChoiceLatest","$Key\UserChoice") { $v = "$(Read-DetValLive $k 'ProgId')"; if ($v) { return $v } }
+    return ''
+}
+function Test-FileOpens([string]$Ext, [string]$Not = '') {
+    $fe = "HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\FileExts\$Ext"
+    $pick = Get-PickedProgId $fe
+    # Windows' own names for web files lead to Internet Explorer
+    $ids = if ($pick) { @($pick) } else {
+        @("$(Read-DetValLive "HKCU:\Software\Classes\$Ext" '(default)')","$(Read-DetValLive "HKLM:\SOFTWARE\Classes\$Ext" '(default)')") +
+        @(foreach ($k in $fe,"HKCU:\Software\Classes\$Ext","HKLM:\SOFTWARE\Classes\$Ext") { Get-RegValueNames "$k\OpenWithProgids" }) | Where-Object { $_ -and $_ -notmatch '(?i)^(x?htmlfile|svgfile)$' }
+    }
+    foreach ($id in $ids) { if (Test-ProgIdOpens $id $Not) { return $true } }
+    if ($Not) { return $false }
+    foreach ($root in 'HKCU:\Software\Classes','HKLM:\SOFTWARE\Classes') { if ("$(Read-DetValLive "$root\SystemFileAssociations\$Ext\shell\open\command" '(default)')") { return $true } }
+    return $false
+}
+function Test-OldViewer { return ((Test-Path "$env:ProgramFiles\Windows Photo Viewer\PhotoViewer.dll") -and (Test-ProgIdOpens $script:OldViewer)) }
+$script:RegApps = $null
+function Get-RegisteredApps {
+    if ($null -ne $script:RegApps) { return $script:RegApps }
+    $script:RegApps = @(foreach ($h in 'HKCU:','HKLM:') { foreach ($n in (Get-RegValueNames "$h\SOFTWARE\RegisteredApplications")) { $p = "$(Read-DetValLive "$h\SOFTWARE\RegisteredApplications" $n)"; if ($p) { [pscustomobject]@{ Name = "$n"; Key = "$h\$($p.Trim('\'))\FileAssociations" } } } })
+    return $script:RegApps
+}
+function Find-KnownOpener([string]$Ext) {
+    foreach ($a in (Get-RegisteredApps)) {
+        $id = "$(Read-DetValLive $a.Key $Ext)"
+        if ($id -and "$($a.Name) $id" -match $script:KnownOpeners -and (Get-ProgIdCommand $id)) { return $id }
+    }
+    return ''
+}
+$script:BrowserId = $null
+function Get-BrowserProgId {
+    if ($null -ne $script:BrowserId) { return $script:BrowserId }
+    $script:BrowserId = ''
+    $id = Get-PickedProgId 'HKCU:\Software\Microsoft\Windows\Shell\Associations\UrlAssociations\https'
+    if (Test-ProgIdOpens $id) { $script:BrowserId = $id; return $id }
+    foreach ($h in 'HKCU:','HKLM:') {
+        foreach ($n in (Get-RegSubKeyNames "$h\SOFTWARE\Clients\StartMenuInternet")) {
+            $id = "$(Read-DetValLive "$h\SOFTWARE\Clients\StartMenuInternet\$n\Capabilities\FileAssociations" '.html')"
+            if ($id -and (Test-ProgIdOpens $id)) { $script:BrowserId = $id; return $id }
+        }
+    }
+    return ''
+}
+function Find-Opener([string]$Ext, $By) {
+    $id = Find-KnownOpener $Ext; if ($id) { return $id }
+    foreach ($b in $By) {
+        $id = switch ($b) {
+            'viewer'  { if (Test-OldViewer) { $script:OldViewer } }
+            'player'  { foreach ($p in "$(Read-DetValLive $script:OldPlayerCaps $Ext)","WMP11.AssocFile.$($Ext.Trim('.').ToUpper())","$(Read-DetValLive $script:OldPlayerCaps '.mp4')") { if (Test-ProgIdOpens $p) { $p; break } } }
+            'browser' { if ($script:BrowserReads -contains $Ext) { Get-BrowserProgId } }
+            'notepad' { "$(Read-DetValLive 'HKLM:\SOFTWARE\Classes\.txt' '(default)')" }
+        }
+        if ($id -and (Get-ProgIdCommand $id)) { return $id }
+    }
+    return ''
+}
+function Test-OpenerGone($Kind) {
+    if ($Kind.app -contains 'edge') { return (-not (Test-Path (Get-EdgeExe))) }
+    $all = @(Get-AppxAllOnce); if ($all.Count -eq 0) { return $false }
+    return (@($all | Where-Object { $Kind.app -contains "$($_.Name)" }).Count -eq 0)
+}
+function Get-BrokenKinds {
+    foreach ($k in $script:OpenKinds) {
+        if (-not $k.test -or -not (Test-OpenerGone $k)) { continue }
+        if (@($k.test | Where-Object { -not (Test-FileOpens $_) }).Count -gt 0) { $k }
+    }
+}
+# The old Windows Media Player is small, has no background part, and is Microsoft's own optional feature.
+function Add-OldPlayer {
+    Write-Line "OPEN nothing on this PC plays videos, so Windows' own old Media Player comes back. This can take a few minutes..." 'STEP'
+    try {
+        $f = Get-WindowsOptionalFeature -Online -FeatureName WindowsMediaPlayer -ErrorAction SilentlyContinue
+        if ($f -and "$($f.State)" -like 'Disabled*') { Enable-WindowsOptionalFeature -Online -FeatureName WindowsMediaPlayer -All -NoRestart -WarningAction SilentlyContinue -ErrorAction Stop | Out-Null }
+        else { foreach ($c in @(Get-CapAllOnce | Where-Object { "$($_.Name)" -like 'Media.WindowsMediaPlayer*' -and "$($_.State)" -ne 'Installed' } | Select-Object -First 1)) { Add-WindowsCapability -Online -Name $c.Name -ErrorAction Stop | Out-Null } }
+    } catch { Write-Line "OPEN it could not be added ($(("$($_.Exception.Message)" -split "`n")[0].Trim())). Windows Update has to be on for this." 'WARN' }
+}
+function Test-PlayerLeft { return ((Find-KnownOpener '.mp4') -or @(Get-AppxAllOnce | Where-Object { "$($_.Name)" -eq 'Microsoft.ZuneMusic' }).Count -gt 0) }
+function Set-Openers([switch]$AddPlayer) {
+    $script:RegApps = $null; $script:BrowserId = $null
+    $gone = @($script:OpenKinds | Where-Object { Test-OpenerGone $_ })
+    if ($gone.Count -eq 0) { return }
+    if ($AddPlayer -and -not $DryRun -and @(Get-BrokenKinds | Where-Object { $_.id -eq 'videos' }).Count -gt 0 -and -not (Find-Opener '.mov' @('player'))) { Add-OldPlayer }
+    foreach ($k in $gone) {
+        $did = @{}
+        foreach ($x in $k.ext) {
+            if (Test-FileOpens $x) { continue }
+            $id = Find-Opener $x $k.by
+            if (-not $id) { continue }
+            if (-not $DryRun) {
+                $a = "$($script:TypeActions)\$x\shell"
+                Set-Reg -Path $a -Name '(Default)' -Value 'open' -Type String
+                Set-Reg -Path "$a\open" -Name 'EventHorizon' -Value '1' -Type String
+                Set-Reg -Path "$a\open\command" -Name '(Default)' -Value (Get-ProgIdCommand $id) -Type String
+            }
+            $did[$id] = $true
+        }
+        if ($did.Count -gt 0) {
+            $with = @($did.Keys | ForEach-Object { if ($_ -eq $script:OldViewer) { 'the old Windows Photo Viewer' } elseif ($_ -like 'WMP*') { 'the old Windows Media Player' } elseif ($_ -like 'txtfile*') { 'the classic Notepad' } elseif ($_ -eq $script:BrowserId) { 'your browser' } else { ($_ -split '[.\-]')[0] } } | Select-Object -Unique) -join ' and '
+            Write-Line "OPEN $($k.what): $(if ($DryRun) { 'would open in ' })$with" $(if ($DryRun) { 'DRY' } else { 'OK' })
+        }
+        # offered under Open with too
+        if ($k.id -eq 'pictures' -and -not $DryRun -and (Test-OldViewer)) { foreach ($x in $k.ext) { if (-not (Read-DetValLive $script:OldViewerCaps $x)) { Set-Reg -Path $script:OldViewerCaps -Name $x -Value $script:OldViewer -Type String } } }
+    }
+    if ($DryRun) { return }
+    foreach ($k in @(Get-BrokenKinds)) { Write-Line "OPEN nothing on this PC opens $($k.what) any more. $(if ($k.id -in 'videos','music') { 'Fix it on Home brings back a small player, or install VLC' } else { 'Install a program for them' })." 'WARN' }
+}
+# The app is back, so its file types go back to it. Only what this app set: the mark says which.
+function Clear-Openers([string]$AppName) {
+    if ($AppName -eq 'Microsoft.ScreenSketch' -and "$(Read-DetValLive $script:PartMark 'prtsc')") { Remove-RegValue $script:PrtScKey 'PrintScreenKeyForSnippingEnabled'; Remove-RegValue $script:PartMark 'prtsc' }
+    foreach ($x in @($script:OpenKinds | Where-Object { $_.app -contains $AppName } | ForEach-Object { $_.ext })) {
+        $a = "$($script:TypeActions)\$x\shell"
+        if (-not (Read-DetValLive "$a\open" 'EventHorizon')) { continue }
+        Remove-RegValue "$a\open\command" '(Default)'; Remove-RegValue "$a\open" 'EventHorizon'; Remove-RegValue $a '(Default)'
+        foreach ($k in "$a\open\command","$a\open",$a) { Remove-EmptyKey $k }
+    }
+}
 function Get-PartHold([string]$Id) {
     switch -Regex ($Id) {
         '^xbox|^gamingservices$' { return (Get-XboxHold) }
+        '^photos$' { if (-not (Test-OldViewer) -and -not (Find-KnownOpener '.jpg') -and -not (Test-FileOpens '.jpg' 'Microsoft.Windows.Photos')) { return 'nothing else on this PC opens pictures: install a viewer first' } }
         '^notepad$' { if (-not (Test-Path "$env:SystemRoot\System32\notepad.exe") -and -not (Test-Path "$env:SystemRoot\notepad.exe")) { return 'the classic Notepad is not on this PC, so there would be none left' } }
         '^(wifidrivers|landrivers)$' { if ($null -eq (Get-NetMakersOnce)) { return "the maker of a network adapter in this PC was not recognised" } }
         '^otherlang$' { if ((Get-LangKeepOnce).Count -eq 0) { return 'the languages in use could not be read' } }
@@ -1660,6 +1868,11 @@ function Remove-Part([string]$Id) {
             Write-Line "SVC  switched off $s" 'OK'
         } catch { Write-Line "SVC  could not switch off $s" 'WARN' }
     }
+    if ($Id -eq 'snip' -and $noted.Count -gt 0 -and "$(Read-DetValLive $script:PrtScKey 'PrintScreenKeyForSnippingEnabled')" -ne '0') {
+        Set-Reg -Path $script:PrtScKey -Name 'PrintScreenKeyForSnippingEnabled' -Value 0
+        Set-Reg -Path $script:PartMark -Name 'prtsc' -Value '1' -Type String
+        Write-Line "OPEN Print Screen copies the whole screen now, and Win+Print Screen saves it in Pictures > Screenshots" 'OK'
+    }
     if ($Id -eq 'notepad' -and $noted.Count -gt 0) { Remove-RegValue 'HKLM:\SOFTWARE\Classes\Applications\notepad.exe' 'NoOpenWith' }
     if ($Id -eq 'healthtools') {
         foreach ($h in @(Get-HealthTools)) {
@@ -1696,8 +1909,13 @@ function Add-PartApp([string]$Name) {
     if (-not $id) { if ($Name -ne 'Microsoft.StorePurchaseApp') { Write-Line "APPX $Name comes back from the Microsoft Store: search for it there" 'WARN' }; return }
     if (Get-Command winget -ErrorAction SilentlyContinue) {
         winget install --id $id --source msstore --silent --accept-source-agreements --accept-package-agreements | Out-Null
-        if (@(Get-AppxPackage -Name $Name -ErrorAction SilentlyContinue).Count -gt 0) { Write-Line "APPX installed $Name from the Microsoft Store" 'OK'; return }
+        if (@(Get-AppxPackage -Name $Name -ErrorAction SilentlyContinue).Count -gt 0) {
+            Write-Line "APPX installed $Name from the Microsoft Store" 'OK'
+            Clear-Openers $Name
+            return
+        }
     }
+    if ($Name -like 'Microsoft.HEVCVideoExtension*') { Write-Line "APPX HEVC could not be installed from here. Microsoft took the free one off the Store; the paid one (about a dollar) is at https://apps.microsoft.com/detail/9NMZLZ57R3T7" 'WARN'; return }
     Write-Line "APPX $Name could not be installed from here. Get it at https://apps.microsoft.com/detail/$id" 'WARN'
 }
 function Restore-Part([string]$Id) {
@@ -3453,6 +3671,7 @@ if ($Detect) {
     try { $instNow = @(Get-AppxAllOnce | ForEach-Object { "$($_.Name)" }); foreach ($b in $Bloat) { if (@($instNow | Where-Object { $_ -like $b }).Count -gt 0) { Write-Output "@@BLOAT@@$b" } } } catch {}
     # parts this app took out (the mark stays until they are put back), as opposed to ones this Windows never had
     foreach ($partId in $script:PartTable.Keys) { if ($d["Part_$partId"] -eq $true -and "$(Read-DetValLive $script:PartMark $partId)") { Write-Output "@@PARTMARK@@Part_$partId" } }
+    try { foreach ($k in @(Get-BrokenKinds)) { Write-Output "@@NOOPEN@@$($k.id)|$($k.what)|$($k.test -join ' ')" } } catch {}
     foreach ($partId in $script:PartTable.Keys) { if ($d["Part_$partId"] -eq $false) { try { $why = Get-PartHold $partId; if ($why) { Write-Output "@@PARTHOLD@@Part_$partId|$why" } } catch {} } }
     $hwLaptop = Test-IsLaptop
     $hwRam = 0; try { $hwRam = [math]::Round((Get-CimOnce Win32_ComputerSystem).TotalPhysicalMemory / 1GB, 1) } catch {}
@@ -4950,6 +5169,13 @@ if ($Report) {
 }
 if ($VanguardCheck) { $f = Test-Vanguard; exit $f }
 
+if ($FixOpeners) {
+    Write-Line "Giving files something to open them again" 'STEP'
+    Set-Openers -AddPlayer
+    if (@(Get-BrokenKinds).Count -eq 0) { Write-Line "Everything opens again. If Windows asks once which program to use, the one named above is the right pick." 'OK' }
+    Write-UndoJournal; exit 0
+}
+
 if ($Undo) {
     $journal = Get-ChildItem -Path $LogDir -Filter 'undo-*.json' -ErrorAction SilentlyContinue |
                Sort-Object LastWriteTime -Descending | Select-Object -First 1
@@ -5463,9 +5689,9 @@ foreach ($f in 'WorkFolders-Client','Printing-XPSServices-Features','MSRDC-Infra
     Disable-Feature $f
 }
 if ($Aggressive) {
-    Remove-Capability 'Media.WindowsMediaPlayer*'
     Remove-Capability 'Microsoft.Windows.PowerShell.ISE*'
-    Disable-Feature 'WindowsMediaPlayer'
+    if (Test-PlayerLeft) { Remove-Capability 'Media.WindowsMediaPlayer*'; Disable-Feature 'WindowsMediaPlayer' }
+    else { Write-Line "Kept the old Windows Media Player: nothing else here plays videos" 'INFO' }
 }
 
 } else { Write-Line "Skipped: optional feature removal (-KeepFeatures)" 'INFO' }
@@ -5634,7 +5860,7 @@ if ($SnappyUI) {
     Set-Reg -Path 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize' -Name 'EnableTransparency' -Value 0
     Set-Reg -Path 'HKCU:\Control Panel\Desktop\WindowMetrics' -Name 'MinAnimate' -Value '0' -Type String
     Set-Reg -Path 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced' -Name 'TaskbarAnimations' -Value 0
-    Set-Reg -Path 'HKCU:\Control Panel\Mouse' -Name 'MouseHoverTime' -Value '20' -Type String
+    Set-Reg -Path 'HKCU:\Control Panel\Mouse' -Name 'MouseHoverTime' -Value '10' -Type String
     Set-Reg -Path $hklmExp -Name 'NoInternetOpenWith' -Value 1
     Set-Reg -Path $hkcuPol -Name 'NoResolveSearch' -Value 1
     Set-Reg -Path $hkcuPol -Name 'NoResolveTrack' -Value 1
@@ -6008,19 +6234,31 @@ if ($NoHibernate) {
     if ($DryRun) { Write-Line "would run: powercfg /hibernate off" 'DRY' }
     else { & powercfg.exe /hibernate off; Write-Line "hiberfil.sys removed" 'OK' }
 }
+function Get-DismReason([int]$Code) {
+    switch ('{0:X8}' -f $Code) {
+        '800F0806' { return 'Windows has changes waiting for a restart' }
+        '800F0975' { return 'Windows Update is using it right now' }
+        '800F082F' { return 'Windows is busy installing something' }
+        default    { return "DISM code 0x$_" }
+    }
+}
 if ($ReclaimDisk) {
     Write-Line "Reclaiming disk (-ReclaimDisk). This takes a few minutes..." 'STEP'
     if ($DryRun) {
         Write-Line "would disable reserved storage, run component cleanup /ResetBase, purge temp + DO cache" 'DRY'
     } else {
-        & dism.exe /Online /Set-ReservedStorageState /State:Disabled | Out-Null
-        & dism.exe /Online /Cleanup-Image /StartComponentCleanup /ResetBase | Out-Null
+        $why = @()
+        & dism.exe /Online /Set-ReservedStorageState /State:Disabled | Out-Null; $rc1 = $LASTEXITCODE
+        if ($rc1 -notin 0, 3010) { $why += "Reserved Storage stayed on ($(Get-DismReason $rc1))" }
+        & dism.exe /Online /Cleanup-Image /StartComponentCleanup /ResetBase | Out-Null; $rc2 = $LASTEXITCODE
+        if ($rc2 -notin 0, 3010) { $why += "old update files were not cleaned ($(Get-DismReason $rc2))" }
         try { Delete-DeliveryOptimizationCache -Force -ErrorAction SilentlyContinue } catch {}
         foreach ($tmp in "$env:TEMP","$env:SystemRoot\Temp") {
             Get-ChildItem -Path $tmp -Force -ErrorAction SilentlyContinue |
                 Remove-Item -Recurse -Force -ErrorAction SilentlyContinue
         }
-        Write-Line "Disk reclaim done." 'OK'
+        if ($why.Count -eq 0) { Write-Line "Disk reclaim done." 'OK' }
+        else { Write-Line "Disk reclaim only got part of the way: $($why -join '; '). Restart, then apply this one again: it stays ticked." 'WARN'; Write-Output '@@REDO@@ReclaimDisk' }
     }
 }
 
@@ -6138,6 +6376,10 @@ if ($RemoveEdge) {
     }
 }
 
+# Files whose app went, in this run or before it
+$script:AppxAll = $null
+Set-Openers
+
 # Wired network adapter: last, because the adapter restarts
 if ($NicTweaks) {
     Write-Line "Wired NIC: power saving + interrupt batching off (-NicTweaks)..." 'STEP'
@@ -6175,10 +6417,10 @@ if ($Benchmark -and -not $DryRun) {
     $after = Get-Snapshot
     Show-Snapshot $before 'BEFORE'
     Show-Snapshot $after  'AFTER'
-    $fc = Get-RestartForecast
+    $fc = Get-RestartForecast $before $after
     if ($fc.Ok) {
-        Write-Line ("FORECAST processes: {0,-4} running services: {1,-4} after a restart ({2} switched-off service(s) in {3} process(es) are still running until then)" -f `
-            [math]::Max(0, $after.Processes - $fc.GoneProcesses), [math]::Max(0, $after.Services - $fc.GoneServices), $fc.GoneServices, $fc.GoneProcesses) 'OK'
+        Write-Line ("FORECAST processes: {0,-4} running services: {1,-4} after a restart ({2} switched-off service(s) still run until then; {3} more were started by Windows for this run and stop by themselves)" -f `
+            [math]::Max(0, $after.Processes - $fc.GoneProcesses), [math]::Max(0, $after.Services - $fc.GoneServices - $fc.Helpers), $fc.GoneServices, $fc.Helpers) 'OK'
     } else { Write-Line "The counts above are immediate; a restart gives the settled figure." 'INFO' }
     Write-Line ("DELTA    processes: {0}   running services: {1}   RAM: {2} MB" -f `
         ($after.Processes - $before.Processes), ($after.Services - $before.Services), ($after.RamUsedMB - $before.RamUsedMB)) 'OK'

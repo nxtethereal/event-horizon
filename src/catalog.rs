@@ -106,7 +106,7 @@ pub const RESTART: &[&str] = &["HagsOn", "MsiMode", "MsiNic", "NoMPO", "NvPstate
 
 pub const GROUPS: &[(&str, &str, &[&str])] = &[
     ("Strip Windows", "XBOX", &["Part_xboxapp", "Part_gamingservices", "Part_xboxid", "Part_xboxtcui", "Part_xboxsvc"]),
-    ("Strip Windows", "APPS THAT COME WITH WINDOWS", &["RemoveEdge", "Part_photos", "Part_paint", "Part_notepad", "Part_snip", "Part_terminal", "Part_calc", "Part_codecs", "Part_promos", "Part_store", "Part_healthtools", "Part_rdc"]),
+    ("Strip Windows", "APPS THAT COME WITH WINDOWS", &["RemoveEdge", "Part_photos", "Part_paint", "Part_notepad", "Part_snip", "Part_terminal", "Part_calc", "Part_codecs", "Part_hevc", "Part_promos", "Part_store", "Part_healthtools", "Part_rdc"]),
     ("Strip Windows", "OLD AND RARELY USED COMPONENTS", &["Part_openssh", "Part_printmgmt", "Part_vbscript", "Part_iemode", "Part_onesync", "Part_wordpad", "Part_wmic", "Part_xpsviewer"]),
     ("Strip Windows", "FACE, PEN, SPEECH AND READING", &["Part_helloface", "Part_handwriting", "Part_ocr", "Part_speech", "Part_tts"]),
     ("Strip Windows", "DRIVERS AND LANGUAGES FOR OTHER PCS", &["Part_wifidrivers", "Part_landrivers", "Part_otherlang"]),

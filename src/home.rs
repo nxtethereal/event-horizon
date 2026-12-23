@@ -122,39 +122,18 @@ pub fn setups_text(list: &[(String, Vec<String>)]) -> String { list.iter().map(|
 pub fn setup_name(name: &str) -> String { name.chars().filter(|c| !c.is_control() && *c != '|').take(40).collect::<String>().trim().to_owned() }
 
 pub const WHATS_NEW: &[(&str, &str)] = &[
-    ("OpenMouse opens again", "Fixed in 2.3.1. In 2.2 and 2.3 the OpenMouse panel could not start, and its empty window stayed on top of every page until the app was closed. If the panel ever fails now, the page says why and offers it in your browser."),
-    ("Strip Windows", "New in 2.3. A tab under Debloat that takes parts out of Windows itself, one by one: Xbox, Edge, Photos, Paint, the new Notepad, the Store, Windows Hello face, speech, handwriting, old components, drivers for hardware you don't have, WSL, Hyper-V and more, 42 in all. Nothing on it is ticked for you, and each card says what you lose."),
-    ("What you use stays", "New in 2.3. A part this PC needs is held back and the card says why: Xbox parts with a Game Pass game or Minecraft installed, WSL with a Linux system in it, Hyper-V with a virtual machine, the network drivers for your own adapter, your own languages."),
-    ("Put it back", "New in 2.3. Every removed part has a Put back link, and undoing the run that removed it works too. Windows downloads it again, so that needs a connection. Edge is the exception: undo, then install it from Microsoft."),
-    ("Lightest Windows", "New in 2.3. A profile that ticks everything that lowers the process count, Edge, and every part on Strip Windows that is not held back, Photos and Snipping Tool included, so read the list before you apply. It leaves the Store and anything else with a warning for you to decide."),
-    ("Choose which apps go", "New in 2.3. Remove bloat apps has a Choose apps link: untick the ones you use, the Camera, Clock or Sticky Notes for example, and they stay. Up to 2.2 the card said the Camera app was kept while it was in fact removed; it is on the list now, and yours to keep. If you lost it, it is in the Microsoft Store as Windows Camera."),
-    ("My setups", "New in 2.3. Profile > My setups keeps what you ticked under a name, as many as you like, and loads it back with one click."),
-    ("Seven new tweaks", "New in 2.3, all on Desktop: no app adverts and no sharing entries in the right-click menu, taskbar buttons with names, Settings without its Home page, wallpaper at full quality, Num Lock on at sign-in, and start-up and shutdown messages that say what Windows is waiting for."),
-    ("Groups", "New in 2.3. Desktop, Strip Windows and Services & memory are sorted under headings, and each heading ticks its whole group."),
-    ("After a run", "New in 2.3. The summary shows how much disk space came free, and Copy result puts the before and after on the clipboard, ready to paste."),
-    ("Old drivers", "New in 2.3. Cleanup finds copies of older audio, network, chipset and other drivers when a newer version of the same one is in use."),
-    ("F1", "New in 2.3. Lists the keyboard shortcuts."),
-    ("Undo any run", "New in 2.2. Home > Restore lists every run that can still be taken back, with what it changed in plain words and an Undo of its own. Undoing twice now goes back two runs; before, it repeated the last one."),
-    ("Search finds everything", "New in 2.2. The search box shows every matching tweak from every tab on one page, and the tools as well: try \u{201c}bsod\u{201d}, \u{201c}shader\u{201d} or \u{201c}polling\u{201d}."),
-    ("Since you were last here", "New in 2.2. Overview says when Windows or the graphics driver was updated, when a program added itself to start-up, and which of your tweaks were put back. You can stop tracking the ones you changed yourself."),
-    ("Untick before you apply", "New in 2.2. The Recommend window has a tick box on every item, Apply names everything that is selected, and the summary afterwards can show what was changed."),
-    ("Your power plan is safe", "New in 2.2. If you run a power plan of your own, Recommend and the profiles leave it alone and the card says so."),
-    ("Services in use", "New in 2.2. The Services tab sees what an optional service is used for on this PC (virtual machines, Bluetooth, printers, network drives, shared folders, VPN) and leaves it out of Turn off all. One that is switched off but still running until the restart now says so."),
-    ("Locked folder", "New in 2.2, a security fix. The app's data folder can now only be written to by administrators, and the engine, the undo records and updates are only used from there. Up to 2.1 another program on the PC could have planted files there for this app to use."),
-    ("Four new tweaks", "New in 2.2. No press-and-hold on a drawing tablet, Print Screen without Snipping Tool, no snap layout pop-ups, and no share tray while dragging files."),
-    ("Smaller things", "New in 2.2. The last PC check is kept, Cleanup shows how full each drive is, the uninstaller sorts by size and date, web links open in the browser again instead of a folder window, the graphics card is recognised after a swap between makers, and 16 GB PCs are no longer treated as having less."),
-    ("Handhelds and integrated graphics", "New in 2.1. Event Horizon now recognises gaming handhelds (ROG Ally and Xbox Ally, Legion Go, MSI Claw, Steam Deck on Windows, GPD, AYANEO and others) and PCs that run on integrated graphics. On a handheld the recommended setup keeps Game Bar (the Xbox button and Xbox mode open through it), hibernate, background apps, the maker's control app and the sensor services, and each of those options says why. PC check adds a handheld section and, for integrated graphics, how much memory is set aside for them. On laptops, hibernate is no longer part of the recommended setup."),
-    ("Check this install", "New in 2.1. Home > Restore has a self-check: it tests the engine, the graphics driver interface, the mouse link, the update server and the program's own files, and shows what passed. Read-only. The result is kept as self-check.txt and goes into the support report."),
-    ("Rests when you do", "New in 2.1. After half a minute without a key or the pointer, with nothing running, the window stops animating and stops redrawing, so an open Event Horizon costs the processor and graphics card nothing. Any input wakes it, and the disc carries on from where it stopped."),
-    ("Taskbar flash", "New in 2.1. A run that finishes while you are in another window flashes the taskbar button."),
-    ("Links open the normal way", "New in 2.1. Web links, and the browser view of the Mouse panel, are handed to Explorer, so your browser is no longer started with this app's administrator rights."),
-    ("Rebuilt", "Event Horizon is now a native program written in Rust, with the same tweak engine underneath. Settings, logs and undo journals carry over from 1.6."),
-    ("Six sections", "Home, Tweaks, Debloat, Mouse, Tools and Diagnose, each with its tabs across the top, instead of one long list of pages."),
-    ("OpenMouse", "The Mouse section carries OpenMouse's control panel for DPI, polling rate, buttons and lift-off distance on supported mice. The link to the mouse runs only while that tab is open: nothing sits in the tray."),
-    ("Leftover tweaks, one by one", "The Lab lists what other tweak tools left behind item by item, with a Put back switch and Keep mine, so a value you set on purpose stays where it is."),
-    ("Start-up list", "Programs that start from a scheduled task at sign-in are listed with the rest and switch off the same way."),
-    ("Memory slots", "Boards that give every slot the same name now show the channel too, so two modules no longer appear under one label."),
-    ("Licence", "Event Horizon is now licensed under the AGPL-3.0, the licence OpenMouse's panel comes under. Credits are under Home > Restore."),
+    ("Your files still open", "2.4. Take out Photos, Media Player or Edge and your pictures, videos, music and PDFs still open, with the small programs already in Windows or your browser. If you've already lost them, there's a Fix it button on Home."),
+    ("New black hole", "2.4. Redrawn with proper detail in the disc."),
+    ("HEVC is separate", "2.4. It has its own option now, because getting it back can cost money. It's no longer part of Lightest Windows, and neither are the other codecs."),
+    ("Discord camera and Go Live", "2.4. The H.264 encoder stays now, because Discord needs it. If 2.3 took yours, press Put back on Picture and video codecs."),
+    ("Xbox games", "2.4. Tells you which game needs the Xbox parts. DLC packs don't count as games any more."),
+    ("Reclaim disk space", "2.4. If Windows refuses, it says so and stays ticked, so you can run it again after a restart."),
+    ("Counts after a run", "2.4. The after-a-restart number leaves out Windows' own installer, which made it look like removing things added processes."),
+    ("OpenMouse", "2.3.1. Opens again. In 2.2 and 2.3 it got stuck and covered the whole window."),
+    ("Strip Windows", "2.3. Take out bigger parts of Windows: Edge, Xbox, Photos, WSL, Hyper-V and a lot more. Each one says what you lose, and you can put it back. Anything your PC needs is kept."),
+    ("Lightest Windows", "2.3. A profile that ticks nearly everything. Read the list before you apply it."),
+    ("Choose which apps go", "2.3. Remove bloat apps has a list. Untick what you use and it stays."),
+    ("My setups", "2.3. Save what you've ticked and load it again later. It's under Profile."),
 ];
 
 pub const SHORTCUTS: &[(&str, &str)] = &[
@@ -174,6 +153,9 @@ pub const CREDITS: &[(&str, &str)] = &[
     ("Event Horizon", "Copyright EtherealAim. AGPL-3.0-or-later: you may use, study, change and share it, and anything built from it has to stay open in the same way. The licence text is in LICENSE.txt next to the program."),
 ];
 
+pub fn join_words(list: &[&str]) -> String {
+    match list { [] => String::new(), [a] => (*a).to_owned(), [a @ .., z] => format!("{} and {z}", a.join(", ")) }
+}
 pub fn stamp() -> String { let (y, m, d, h, mi, _) = native::local_now(); format!("{d} {} {y}, {h:02}:{mi:02}", sys::MONTHS[(m as usize).clamp(1, 12) - 1]) }
 
 fn share_text(cpu: &str, gpu: &str, before: Option<[u32; 3]>, after: Option<[u32; 3]>, then: Option<[u32; 2]>, delta: &[(String, String)]) -> String {
@@ -335,9 +317,33 @@ impl App {
         }
     }
 
+    fn noopen_left(&self) -> Vec<String> { self.other_settings.iter().filter_map(|l| l.strip_prefix("@noopen=")).flat_map(|l| l.split(',')).map(|s| s.trim().to_owned()).filter(|s| !s.is_empty()).collect() }
+    pub fn noopen_new(&self) -> Vec<(String, String)> {
+        let left = self.noopen_left();
+        self.rows("NOOPEN").iter().filter(|r| r.len() >= 2 && !left.contains(&r[0])).map(|r| (r[0].clone(), r[1].clone())).collect()
+    }
+    fn noopen_leave(&mut self, kinds: &[(String, String)]) {
+        let mut left = self.noopen_left();
+        left.extend(kinds.iter().map(|k| k.0.clone()));
+        self.other_settings.retain(|l| !l.starts_with("@noopen="));
+        self.other_settings.push(format!("@noopen={}", left.join(",")));
+        self.save_settings();
+        self.status = "Left as it is.".into();
+    }
+
     pub fn overview_cards(&mut self, ui: &mut Ui) {
         if self.restart_pending && action_card(ui, "pending", "Restart pending", "Some of what you applied last time only takes effect after a restart, and Windows hasn't been restarted since. Until then those options can read as not applied.", "Restart now", true) {
             self.dialog = Some(Dialog::Confirm { title: "Restart pending".into(), text: "Restart Windows now?\n\nSave your work first: Windows restarts five seconds after you press Restart.".into(), yes: "Restart".into(), no: "Cancel".into(), danger: false, then: crate::app::Pending::RestartWindows });
+        }
+        let ask = self.noopen_new();
+        if !ask.is_empty() {
+            let what = join_words(&ask.iter().map(|k| k.1.as_str()).collect::<Vec<_>>());
+            let player = ask.iter().any(|k| k.0 == "videos" || k.0 == "music");
+            let pressed = crate::pages::action_card2(ui, "noopen", &format!("Nothing opens your {what} any more"),
+                &format!("The app that opened them is gone, so double-clicking one does nothing, or tries to print it. Fix it hands them to the small programs already in Windows, or to your browser.{} Undo takes it back.", if player { " For video that is the old Windows Media Player, which Windows Update may have to download." } else { "" }),
+                "Fix it", !self.busy(), "Leave it");
+            if pressed == 1 { self.run_engine(ui.ctx(), "File types", "-FixOpeners", false, false); }
+            if pressed == 2 { self.noopen_leave(&ask); }
         }
         if let Some(r) = self.restart_result {
             let (procs, svcs) = self.live();
@@ -394,7 +400,7 @@ impl App {
                     let pending = p_then < p_now || s_then < s_now;
                     delta.push(("Processes".into(), if p_then < p_now { format!("{p_now} now  \u{2192}  about {p_then} after a restart") } else { format!("{p_now}, no change expected after a restart") }));
                     delta.push(("Running services".into(), if s_then < s_now { format!("{s_now} now  \u{2192}  about {s_then} after a restart") } else { format!("{s_now}, no change expected after a restart") }));
-                    note = if pending { "Predicted from services that are switched off but keep running until Windows restarts.".into() } else { "Nothing that is switched off is still running, so a restart will not lower these further.".into() };
+                    note = if pending { "Predicted: services that are switched off keep running until Windows restarts, and what Windows started to carry out this run stops by itself.".into() } else { "Nothing that is switched off is still running, so a restart will not lower these further.".into() };
                     self.status = if pending { format!("After a restart: about {p_then} processes ({p_now} now) and {s_then} running services ({s_now} now).") } else { format!("{p_now} processes and {s_now} running services. A restart will not lower these further.") };
                     if restart { let _ = std::fs::write(file("pending-restart.txt"), format!("{}|{p_now}|{s_now}|{p_then}|{s_then}|{}|{}", sys::dotnet_ticks_now(), b[0], b[1])); }
                 } else {

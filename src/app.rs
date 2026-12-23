@@ -5,7 +5,7 @@ use eframe::egui::{self, Color32};
 use std::collections::{HashMap, HashSet};
 use std::time::Instant;
 
-pub const VERSION: &str = "2.3.1";
+pub const VERSION: &str = "2.4";
 pub const APP_NAME: &str = "Event Horizon";
 pub const PREVIEW: bool = false;
 
@@ -317,7 +317,7 @@ impl App {
         self.push("", theme::FAINT);
         self.status = format!("{mode}...");
         let stale: &[&str] = match mode { "Process list" => &["PROC", "PROCSUM"], "Hardware read-out" => &["SPEC"], "Update info" => &["UPD"], "Service list" => &["SVC", "SVCSUM"],
-            "Startup tasks" => &["STASK"], "Leftover scan" => &["CLEAN"], "Biggest files" => &["BIG"], "Program list" => &["APP", "QUAR"], "Uninstall" => &["APPDONE"], "Leftover search" => &["LEFT"], "Undo" => &["UNDONE"], "Scan" => &["PARTHOLD", "PARTMARK", "BLOAT"], _ => &[] };
+            "Startup tasks" => &["STASK"], "Leftover scan" => &["CLEAN"], "Biggest files" => &["BIG"], "Program list" => &["APP", "QUAR"], "Uninstall" => &["APPDONE"], "Leftover search" => &["LEFT"], "Undo" => &["UNDONE"], "Scan" => &["PARTHOLD", "PARTMARK", "BLOAT", "NOOPEN"], "Apply" => &["REDO"], _ => &[] };
         for k in stale { self.rows.remove(*k); }
         match engine::start(ctx, mode, args) {
             Ok(run) => self.run = Some(run),
@@ -426,6 +426,7 @@ impl App {
         match mode.as_str() {
             "Scan" => {
                 self.ever_scanned = true;
+                if let Some(list) = self.rows.get_mut("NOOPEN") { list.retain(|r| r.get(2).is_some_and(|t| t.split(' ').any(|e| !crate::native::file_opens(e)))); }
                 self.apply_hardware_rules();
                 let checkable = FEATURES.iter().filter(|f| !f.is_part() && !self.hidden(f) && self.detected.get(f.sw).map(|d| d != "?").unwrap_or(false)).count();
                 let applied = FEATURES.iter().filter(|f| !f.is_part() && !self.hidden(f) && self.detected.get(f.sw).map(|d| d == "1").unwrap_or(false)).count();
@@ -436,13 +437,15 @@ impl App {
                 if let Some(path) = self.auto_apply.take() { self.auto_apply(ctx, &path); }
             }
             "Apply" | "Revert" | "Undo" => {
-                if mode == "Apply" && self.errors == 0 { for f in self.ticked() { self.sel.insert(f.sw, false); } self.save_settings(); }
+                if mode == "Apply" && self.errors == 0 { let again: Vec<String> = self.rows("REDO").iter().filter_map(|r| r.first().cloned()).collect(); for f in self.ticked() { self.sel.insert(f.sw, again.iter().any(|a| a == f.sw)); } self.save_settings(); }
                 let restart = if self.needs_restart { "  Restart to finish." } else { "" };
                 self.status = format!("{mode} finished{tail}.{restart}");
                 self.after_change_run(&mode);
                 self.sticky = Some(self.status.clone());
+                crate::native::file_types_changed();
                 self.start_scan(ctx, true, true);
             }
+            "File types" => { crate::native::file_types_changed(); self.sticky = self.result_line(); self.start_scan(ctx, true, true); }
             "Match plan" => { self.status = "Match mode: choose what to close and stop.".into(); self.open_match_dialog(); }
             "Process close" | "Match mode" => { self.sticky = self.result_line(); self.run_engine(ctx, "Process list", "-ProcList", true, true); }
             "Match restore" => {
@@ -473,7 +476,6 @@ impl App {
         if n == 0 { self.status = "Nothing is ticked, so there is nothing to apply. Pick options, open Profile, or Scan and press Recommend for my PC.".into(); return; }
         let mut text = format!("{APP_NAME} will now change Windows with the {n} options you selected.\n\nA restore point is created first. Registry, service, power, network and device changes can be undone from Home > Restore; apps from the bloat list have to be reinstalled from the Store.");
         if self.ticked().iter().any(|f| f.is_part()) { text.push_str("\n\nRemoving parts of Windows can take several minutes: Windows does it one at a time. Leave the app open."); }
-        if self.on("Part_photos") && self.on("Part_paint") { text.push_str("\n\nPhotos and Paint are both ticked. With both gone nothing in Windows opens a picture, so install a viewer such as IrfanView or ImageGlass, or untick one of them."); }
         let ticked = self.ticked();
         let (gone, rest): (Vec<&Feature>, Vec<&Feature>) = ticked.iter().copied().partition(|f| f.is_part() || f.sw == "RemoveEdge");
         for (head, list) in [("Removed from Windows", gone), ("Tweaks", rest)] { if !list.is_empty() { text.push_str(&format!("\n\n{head} ({}): {}.", list.len(), list.iter().map(|f| f.title).collect::<Vec<_>>().join(", "))); } }
@@ -645,7 +647,7 @@ impl App {
     /// "Put back" for a part this app removed, "Install" for one Windows can still supply, nothing for one it never had.
     pub fn part_link(&self, f: &Feature) -> Option<&'static str> {
         if self.rows("PARTMARK").iter().any(|r| r.first().map(|s| s == f.sw).unwrap_or(false)) { return Some("Put back"); }
-        const CAN_ADD: &[&str] = &["xboxapp", "gamingservices", "xboxid", "xboxtcui", "photos", "paint", "notepad", "snip", "terminal", "calc", "codecs", "store", "openssh", "wmic", "helloface", "handwriting", "ocr", "speech", "tts", "pdfprinter", "netfx3"];
+        const CAN_ADD: &[&str] = &["xboxapp", "gamingservices", "xboxid", "xboxtcui", "photos", "paint", "notepad", "snip", "terminal", "calc", "codecs", "hevc", "store", "openssh", "wmic", "helloface", "handwriting", "ocr", "speech", "tts", "pdfprinter", "netfx3"];
         match f.sw.trim_start_matches("Part_") { "xboxsvc" => Some("Switch on"), id if CAN_ADD.contains(&id) => Some("Install"), _ => None }
     }
 

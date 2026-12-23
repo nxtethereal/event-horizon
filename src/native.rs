@@ -45,6 +45,11 @@ pub fn round_corners(hwnd: isize) { imp::round_corners(hwnd) }
 pub fn note_faults() { imp::note_faults() }
 pub fn watch_this_thread(beat: std::sync::Arc<std::sync::atomic::AtomicU64>, started: std::time::Instant) { imp::watch_this_thread(beat, started) }
 pub fn flash(hwnd: isize) { imp::flash(hwnd) }
+/// Explorer keeps what opens what in memory until it is told to look again.
+pub fn file_types_changed() { imp::file_types_changed() }
+/// Windows' own answer to whether double-clicking such a file opens it. Print starts the same viewer as Open does for a
+/// picture; only its drop target tells them apart.
+pub fn file_opens(ext: &str) -> bool { imp::file_opens(ext) }
 /// 2 when every core runs two threads (SMT / Hyper-Threading with no efficiency cores in the mix), otherwise 1.
 pub fn threads_per_core() -> u32 { imp::threads_per_core() }
 pub fn pin_thread(cpu: u32) -> bool { imp::pin_thread(cpu) }
@@ -357,6 +362,22 @@ mod imp {
         });
     }
 
+    pub fn file_opens(ext: &str) -> bool {
+        use windows_sys::Win32::UI::Shell::{AssocQueryStringW, ASSOCF_INIT_IGNOREUNKNOWN, ASSOCSTR_COMMAND, ASSOCSTR_DELEGATEEXECUTE, ASSOCSTR_DROPTARGET};
+        let ask = |what, verb: Option<&str>| -> Option<String> {
+            let (e, v) = (wide(ext), verb.map(wide));
+            let mut buf = [0u16; 2048];
+            let mut len = buf.len() as u32;
+            let hr = unsafe { AssocQueryStringW(ASSOCF_INIT_IGNOREUNKNOWN, what, e.as_ptr(), v.as_ref().map_or(std::ptr::null(), |v| v.as_ptr()), buf.as_mut_ptr(), &mut len) };
+            (hr == 0).then(|| String::from_utf16_lossy(&buf[..buf.iter().position(|c| *c == 0).unwrap_or(buf.len())]))
+        };
+        if ask(ASSOCSTR_DROPTARGET, None).is_some_and(|s| s.to_ascii_lowercase().contains("60fd46de")) { return false; }
+        [ASSOCSTR_COMMAND, ASSOCSTR_DROPTARGET, ASSOCSTR_DELEGATEEXECUTE].iter().any(|w| ask(*w, Some("open")).is_some())
+    }
+    pub fn file_types_changed() {
+        use windows_sys::Win32::UI::Shell::{SHChangeNotify, SHCNE_ASSOCCHANGED, SHCNF_IDLIST};
+        unsafe { SHChangeNotify(SHCNE_ASSOCCHANGED as i32, SHCNF_IDLIST, std::ptr::null(), std::ptr::null()) }
+    }
     pub fn flash(hwnd: isize) {
         use windows_sys::Win32::UI::WindowsAndMessaging::{FlashWindowEx, FLASHWINFO};
         if hwnd == 0 { return; }
@@ -469,6 +490,8 @@ mod imp {
     pub fn round_corners(_hwnd: isize) {}
     pub fn note_faults() {}
     pub fn watch_this_thread(_beat: std::sync::Arc<std::sync::atomic::AtomicU64>, _started: std::time::Instant) {}
+    pub fn file_types_changed() {}
+    pub fn file_opens(ext: &str) -> bool { std::env::var("EVENTHORIZON_FAKE_OPENS").map(|v| v.split(',').any(|e| e == ext)).unwrap_or(false) }
     pub fn flash(_hwnd: isize) { let _ = std::fs::write("/tmp/eh-flashed.txt", "1"); }
     pub fn threads_per_core() -> u32 { 2 }
     pub fn pin_thread(_cpu: u32) -> bool { true }

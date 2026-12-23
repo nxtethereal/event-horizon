@@ -1,58 +1,64 @@
 # Event Horizon
 
-Windows 11 debloat and latency tuning. Anti-cheat safe.
+Debloats Windows 11 and gets your input delay down. Anti-cheat safe.
 
-**[Download the installer](https://github.com/nxtethereal/event-horizon/releases/latest/download/EventHorizon.exe)**
+**[Download](https://github.com/nxtethereal/event-horizon/releases/latest/download/EventHorizon.exe)**
 
 ![Event Horizon](screenshot.png)
 
-Run the download, open Event Horizon from the Start Menu, pick what you want, apply, close it. Nothing stays running afterwards. Every run is listed under Home > Restore with what it changed, and can be undone on its own.
+## Using it
 
-The installer is not code-signed, so Windows may show "Windows protected your PC": More info > Run anyway.
+1. Run the installer. It isn't code-signed, so Windows will probably complain. Click More info, then Run anyway.
+2. Open the app and press **Recommend for my PC**.
+3. Look through the list, press Apply and restart.
 
-## What is in it
+Then close it. It doesn't run in the background.
 
-| Section | Tabs |
-| --- | --- |
-| Home | Overview, PC check, My PC, Restore |
-| Tweaks | Performance, GPU & display, CPU & X3D, Input & latency, Network |
-| Debloat | Privacy & apps, Strip Windows, Services, Desktop, Updates, Hardware, Advanced |
-| Mouse | OpenMouse, Polling, Latency |
-| Tools | Games, Startup, Processes, Services, Uninstaller, Cleanup, Browsers |
-| Diagnose | Lab, BIOS |
+Don't like a change? Go to Home > Restore and undo it.
 
-It reads the hardware first. Dual-CCD Ryzen, laptops, gaming handhelds (ROG Ally and Xbox Ally, Legion Go, MSI Claw and others) and PCs on integrated graphics each get a recommended setup that leaves out what would hurt them, and every held-back option says why.
+## What it does
 
-Debloat > Strip Windows takes 42 parts out of Windows one by one: Xbox, Edge, built-in apps, old components, spare drivers and languages, WSL, Hyper-V and more. Nothing there is ticked for you, a part this PC uses stays and says why, and each one can be put back (Edge by installing it again from Microsoft).
+- removes bloat apps, and you pick which ones stay
+- cuts down background processes and services
+- GPU, CPU, network and input tweaks
+- picks different settings for X3D chips, laptops and handhelds
+- mouse settings like DPI, polling rate and lift-off distance, using OpenMouse
+- checks your PC for things like XMP, Resizable BAR and the wrong refresh rate
+- uninstaller, startup list and cleanup
 
-Remove bloat apps lets you choose which apps go, and what you tick can be saved as a setup under a name of your own.
+If you want Windows even lighter, **Strip Windows** can take out Edge, Xbox, Photos, WSL, Hyper-V and a lot more. Read what each one does before you tick it. Most of it can be put back, but don't tick the lot on day one.
 
-Never touched: Secure Boot, TPM, IOMMU, Exploit Protection and anti-cheat services. Left alone unless you opt in: boot settings (only left-over timer tweaks can be cleared), the Windows Update service (Debloat > Advanced), the Store and Xbox services (Debloat > Strip Windows).
+## Anti-cheat
 
-## Coming from 1.x
+It never touches Secure Boot, TPM, IOMMU, Exploit Protection or any anti-cheat service.
 
-2.0 is a new program with an installer, so 1.x cannot update itself to it. Install 2.0, then delete the old `EventHorizon.exe`. Settings, logs and undo journals carry over.
+Turning off Memory Integrity can stop some games letting you in. It's on the Advanced tab, it's off unless you tick it, and it warns you first.
 
-## Building
+## Still on 1.x?
 
-Needs Rust, the `x86_64-pc-windows-gnu` target with mingw-w64, and NSIS for the installer.
+It can't update itself to 2.x. Install the new one and delete your old `EventHorizon.exe`. Your settings and undo history carry over.
+
+<details>
+<summary>Building it yourself</summary>
+
+You need Rust with the `x86_64-pc-windows-gnu` target, mingw-w64 and NSIS.
 
 ```
 cargo build --release --target x86_64-pc-windows-gnu
 python3 tools/gen_notices.py
 cp ~/.cargo/registry/src/*/webview2-com-sys-*/x64/WebView2Loader.dll dist/
 cp LICENSE dist/LICENSE.txt
-makensis -DVERSION=2.3.1 installer/eventhorizon.nsi
+makensis -DVERSION=2.4 installer/eventhorizon.nsi
 ```
 
-`WebView2Loader.dll` has to sit next to `EventHorizon.exe`. `panel/` holds OpenMouse's control panel as built from its source; `tools/pack_panel.py` regenerates it from an OpenMouse checkout.
+`WebView2Loader.dll` has to be next to `EventHorizon.exe`. `panel/` is OpenMouse's control panel, built from its source. `tools/pack_panel.py` makes it again from an OpenMouse checkout.
 
-## Licence and credits
+</details>
 
-Event Horizon is licensed under the [AGPL-3.0-or-later](LICENSE).
+## Credits
 
-- The Mouse section carries the [OpenMouse](https://github.com/OpenMouse-Project/openmouse) control panel, version 2.0.0 (commit `6891b93`, unmodified), © the OpenMouse Project, AGPL-3.0-or-later.
-- The link to the mouse uses `hid.rs` from [OpenMouse Bridge](https://github.com/OpenMouse-Project/OpenMouse-Bridge) 1.0.5, MIT.
-- Everything else compiled in is listed in [THIRD-PARTY-NOTICES.txt](THIRD-PARTY-NOTICES.txt).
+The mouse section is [OpenMouse](https://github.com/OpenMouse-Project/openmouse) 2.0.0 (commit `6891b93`, unmodified), © the OpenMouse Project, AGPL-3.0-or-later. Talking to the mouse uses `hid.rs` from [OpenMouse Bridge](https://github.com/OpenMouse-Project/OpenMouse-Bridge) 1.0.5, MIT. Everything else is in [THIRD-PARTY-NOTICES.txt](THIRD-PARTY-NOTICES.txt).
 
-By EtherealAim ([@EtherealAim](https://x.com/EtherealAim)).
+Event Horizon is [AGPL-3.0-or-later](LICENSE).
+
+Made by [@EtherealAim](https://x.com/EtherealAim)
