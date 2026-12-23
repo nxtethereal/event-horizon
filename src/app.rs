@@ -5,12 +5,12 @@ use eframe::egui::{self, Color32};
 use std::collections::{HashMap, HashSet};
 use std::time::Instant;
 
-pub const VERSION: &str = "2.5";
+pub const VERSION: &str = "2.6";
 pub const APP_NAME: &str = "Event Horizon";
 pub const PREVIEW: bool = false;
 
 #[derive(Clone)]
-pub enum Pending { Apply, RevertSelected, RevertOne(&'static str), KeepTicked(&'static str), RevertAll, Engine(String, String), RestartWindows }
+pub enum Pending { Apply, KeepTicked(&'static str), RevertAll, Engine(String, String), RestartWindows }
 
 pub enum Dialog {
     Confirm { title: String, text: String, yes: String, no: String, danger: bool, then: Pending },
@@ -41,7 +41,11 @@ pub struct App {
     pub ram_gb: u32,
     pub ram_pct: u32,
     pub ram_read: Instant,
+    /// Waiting to be switched on, and to be switched off. What is in place already is in `detected`.
     pub sel: HashMap<&'static str, bool>,
+    pub off: HashSet<&'static str>,
+    /// How many options the engine reported on during the last run.
+    pub read_back: usize,
     pub detected: HashMap<&'static str, String>,
     pub hw: HashMap<String, String>,
     pub notes: HashMap<&'static str, (String, Color32)>,
@@ -183,12 +187,13 @@ impl App {
             gpu_vendor: sys::gpu_vendor().to_owned(), gpu_picked: String::new(),
             ram_gb, ram_pct, ram_read: Instant::now(),
             sel: FEATURES.iter().map(|f| (f.sw, false)).collect(),
+            off: HashSet::new(), read_back: 0,
             detected: HashMap::new(), hw: HashMap::new(), notes: HashMap::new(), expanded: HashSet::new(),
             changes: parse_changes(include_str!("../assets/changes.txt")),
             section: 0, tabs: [0; 6], filter: 0, search: String::new(),
             run: None, mode: String::new(), args_last: String::new(), quiet: false, warnings: 0, errors: 0,
             log: Vec::new(), console_open: false,
-            status: "Nothing is ticked yet. Scan this PC, or open Profile below.".into(), sticky: None, dialog_key: 0, dialog_gen: 0,
+            status: "Reading what is already set on this PC.".into(), sticky: None, dialog_key: 0, dialog_gen: 0,
             ever_scanned: false, boot_scan: false, needs_restart: false,
             rows: HashMap::new(), checks: Vec::new(), specs_asked: false, proc_listed: false,
             lab_lines: Vec::new(), lab_args: String::new(), lab_results: HashMap::new(), lab_keep: HashSet::new(), keep_apps: HashSet::new(), share_text: String::new(), share_copied: false, free_before: None, lab_pick: HashMap::new(), lab_state_read: false,
@@ -221,7 +226,7 @@ impl App {
     }
     pub fn enabled(&self, f: &Feature) -> bool {
         if f.sw == "NoWifi" && self.network() == "wifi" { return false; }
-        f.parent.is_empty() || self.on(f.parent)
+        f.parent.is_empty() || catalog::feature(f.parent).map(|p| self.lit(p)).unwrap_or(true)
     }
     pub fn network(&self) -> &str {
         if self.hw_is("wifi") { "wifi" } else if self.hw_is("wired") { "wired" } else { "" }
@@ -232,7 +237,7 @@ impl App {
     pub fn shown(&self, f: &Feature) -> bool {
         if self.hidden(f) { return false; }
         let d = self.detected.get(f.sw).map(|s| s.as_str()).unwrap_or("");
-        let pass = match self.filter { 1 => d != "1", 2 => d == "1", 3 => self.on(f.sw), _ => true };
+        let pass = match self.filter { 1 => d != "1", 2 => d == "1", 3 => self.pending(f), _ => true };
         if !pass { return false; }
         let q = self.search.trim();
         q.is_empty() || crate::finder::matches(&format!("{} {} {} {} {}", f.title, f.desc, f.sw, f.page, f.used_for), q)
@@ -243,13 +248,47 @@ impl App {
         if v {
             if let Some(f) = catalog::feature(sw) {
                 if !f.group.is_empty() {
-                    for o in FEATURES.iter().filter(|o| o.group == f.group && o.sw != sw) { self.sel.insert(o.sw, false); }
+                    for o in FEATURES.iter().filter(|o| o.group == f.group && o.sw != sw) { self.sel.insert(o.sw, false); self.off.remove(o.sw); }
                 }
             }
         }
     }
 
+    pub fn applied(&self, sw: &str) -> bool { self.detected.get(sw).map(|d| d == "1").unwrap_or(false) }
+    /// What the switch shows: in place or about to be, and not about to go.
+    pub fn lit(&self, f: &Feature) -> bool {
+        self.on(f.sw) || self.applied(f.sw) && !self.off.contains(f.sw) && !(!f.group.is_empty() && FEATURES.iter().any(|o| o.group == f.group && o.sw != f.sw && self.on(o.sw)))
+    }
+    pub fn pending(&self, f: &Feature) -> bool { if self.applied(f.sw) { self.off.contains(f.sw) } else { self.on(f.sw) && self.enabled(f) } }
+    /// Can go again on its own. What was uninstalled for good, or was never on this PC, cannot.
+    pub fn can_go(&self, f: &Feature) -> bool { if f.is_part() { self.part_link(f).is_some() } else { !catalog::ONE_WAY.contains(&f.sw) && !f.sw.starts_with("Install") } }
+    /// Waiting to be switched off.
+    pub fn going(&self) -> Vec<&'static Feature> { FEATURES.iter().filter(|f| !self.hidden(f) && self.off.contains(f.sw) && self.applied(f.sw)).collect() }
+    /// After a scan: whatever is in place needs no switching on, whatever is not needs no switching off.
+    pub fn settle(&mut self) {
+        for f in FEATURES { if self.applied(f.sw) { self.sel.insert(f.sw, false); } else { self.off.remove(f.sw); } }
+    }
+    pub fn discard(&mut self) {
+        for f in FEATURES { self.sel.insert(f.sw, false); }
+        self.off.clear();
+        self.save_settings();
+        self.status = "Changes dropped. Nothing on this PC was touched.".into();
+    }
+
     pub fn user_toggle(&mut self, f: &'static Feature, v: bool) {
+        if self.applied(f.sw) {
+            if !v && !self.can_go(f) {
+                self.status = format!("{}: done, and it can't be switched off from here.{}", f.title, if f.sw.starts_with("Install") { " Tools > Uninstaller takes it off." } else if f.sw == "KeepApps" { " The apps come back from the Microsoft Store." } else { "" });
+                return;
+            }
+            // its own sub-options go and stay with it
+            let kids: Vec<&'static str> = FEATURES.iter().filter(|c| c.parent == f.sw && self.applied(c.sw) && self.can_go(c)).map(|c| c.sw).collect();
+            for sw in std::iter::once(f.sw).chain(kids) { if v { self.off.remove(sw); } else { self.off.insert(sw); } }
+            self.sel.insert(f.sw, false);
+            if v && !f.group.is_empty() { for o in FEATURES.iter().filter(|o| o.group == f.group && o.sw != f.sw) { self.sel.insert(o.sw, false); } }
+            self.save_settings();
+            return;
+        }
         self.set(f.sw, v);
         if v && (!f.confirm.is_empty() || f.sw == "RemoveDefender") {
             let text = if f.confirm.is_empty() {
@@ -261,13 +300,13 @@ impl App {
     }
 
     pub fn ticked(&self) -> Vec<&'static Feature> {
-        FEATURES.iter().filter(|f| !self.hidden(f) && self.on(f.sw) && self.enabled(f)).collect()
+        FEATURES.iter().filter(|f| !self.hidden(f) && self.on(f.sw) && !self.applied(f.sw) && self.enabled(f)).collect()
     }
-    pub fn restart_count(&self) -> usize { self.ticked().iter().filter(|f| catalog::RESTART.contains(&f.sw)).count() }
+    pub fn restart_count(&self) -> usize { self.ticked().iter().chain(self.going().iter()).filter(|f| catalog::RESTART.contains(&f.sw)).count() }
     pub fn page_count(&self, page: &str) -> (usize, usize) {
         let all: Vec<&Feature> = FEATURES.iter().filter(|f| f.page == page && !self.hidden(f)).collect();
         let narrowed = self.filter != 0 || !self.search.trim().is_empty();
-        let n = if narrowed { all.iter().filter(|f| self.shown(f)).count() } else { all.iter().filter(|f| self.on(f.sw) && self.enabled(f)).count() };
+        let n = if narrowed { all.iter().filter(|f| self.shown(f)).count() } else { all.iter().filter(|f| self.pending(f)).count() };
         (n, all.len())
     }
     pub fn narrowed(&self) -> bool { self.filter != 0 || !self.search.trim().is_empty() }
@@ -277,21 +316,24 @@ impl App {
         let mut reg: Vec<&str> = Vec::new();
         let mut parts: Vec<&str> = Vec::new();
         let mut swaps: Vec<&str> = Vec::new();
+        let want = |sw: &str| self.on(sw) && !self.applied(sw);
+        // the inverted sub-options are part of their parent's work, so it runs again for them
+        let runs = |p: &str| want(p) || FEATURES.iter().any(|c| c.parent == p && c.inverted && want(c.sw) && !self.hidden(c));
         for f in FEATURES {
             if self.hidden(f) { continue; }
-            let on = self.on(f.sw);
+            let on = want(f.sw) && self.enabled(f) || f.parent.is_empty() && !f.inverted && runs(f.sw);
             if f.sw.starts_with("Dns") { continue; }
             if f.is_reg() { if on { reg.push(f.reg_id()); } continue; }
             if f.is_part() { if on { parts.push(&f.sw[5..]); } continue; }
             if f.is_swap() { if on { swaps.push(&f.sw[5..]); } continue; }
             if !f.parent.is_empty() {
-                if !self.on(f.parent) { continue; }
-                if f.inverted { if !on { a.push(format!("-{}", f.sw)); } }
-                else if !on { a.push(format!("-{}:$false", f.sw)); }
+                if f.inverted { if runs(f.parent) && !on { a.push(format!("-{}", f.sw)); } }
+                else if on { a.push(format!("-{}", f.sw)); }
+                else if runs(f.parent) { a.push(format!("-{}:$false", f.sw)); }
                 continue;
             }
             if f.inverted { if !on { a.push(format!("-{}", f.sw)); } continue; }
-            if f.sw == "DebloatBrave" && self.on("InstallBrave") { if !on { a.push("-DebloatBrave:$false".into()); } continue; }
+            if f.sw == "DebloatBrave" && want("InstallBrave") { if !on { a.push("-DebloatBrave:$false".into()); } continue; }
             if !on { continue; }
             if f.sw == "NoWifi" && self.network() == "wifi" { continue; }
             a.push(format!("-{}", f.sw));
@@ -301,10 +343,16 @@ impl App {
         if !parts.is_empty() { a.push(format!("-RemoveParts '{}'", parts.join(","))); }
         if !swaps.is_empty() { a.push(format!("-SwapApps '{}'", swaps.join(","))); }
         for (sw, name) in [("DnsCloudflare", "cloudflare"), ("DnsGoogle", "google"), ("DnsQuad9", "quad9"), ("DnsAdguard", "adguard")] {
-            if self.on(sw) { a.push(format!("-DnsProvider {name}")); break; }
+            if want(sw) { a.push(format!("-DnsProvider {name}")); break; }
         }
         if self.gpu_vendor == "nvidia" || self.gpu_vendor == "amd" { a.push(format!("-GpuVendor {}", self.gpu_vendor)); }
-        if self.on("KeepApps") { a.extend(self.keep_bloat_arg()); }
+        if want("KeepApps") { a.extend(self.keep_bloat_arg()); }
+        let going: Vec<&str> = self.going().iter().map(|f| f.sw).collect();
+        if !going.is_empty() {
+            a.push(format!("-SwitchOff '{}'", going.join(",")));
+            let stay: Vec<&str> = FEATURES.iter().filter(|f| !self.hidden(f) && !f.is_part() && !f.is_swap() && self.applied(f.sw) && !going.contains(&f.sw)).map(|f| f.sw).collect();
+            if !stay.is_empty() { a.push(format!("-StillOn '{}'", stay.join(","))); }
+        }
         a.join(" ")
     }
 
@@ -313,6 +361,7 @@ impl App {
 
     pub fn run_engine(&mut self, ctx: &egui::Context, mode: &str, args: &str, keep_log: bool, quiet: bool) {
         if self.busy() { self.status = "Busy: wait for the current run to finish.".into(); return; }
+        self.read_back = 0;
         self.mode = mode.to_owned(); self.args_last = args.to_owned(); self.warnings = 0; self.errors = 0; self.quiet = quiet;
         self.snap_before = None; self.snap_after = None; self.snap_forecast = None; self.journal.clear();
         if matches!(mode, "Apply" | "Revert" | "Undo") { self.free_before = crate::home::free_space(); self.share_text.clear(); self.share_copied = false; }
@@ -323,7 +372,7 @@ impl App {
         self.push("", theme::FAINT);
         self.status = format!("{mode}...");
         let stale: &[&str] = match mode { "Process list" => &["PROC", "PROCSUM"], "Hardware read-out" => &["SPEC"], "Update info" => &["UPD"], "Service list" => &["SVC", "SVCSUM"],
-            "Startup tasks" => &["STASK"], "Leftover scan" => &["CLEAN"], "Biggest files" => &["BIG"], "Program list" => &["APP", "QUAR"], "Uninstall" => &["APPDONE"], "Leftover search" => &["LEFT"], "Undo" => &["UNDONE"], "Scan" => &["PARTHOLD", "PARTMARK", "BLOAT", "NOOPEN", "SWAPASK"], "Apply" => &["REDO"], _ => &[] };
+            "Startup tasks" => &["STASK"], "Leftover scan" => &["CLEAN"], "Biggest files" => &["BIG"], "Program list" => &["APP", "QUAR"], "Uninstall" => &["APPDONE"], "Leftover search" => &["LEFT"], "Undo" => &["UNDONE"], "Scan" => &["PARTHOLD", "PARTMARK", "BLOAT", "NOOPEN", "SWAPASK"], "Apply" => &["REDO", "HELD"], "Revert" => &["HELD"], _ => &[] };
         for k in stale { self.rows.remove(*k); }
         match engine::start(ctx, mode, args) {
             Ok(run) => self.run = Some(run),
@@ -338,7 +387,6 @@ impl App {
 
     pub fn start_scan(&mut self, ctx: &egui::Context, keep_log: bool, quiet: bool) {
         if self.busy() { return; }
-        self.detected.clear();
         let vendor = if self.gpu_vendor == "nvidia" || self.gpu_vendor == "amd" { format!(" -GpuVendor {}", self.gpu_vendor) } else { String::new() };
         self.run_engine(ctx, "Scan", &format!("-Detect{vendor}{}", self.keep_bloat_arg().map(|k| format!(" {k}")).unwrap_or_default()), keep_log, quiet);
     }
@@ -372,6 +420,8 @@ impl App {
                         if self.hidden(f) { return; }
                         let v = v.trim();
                         self.detected.insert(f.sw, v.to_owned());
+                        self.read_back += 1;
+                        if self.mode != "Scan" { return; }
                         if v == "1" && f.is_part() { self.push(&format!("  not installed: {}", f.title), theme::FAINT); }
                         else if v == "1" { self.push(&format!("  applied:      {}", f.title), theme::GOOD); }
                         else if v == "?" { self.push(&format!("  can't tell:   {}", f.title), theme::FAINT); }
@@ -433,23 +483,35 @@ impl App {
             "Scan" => {
                 self.ever_scanned = true;
                 if let Some(list) = self.rows.get_mut("NOOPEN") { list.retain(|r| r.get(2).is_some_and(|t| t.split(' ').any(|e| !crate::native::file_opens(e)))); }
+                self.settle();
                 self.apply_hardware_rules();
                 let checkable = FEATURES.iter().filter(|f| !f.is_part() && !f.is_swap() && !self.hidden(f) && self.detected.get(f.sw).map(|d| d != "?").unwrap_or(false)).count();
                 let applied = FEATURES.iter().filter(|f| !f.is_part() && !f.is_swap() && !self.hidden(f) && self.detected.get(f.sw).map(|d| d == "1").unwrap_or(false)).count();
-                self.status = format!("{applied} of {checkable} checkable tweaks already applied (marked APPLIED). Use the Show filter on any tab, or press \"Recommend for my PC\" on Home.");
-                if self.errors > 0 && self.detected.is_empty() { self.status = "The scan could not run (see Output). Press Scan this PC to try again.".into(); self.console_open = true; }
+                self.status = format!("{applied} of {checkable} tweaks are on. Flip any switch and press Apply: only what you change is run.");
+                if self.errors > 0 && self.read_back == 0 { self.status = "The scan could not run (see Output). Press Scan this PC to try again.".into(); self.console_open = true; }
                 if !self.drift_checked { self.check_drift(); }
                 if self.auto_close { ctx.send_viewport_cmd(egui::ViewportCommand::Close); return; }
                 if let Some(path) = self.auto_apply.take() { self.auto_apply(ctx, &path); }
             }
             "Apply" | "Revert" | "Undo" => {
-                if mode == "Apply" && self.errors == 0 { let again: Vec<String> = self.rows("REDO").iter().filter_map(|r| r.first().cloned()).collect(); for f in self.ticked() { self.sel.insert(f.sw, again.iter().any(|a| a == f.sw)); } self.save_settings(); }
+                // removing or adding apps changes more than the options themselves, so that needs a full look
+                let deep = |sw: &str| { let sw = sw.trim_start_matches('-'); sw.starts_with("Part_") || sw.starts_with("Swap_") || sw.starts_with("Install") || matches!(sw, "KeepApps" | "KeepFeatures" | "KeepOneDrive" | "RemoveEdge" | "NoGameBar" | "ReclaimDisk") };
+                let quick = mode == "Apply" && self.errors == 0 && self.read_back > 50 && !self.run_switches.iter().any(|s| deep(s));
+                let small = quick && self.run_switches.len() <= 5 && !self.auto_close;
+                if mode == "Apply" && self.errors == 0 {
+                    let again: Vec<String> = self.rows("REDO").iter().filter_map(|r| r.first().cloned()).collect();
+                    for sw in self.run_switches.clone() { if let Some(f) = catalog::feature(&sw) { self.sel.insert(f.sw, again.iter().any(|a| a == f.sw)); } }
+                    self.off.clear();
+                    self.save_settings();
+                }
                 let restart = if self.needs_restart { "  Restart to finish." } else { "" };
                 self.status = format!("{mode} finished{tail}.{restart}");
-                self.after_change_run(&mode);
-                self.sticky = Some(self.status.clone());
+                self.after_change_run(&mode, small);
+                if small { self.status = format!("{}{restart}", self.run_words()); }
+                if let Some(h) = self.held_words() { self.status.push_str("  "); self.status.push_str(&h); }
                 crate::native::file_types_changed();
-                self.start_scan(ctx, true, true);
+                if quick { self.settle(); self.apply_hardware_rules(); }
+                else { self.sticky = Some(self.status.clone()); self.start_scan(ctx, true, true); }
             }
             "File types" => { crate::native::file_types_changed(); self.sticky = self.result_line(); self.start_scan(ctx, true, true); }
             "Match plan" => { self.status = "Match mode: choose what to close and stop.".into(); self.open_match_dialog(); }
@@ -476,58 +538,50 @@ impl App {
     }
 
 
+    /// "Mouse acceleration off is on." or "3 on, 1 off."
+    fn run_words(&self) -> String {
+        let title = |s: &str| catalog::feature(s).map(|f| f.title).unwrap_or("").to_owned();
+        let (off, on): (Vec<&String>, Vec<&String>) = self.run_switches.iter().partition(|s| s.starts_with('-'));
+        let mut out = Vec::new();
+        if !on.is_empty() { out.push(format!("Switched on: {}.", on.iter().map(|s| title(s)).collect::<Vec<_>>().join(", "))); }
+        if !off.is_empty() { out.push(format!("Switched off: {}.", off.iter().map(|s| title(&s[1..])).collect::<Vec<_>>().join(", "))); }
+        out.join("  ")
+    }
+    fn held_words(&self) -> Option<String> {
+        let title = |s: &str| catalog::feature(s).map(|f| f.title);
+        let r = self.rows("HELD").iter().find(|r| r.len() >= 2 && self.applied(&r[0]))?;
+        let by: Vec<&str> = r[1].split(',').filter_map(title).collect();
+        Some(format!("{} still shows as on, because {} sets the same thing.", title(&r[0])?, crate::home::join_words(&by)))
+    }
+
     pub fn ask_apply(&mut self) {
         self.save_settings();
-        let n = self.ticked().len();
-        if n == 0 { self.status = "Nothing is ticked, so there is nothing to apply. Pick options, open Profile, or Scan and press Recommend for my PC.".into(); return; }
-        let mut text = format!("{APP_NAME} will now change Windows with the {n} options you selected.\n\nA restore point is created first. Registry, service, power, network and device changes can be undone from Home > Restore; apps from the bloat list have to be reinstalled from the Store.");
-        if self.ticked().iter().any(|f| f.is_part()) { text.push_str("\n\nRemoving parts of Windows can take several minutes: Windows does it one at a time. Leave the app open."); }
-        if self.ticked().iter().any(|f| f.is_swap()) { text.push_str("\n\nThe new programs are downloaded from their makers through winget, so stay online."); }
-        let ticked = self.ticked();
-        let (gone, rest): (Vec<&Feature>, Vec<&Feature>) = ticked.iter().copied().partition(|f| f.is_part() || f.sw == "RemoveEdge");
+        let (on, going) = (self.ticked(), self.going());
+        let n = on.len() + going.len();
+        if n == 0 { self.status = "No changes to apply. Flip a switch, open Profile, or press Recommend for my PC on Home.".into(); return; }
+        let mut text = format!("{n} change{}. Everything else stays as it is and isn't run again.\n\nRegistry, service, power, network and device changes can be undone from Home > Restore.{}", if n == 1 { "" } else { "s" },
+            if self.on("KeepApps") && !self.applied("KeepApps") { " Apps from the bloat list have to be reinstalled from the Store." } else { "" });
+        if on.iter().chain(going.iter()).any(|f| f.is_part()) { text.push_str("\n\nChanging parts of Windows can take several minutes: Windows does it one at a time. Leave the app open."); }
+        if on.iter().any(|f| f.is_swap()) { text.push_str("\n\nThe new programs are downloaded from their makers through winget, so stay online."); }
+        if going.iter().any(|f| f.is_part() || f.is_swap()) { text.push_str("\n\nWhat goes back in is downloaded from Microsoft, so stay online."); }
+        let (gone, rest): (Vec<&Feature>, Vec<&Feature>) = on.iter().copied().partition(|f| f.is_part() || f.sw == "RemoveEdge");
         let (swapped, rest): (Vec<&Feature>, Vec<&Feature>) = rest.into_iter().partition(|f| f.is_swap());
-        for (head, list) in [("Swapped", swapped), ("Removed from Windows", gone), ("Tweaks", rest)] { if !list.is_empty() { text.push_str(&format!("\n\n{head} ({}): {}.", list.len(), list.iter().map(|f| f.title).collect::<Vec<_>>().join(", "))); } }
-        if self.on("RemoveDefender") { text = format!("Defender antivirus is set to OFF.\n\n{text}"); }
+        let (back, off): (Vec<&Feature>, Vec<&Feature>) = going.iter().copied().partition(|f| f.is_part());
+        for (head, list) in [("Switch on", rest), ("Switch off", off), ("Swap", swapped), ("Remove from Windows", gone), ("Put back into Windows", back)] { if !list.is_empty() { text.push_str(&format!("\n\n{head} ({}): {}.", list.len(), list.iter().map(|f| f.title).collect::<Vec<_>>().join(", "))); } }
+        if on.iter().any(|f| f.sw == "RemoveDefender") { text = format!("Defender antivirus is set to OFF.\n\n{text}"); }
         self.dialog = Some(Dialog::Confirm { title: "Apply".into(), text, yes: "Apply".into(), no: "Cancel".into(), danger: false, then: Pending::Apply });
-    }
-
-    pub fn ask_revert_selected(&mut self) {
-        let n = self.ticked().len();
-        if n == 0 { self.status = "Tick the tweaks you want reset to default first, then press Revert selected.".into(); return; }
-        self.dialog = Some(Dialog::Confirm { title: "Revert selected".into(),
-            text: format!("Reset these {n} ticked tweaks back to Windows defaults?\n\nThis is undoable. App and service removals cannot be reset this way: those will be listed as needing Undo or a reinstall."),
-            yes: "Revert".into(), no: "Cancel".into(), danger: false, then: Pending::RevertSelected });
-    }
-
-    pub fn ask_revert_one(&mut self, f: &'static Feature) {
-        self.dialog = Some(Dialog::Confirm { title: f.title.to_owned(), text: if f.is_part() { "Add this part of Windows to this PC?\n\nWindows downloads it from Windows Update or the Microsoft Store, so this PC has to be online and it can take a few minutes.".into() } else if f.sw == "Swap_sumatra" { "Stop using SumatraPDF for PDF files?\n\nSumatraPDF stays installed. Tools > Uninstaller takes it off.".into() } else if f.is_swap() { "Put Windows' own app back?\n\nIt comes from the Microsoft Store, so stay online. The program you swapped to stays installed: Tools > Uninstaller takes it off.".into() } else { "Put this one back to the Windows default?\n\nUndo last run reverses it.".into() },
-            yes: "Revert".into(), no: "Cancel".into(), danger: false, then: Pending::RevertOne(f.sw) });
     }
 
     pub fn confirmed(&mut self, ctx: &egui::Context, then: Pending) {
         match then {
             Pending::Apply => {
                 self.needs_restart = self.restart_count() > 0;
-                self.run_switches = self.ticked().iter().map(|f| f.sw.to_owned()).collect();
+                self.run_switches = self.ticked().iter().map(|f| f.sw.to_owned()).chain(self.going().iter().map(|f| format!("-{}", f.sw))).collect();
                 let args = format!("{} -Benchmark", self.build_args());
                 self.run_engine(ctx, "Apply", &args, false, false);
             }
-            Pending::RevertSelected => {
-                if self.busy() { self.status = "Busy: wait for the current run to finish.".into(); return; }
-                let sel: Vec<&str> = self.ticked().iter().map(|f| f.sw).collect();
-                self.run_switches = sel.iter().map(|s| s.to_string()).collect();
-                self.needs_restart = self.restart_count() > 0;
-                self.run_engine(ctx, "Revert", &format!("-RevertTweaks '{}'", sel.join(",")), false, false);
-                for f in FEATURES { self.sel.insert(f.sw, false); }
-                self.save_settings();
-            }
-            Pending::RevertOne(sw) => {
-                self.needs_restart = catalog::RESTART.contains(&sw);
-                self.run_switches = vec![sw.to_owned()];
-                self.run_engine(ctx, "Revert", &format!("-RevertTweaks '{sw}'"), false, false);
-            }
             Pending::RevertAll => {
-                let sel: Vec<&str> = FEATURES.iter().filter(|f| !f.is_part() && !f.is_swap() && !self.hidden(f) && self.detected.get(f.sw).map(|d| d == "1").unwrap_or(false)).map(|f| f.sw).collect();
+                let sel: Vec<&str> = FEATURES.iter().filter(|f| !f.is_part() && !f.is_swap() && !self.hidden(f) && self.applied(f.sw) && self.can_go(f)).map(|f| f.sw).collect();
                 if sel.is_empty() { self.status = "Nothing is marked as applied. Scan first.".into(); return; }
                 self.needs_restart = sel.iter().any(|s| catalog::RESTART.contains(s));
                 self.run_switches = sel.iter().map(|s| s.to_string()).collect();
@@ -574,7 +628,8 @@ impl App {
             if v && f.is_part() && self.detected.get(f.sw).map(|d| d == "1").unwrap_or(false) { v = false; }
             if page.is_some() && !self.shown(f) { continue; }
             if f.sw == "NoWifi" && self.network() == "wifi" { v = false; }
-            self.sel.insert(f.sw, v);
+            self.off.remove(f.sw);
+            self.sel.insert(f.sw, v && !self.applied(f.sw));
         }
         self.save_settings();
         self.status = match page {
@@ -618,6 +673,7 @@ impl App {
     }
 
     pub fn recommend(&mut self) {
+        self.off.clear();
         let (mut apply, mut already, mut held) = (Vec::new(), Vec::new(), Vec::new());
         for f in FEATURES {
             if self.hidden(f) { self.sel.insert(f.sw, false); continue; }

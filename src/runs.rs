@@ -113,8 +113,9 @@ pub fn read(max: usize) -> Vec<Run> {
 }
 
 impl Run {
+    fn titles(&self) -> Vec<String> { self.switches.iter().filter_map(|s| catalog::feature(s.trim_start_matches('-')).map(|f| if s.starts_with('-') { format!("{} (off)", f.title) } else { f.title.to_owned() })).collect() }
     pub fn about(&self) -> String {
-        let titles: Vec<&str> = self.switches.iter().filter_map(|s| catalog::feature(s)).map(|f| f.title).collect();
+        let titles = self.titles();
         if titles.is_empty() {
             let names: Vec<&str> = self.lines.iter().filter(|l| l.starts_with("  ") && !l.starts_with("      ")).filter_map(|l| l.trim().split(": was").next()).collect();
             if self.kinds.ends_with("service") || self.kinds.ends_with("services") && !self.kinds.contains(',') { return format!("{}: {}{}", self.kinds, names.iter().take(6).cloned().collect::<Vec<_>>().join(", "), if names.len() > 6 { " and more" } else { "" }); }
@@ -124,7 +125,7 @@ impl Run {
         format!("{}{}", titles.iter().take(3).cloned().collect::<Vec<_>>().join(", "), if more > 0 { format!(" and {more} more") } else { String::new() })
     }
     pub fn needs_restart(&self) -> bool {
-        if !self.switches.is_empty() { return self.switches.iter().any(|s| catalog::RESTART.contains(&s.as_str())); }
+        if !self.switches.is_empty() { return self.switches.iter().any(|s| catalog::RESTART.contains(&s.trim_start_matches('-'))); }
         self.lines.iter().any(|l| ["REGISTRY", "MEMORY", "SERVICE", "PARTS"].iter().any(|k| l.starts_with(k)))
     }
 }
@@ -163,7 +164,7 @@ impl App {
 
     pub fn show_run(&mut self, i: usize) {
         if let Some(r) = self.runs.get(i) {
-            let titles: Vec<&str> = r.switches.iter().filter_map(|s| catalog::feature(s)).map(|f| f.title).collect();
+            let titles = r.titles();
             self.dialog = Some(Dialog::Info { title: format!("{}{}", r.when, if r.mode.is_empty() { String::new() } else { format!("  \u{b7}  {}", r.mode) }),
                 text: format!("{}What this run changed. Undo puts each one back to what it was.\n\n{}", if titles.is_empty() { String::new() } else { format!("{}\n\n", titles.join(", ")) }, r.lines.join("\n").trim_end()) });
         }

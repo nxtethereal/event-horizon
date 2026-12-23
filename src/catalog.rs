@@ -65,7 +65,7 @@ pub const SECTIONS: &[Section] = &[
     ] },
     Section { name: "Debloat", tabs: &[
         tweaks("Privacy & apps", "Telemetry, advertising, Windows AI, preinstalled apps, OneDrive and Edge."),
-        tweaks("Strip Windows", "Takes parts out of Windows itself, one by one, or swaps them for something better. Nothing here is ticked for you. Anything this PC uses stays, and each removal can be put back."),
+        tweaks("Strip Windows", "Takes parts out of Windows itself, one by one, or swaps them for something better. Nothing here is switched on for you. Anything this PC uses stays, and each removal can be put back."),
         tweaks("Services & memory", "Background services, start-up behaviour and memory management."),
         tweaks("Desktop", "Appearance and shell behaviour. No effect on frame rate."),
         tweaks("Updates & drivers", "What Windows Update installs, and when."),
@@ -100,6 +100,9 @@ pub fn locate(page: &str) -> Option<(usize, usize)> {
     }
     None
 }
+
+/// Done is done: what these take out has to be installed again.
+pub const ONE_WAY: &[&str] = &["KeepApps", "KeepOneDrive", "KeepFeatures", "ReclaimDisk", "RemoveEdge", "X3dSteering", "XboxAchievements"];
 
 pub const RESTART: &[&str] = &["HagsOn", "MsiMode", "MsiNic", "NoMPO", "NvPstate", "AmdUlps", "GroupServices", "KeepFeatures", "RemoveDefender",
     "Reg_powerthrottle", "Reg_prefetch", "Reg_pagingexec", "NoMitigations", "NoHVCI", "NoTeredo", "NoNagle", "NoSyncServices", "NoMemoryCompression", "NoNetDiscovery",

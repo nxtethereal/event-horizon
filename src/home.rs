@@ -65,7 +65,7 @@ pub fn prune_logs(keep: usize) {
     });
 }
 
-pub fn last_run_needs_restart() -> bool { read_set("last-run.txt").iter().any(|s| catalog::RESTART.contains(&s.as_str())) }
+pub fn last_run_needs_restart() -> bool { read_set("last-run.txt").iter().any(|s| catalog::RESTART.contains(&s.trim_start_matches('-'))) }
 
 /// The apps "Remove bloat apps" uninstalls, by the names people know, with the packages behind each. Game Bar is not
 /// here because it has its own switch.
@@ -122,6 +122,9 @@ pub fn setups_text(list: &[(String, Vec<String>)]) -> String { list.iter().map(|
 pub fn setup_name(name: &str) -> String { name.chars().filter(|c| !c.is_control() && *c != '|').take(40).collect::<String>().trim().to_owned() }
 
 pub const WHATS_NEW: &[(&str, &str)] = &[
+    ("Only runs what you change", "2.6. Anything already applied shows as on. Flip one switch, press Apply, and only that one runs. No full scan afterwards either."),
+    ("Switch things back off", "2.6. Flip an applied tweak off and it goes back to what you had before. Works for the big bundles too, like Gaming tweaks."),
+    ("Faster", "2.6. Scans and file types used to crawl on some PCs. A restore point is made once a day instead of on every run."),
     ("Swap for something better", "2.5. VLC instead of Media Player, qView instead of Photos, SumatraPDF for PDFs. It installs the new one, moves your files over, then removes Windows' one. On Strip Windows."),
     ("New opening", "2.4.2. You fall into the black hole now instead of just zooming at it. Click or press Esc to skip."),
     ("Fix it is quicker", "2.4.1. It used to spend about two seconds on every file type. If you reinstall Photos yourself, it gets your pictures back on the next Apply."),
@@ -146,7 +149,7 @@ pub const SHORTCUTS: &[(&str, &str)] = &[
     ("Ctrl+F", "Search every tweak and tool. Esc clears the search."),
     ("Ctrl+1 to Ctrl+6", "The six sections. Ctrl+Tab and Ctrl+Shift+Tab step through the tabs."),
     ("F5", "Scan this PC again."),
-    ("Ctrl+Enter", "Apply what is ticked. It asks first."),
+    ("Ctrl+Enter", "Apply your changes. It asks first."),
     ("F1", "This list."),
 ];
 
@@ -219,14 +222,14 @@ impl App {
     pub fn record_run(&mut self, mode: &str) {
         let mut history = read_set("applied-history.txt");
         match mode {
-            "Apply" => { for s in &self.run_switches { history.insert(s.clone()); } write_set("last-run.txt", self.run_switches.iter()); }
+            "Apply" => { for s in &self.run_switches { match s.strip_prefix('-') { Some(off) => { history.remove(off); } None => { history.insert(s.clone()); } } } write_set("last-run.txt", self.run_switches.iter()); }
             "Revert" => { for s in &self.run_switches { history.remove(s); } }
             "Undo" => {
                 let Some(journal) = self.rows("UNDONE").last().and_then(|r| r.first()).map(|s| s.trim().to_owned()) else { return };
                 match crate::runs::origin(&journal) {
                     Some((m, sw)) if m == "Revert" => { for s in sw { history.insert(s); } }
-                    Some((_, sw)) => { for s in &sw { history.remove(s); } }
-                    None if self.undo_pick.is_empty() => { for s in read_set("last-run.txt") { history.remove(&s); } write_set("last-run.txt", std::iter::empty()); }
+                    Some((_, sw)) => { for s in &sw { match s.strip_prefix('-') { Some(off) => { history.insert(off.to_owned()); } None => { history.remove(s); } } } }
+                    None if self.undo_pick.is_empty() => { for s in read_set("last-run.txt") { match s.strip_prefix('-') { Some(off) => { history.insert(off.to_owned()); } None => { history.remove(&s); } } } write_set("last-run.txt", std::iter::empty()); }
                     None => {}
                 }
             }
@@ -251,7 +254,7 @@ impl App {
             if !f.parent.is_empty() { if let Some(p) = catalog::feature(f.parent) { self.sel.insert(p.sw, true); } }
         }
         self.save_settings();
-        self.status = format!("{n} re-ticked{}. Press Apply to put them back.", if n < self.drift.len() { format!(" ({} with a warning left for you to tick by hand)", self.drift.len() - n) } else { String::new() });
+        self.status = format!("{n} ready to go back on{}. Press Apply.", if n < self.drift.len() { format!(" ({} with a warning left for you to switch on by hand)", self.drift.len() - n) } else { String::new() });
         self.drift.clear();
     }
 
@@ -402,7 +405,7 @@ impl App {
     }
 
 
-    pub fn after_change_run(&mut self, mode: &str) {
+    pub fn after_change_run(&mut self, mode: &str, small: bool) {
         self.record_run(mode);
         self.drift.clear();
         let restart = self.needs_restart;
@@ -435,7 +438,7 @@ impl App {
         if restart && !file("pending-restart.txt").exists() { let _ = std::fs::write(file("pending-restart.txt"), sys::dotnet_ticks_now().to_string()); }
         if restart { self.restart_pending = true; }
         self.refresh_records();
-        if self.auto_close { return; }
+        if self.auto_close || small { return; }
         self.dialog = Some(Dialog::Finish { mode: mode.to_owned(), errors: self.errors, notes: self.warnings, delta, note, restart });
     }
 
@@ -498,17 +501,14 @@ impl App {
             Err(e) => { self.status = format!("Could not read the file: {e}"); self.console_open = true; return; }
         };
         if self.import_list(&want) == 0 { self.status = format!("Nothing in {name} applies to this PC. Nothing was changed."); self.console_open = true; return; }
-        let applied = |app: &App, sw: &str| app.detected.get(sw).map(|d| d == "1").unwrap_or(false);
-        for f in FEATURES.iter() {
-            if self.on(f.sw) && applied(self, f.sw) && f.parent.is_empty() && !FEATURES.iter().any(|k| k.parent == f.sw && self.on(k.sw) && !applied(self, k.sw)) { self.sel.insert(f.sw, false); }
-        }
         if self.ticked().is_empty() { self.status = format!("Everything in {name} is already applied. Nothing to do."); ctx.send_viewport_cmd(egui::ViewportCommand::Close); return; }
         self.auto_close = true;
         self.confirmed(ctx, crate::app::Pending::Apply);
     }
 
 
-    fn shareable(&self) -> Vec<&'static str> { FEATURES.iter().filter(|f| self.on(f.sw) && !self.hidden(f)).map(|f| f.sw).collect() }
+    /// What you switched on here, or are about to: not what this Windows happened to have that way.
+    pub fn shareable(&self) -> Vec<&'static str> { let mine = read_set("applied-history.txt"); FEATURES.iter().filter(|f| !self.hidden(f) && self.lit(f) && (!self.applied(f.sw) || mine.contains(f.sw))).map(|f| f.sw).collect() }
 
     pub fn save_setup(&mut self, name: &str) {
         let (name, on) = (setup_name(name), self.shareable());
@@ -526,15 +526,17 @@ impl App {
     /// you read them.
     pub fn load_setup(&mut self, name: &str) {
         let Some((_, want)) = read_setups().into_iter().find(|s| s.0 == name) else { return };
-        let (mut n, mut warned) = (0, Vec::new());
+        let (mut n, mut there, mut warned) = (0, 0, Vec::new());
         for f in FEATURES.iter() {
             let mut v = want.iter().any(|w| w == f.sw) && !self.hidden(f);
             if f.sw == "NoWifi" && self.network() == "wifi" { v = false; }
+            if v && self.applied(f.sw) { there += 1; v = false; }
             if v { n += 1; if f.danger || !f.confirm.is_empty() { warned.push(f.title); } }
+            self.off.remove(f.sw);
             self.sel.insert(f.sw, v);
         }
         self.save_settings();
-        self.status = format!("\u{201c}{name}\u{201d}: {n} ticked{}. Nothing has changed yet: Preview or Apply.", if warned.is_empty() { String::new() } else { format!(", with a warning on {}", warned.join(", ")) });
+        self.status = format!("\u{201c}{name}\u{201d}: {n} to switch on, {there} already on{}. Nothing has changed yet: Preview or Apply.", if warned.is_empty() { String::new() } else { format!(", with a warning on {}", warned.join(", ")) });
     }
 
     /// Ticks what the list names and nothing else. A shared list never arms an option that carries a warning.
@@ -546,10 +548,11 @@ impl App {
             if v && (f.danger || !f.confirm.is_empty()) { v = false; risky += 1; }
             if f.sw == "NoWifi" && self.network() == "wifi" { v = false; }
             if v { ticked += 1; }
-            self.sel.insert(f.sw, v);
+            self.off.remove(f.sw);
+            self.sel.insert(f.sw, v && !self.applied(f.sw));
         }
         self.save_settings();
-        self.status = format!("Imported: {ticked} ticked{}{}{}. Nothing has changed yet: Preview or Apply.",
+        self.status = format!("Imported: {ticked} options{}{}{}. What is already on stays as it is. Nothing has changed yet: Preview or Apply.",
             if risky > 0 { format!(", {risky} with a warning left off (tick those yourself)") } else { String::new() },
             if not_here > 0 { format!(", {not_here} not for this PC's hardware") } else { String::new() },
             if unknown > 0 { format!(", {unknown} not recognised") } else { String::new() });
@@ -558,9 +561,9 @@ impl App {
 
     pub fn copy_share_code(&mut self, ctx: &egui::Context) {
         let on = self.shareable();
-        if on.is_empty() { self.status = "Nothing is ticked, so there is nothing to share. Tick a setup first (Profile, or Recommend for my PC).".into(); return; }
+        if on.is_empty() { self.status = "Nothing is switched on yet, so there is nothing to share.".into(); return; }
         ctx.copy_text(crate::share::encode(&on));
-        self.status = format!("Share code for {} options copied. Anyone can use Profile > Paste share code; risky options never arrive ticked.", on.len());
+        self.status = format!("Share code for {} options copied. Anyone can use Profile > Paste share code; risky options never arrive switched on.", on.len());
     }
 
     pub fn paste_share_code(&mut self) {
@@ -572,7 +575,7 @@ impl App {
 
     pub fn export_selection(&mut self) {
         let on = self.shareable();
-        if on.is_empty() { self.status = "Nothing is ticked, so there is nothing to export.".into(); return; }
+        if on.is_empty() { self.status = "Nothing is switched on yet, so there is nothing to export.".into(); return; }
         let Some(path) = native::save_file(self.hwnd, "Export selection", "Event Horizon profile (*.ehp)", "*.ehp", "my-profile.ehp") else { return };
         let (y, m, d, ..) = native::local_now();
         let text = format!("# Event Horizon profile\r\n# {} options, exported {d} {} {y}\r\n# One option per line. Risky options are never switched on by an import.\r\n{}\r\n", on.len(), sys::MONTHS[(m as usize).clamp(1, 12) - 1], on.join("\r\n"));

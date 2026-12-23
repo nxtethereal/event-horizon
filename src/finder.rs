@@ -27,7 +27,7 @@ const PLACES: &[(&str, &str, &str, &str)] = &[
     ("Strip Windows", "Take Xbox, Edge, built-in apps, old components and drivers out of Windows, one by one.", "remove debloat lighter msedge microsoft edge xbox gaming services store features capabilities uninstall", "Strip Windows"),
     ("Swap Windows apps", "VLC, qView and SumatraPDF in place of Media Player, Photos and the browser for PDFs.", "vlc media player video music photos viewer picture pdf reader replace alternative sumatra qview", "Strip Windows"),
     ("Choose which apps go", "Which of the preinstalled apps Remove bloat apps uninstalls, and which stay.", "camera clock sticky notes keep bloat weather media player", "Privacy & apps"),
-    ("My setups", "Save what is ticked under a name and load it back. Profile, at the bottom left.", "profile preset save load backup", "Overview"),
+    ("My setups", "Save what you have switched on under a name and load it back. Profile, at the bottom left.", "profile preset save load backup", "Overview"),
     ("Uninstaller", "Uninstall a program and remove what it leaves behind.", "remove app revo leftovers quarantine", "Uninstaller"),
     ("Cleanup", "Temporary files, caches, crash dumps and old Windows folders.", "storage space disk junk full", "Cleanup"),
     ("Biggest files", "The 30 largest files on the Windows drive.", "storage space disk full large", "Cleanup"),

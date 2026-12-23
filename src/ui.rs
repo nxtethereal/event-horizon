@@ -248,23 +248,29 @@ impl App {
                     if menu_item(ui, name, what) { self.apply_profile(name, None); }
                 }
                 ui.add_space(2.0);
-                if menu_item(ui, "Clear everything", "Untick every option") { self.apply_profile("None", None); }
+                if menu_item(ui, "Drop my changes", "Forget everything you flipped and haven't applied") { self.discard(); }
                 ui.separator();
-                if menu_item(ui, "My setups...", "Save what is ticked under a name, or load one") { self.dialog = Some(Dialog::Setups { name: String::new() }); }
-                if menu_item(ui, "Copy share code", "Your ticked options as one line of text for a chat") { self.copy_share_code(ctx); }
-                if menu_item(ui, "Paste share code", "Tick what a code on the clipboard lists") { self.paste_share_code(); }
-                if menu_item(ui, "Export my selection...", "Save the ticked options to a small file") { self.export_selection(); }
-                if menu_item(ui, "Import a selection...", "Tick what such a file lists") { self.import_selection(); }
+                if menu_item(ui, "My setups...", "Save what you have switched on under a name, or load one") { self.dialog = Some(Dialog::Setups { name: String::new() }); }
+                if menu_item(ui, "Copy share code", "What you have switched on, as one line of text for a chat") { self.copy_share_code(ctx); }
+                if menu_item(ui, "Paste share code", "Switch on what a code on the clipboard lists") { self.paste_share_code(); }
+                if menu_item(ui, "Export my setup...", "Save what you have switched on to a small file") { self.export_selection(); }
+                if menu_item(ui, "Import a setup...", "Switch on what such a file lists") { self.import_selection(); }
             });
             ui.add_space(10.0);
-            let n = self.ticked().len();
+            let (n, off) = (self.ticked().len(), self.going().len());
             let r = self.restart_count();
-            let text = if n == 0 { "Nothing selected".to_owned() } else { format!("{n} selected{}", if r > 0 { format!("  \u{b7}  {r} need a restart") } else { String::new() }) };
+            let text = if n + off == 0 { "No changes".to_owned() } else {
+                let mut t = Vec::new();
+                if n > 0 { t.push(format!("{n} to switch on")); }
+                if off > 0 { t.push(format!("{off} to switch off")); }
+                if r > 0 { t.push(format!("{r} need{} a restart", if r == 1 { "s" } else { "" })); }
+                t.join("  \u{b7}  ")
+            };
             ui.label(RichText::new(text).font(ui_font(12.5)).color(MUTED));
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                 if theme::button(ui, "Apply", Btn::Primary, !busy, 132.0).clicked() { self.ask_apply(); }
                 if theme::button(ui, "Preview", Btn::Plain, !busy, 110.0).on_hover_text("Lists exactly what Apply would change. Nothing is changed.").clicked() { self.preview(ctx); }
-                if theme::button(ui, "Revert selected", Btn::Plain, !busy, 0.0).on_hover_text("Puts the ticked tweaks back to the Windows default.").clicked() { self.ask_revert_selected(); }
+                if n + off > 0 && theme::button(ui, "Drop changes", Btn::Plain, !busy, 0.0).on_hover_text("Forgets what you flipped. Nothing on the PC changes.").clicked() { self.discard(); }
             });
         });
     }
@@ -417,10 +423,10 @@ impl App {
                 ui.add_space(18.0);
                 app.overview_cards(ui);
                 ui.add_space(10.0);
-                let n = app.ticked().len();
+                let n = app.ticked().len() + app.going().len();
                 let r = app.restart_count();
                 let display = app.display_line();
-                for (k, v) in [("Ticked to apply", format!("{n} option{}", if n == 1 { "" } else { "s" })), ("Need a restart", r.to_string()), ("Windows parts", { let (all, gone) = FEATURES.iter().filter(|f| f.is_part()).fold((0, 0), |a, f| match app.detected.get(f.sw).map(|d| d.as_str()) { Some("1") => (a.0 + 1, a.1 + 1), Some("0") => (a.0 + 1, a.1), _ => a }); if all == 0 { "not scanned yet".to_owned() } else { format!("{gone} of {all} removed or not installed") } }), ("Display", display), ("Last applied", app.runs.first().map(|r| r.when.clone()).unwrap_or_else(|| "Never".into())), ("PC check", match &app.check_short { None => "not run yet".to_owned(), Some((0, when)) => format!("nothing to look at  \u{b7}  {when}"), Some((n, when)) => format!("{n} thing{} to look at  \u{b7}  {when}", if *n == 1 { "" } else { "s" }) }), ("Before first Apply", app.baseline_text()),
+                for (k, v) in [("Not applied yet", format!("{n} change{}", if n == 1 { "" } else { "s" })), ("Need a restart", r.to_string()), ("Windows parts", { let (all, gone) = FEATURES.iter().filter(|f| f.is_part()).fold((0, 0), |a, f| match app.detected.get(f.sw).map(|d| d.as_str()) { Some("1") => (a.0 + 1, a.1 + 1), Some("0") => (a.0 + 1, a.1), _ => a }); if all == 0 { "not scanned yet".to_owned() } else { format!("{gone} of {all} removed or not installed") } }), ("Display", display), ("Last applied", app.runs.first().map(|r| r.when.clone()).unwrap_or_else(|| "Never".into())), ("PC check", match &app.check_short { None => "not run yet".to_owned(), Some((0, when)) => format!("nothing to look at  \u{b7}  {when}"), Some((n, when)) => format!("{n} thing{} to look at  \u{b7}  {when}", if *n == 1 { "" } else { "s" }) }), ("Before first Apply", app.baseline_text()),
                                ("This PC", if app.hw_is("handheld") { format!("{}: Game Bar, hibernate and the maker's app are kept", app.hw.get("handheldname").map(|s| s.as_str()).unwrap_or("handheld")) }
                                            else if app.hw_is("laptop") { "laptop: power plan and hibernate are kept".to_owned() } else if app.ever_scanned { "desktop".to_owned() } else { "not scanned yet".to_owned() }),
                                ("Graphics", { let v = match app.gpu_vendor.as_str() { "nvidia" => "NVIDIA options shown", "amd" => "AMD options shown", "intel" => "Intel: no vendor-specific options", _ => "no vendor-specific options" };
@@ -452,10 +458,10 @@ impl App {
             ui.add_space(8.0);
             ui.allocate_ui_with_layout(Vec2::new(ui.available_width(), 34.0), Layout::left_to_right(Align::Center), |ui| {
                 ui.label(RichText::new("This tab:").font(ui_font(11.5)).color(FAINT));
-                if theme::button(ui, "Select all", Btn::Plain, true, 0.0).clicked() { app.apply_profile("Select all", Some(tab.page)); }
-                if theme::button(ui, "Clear", Btn::Plain, true, 0.0).clicked() { app.apply_profile("None", Some(tab.page)); }
+                if theme::button(ui, "Switch all on", Btn::Plain, true, 0.0).clicked() { app.apply_profile("Select all", Some(tab.page)); }
+                if FEATURES.iter().any(|f| f.page == tab.page && !app.hidden(f) && app.pending(f)) && theme::button(ui, "Clear tab", Btn::Plain, true, 0.0).on_hover_text("Forgets what you flipped on this tab.").clicked() { app.apply_profile("None", Some(tab.page)); }
                 ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                    segmented(ui, &mut app.filter, &["All", "Not applied", "Applied", "Ticked"]);
+                    segmented(ui, &mut app.filter, &["All", "Off", "On", "Changed"]);
                     ui.label(RichText::new("Show:").font(ui_font(11.5)).color(FAINT));
                 });
             });
@@ -475,8 +481,8 @@ impl App {
                         ui.label(RichText::new(catalog::GROUPS[group].1).font(semi(10.0)).color(FAINT));
                         ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                             ui.add_space(4.0);
-                            let some = catalog::GROUPS[group].2.iter().any(|s| app.on(s));
-                            let l = ui.add(egui::Label::new(RichText::new(if some { "Untick group" } else { "Tick group" }).font(ui_font(11.5)).color(ACCENT_TEXT)).sense(Sense::click()).selectable(false)).on_hover_cursor(CursorIcon::PointingHand);
+                            let some = catalog::GROUPS[group].2.iter().any(|s| catalog::feature(s).map(|f| app.pending(f)).unwrap_or(false));
+                            let l = ui.add(egui::Label::new(RichText::new(if some { "Drop changes" } else { "Switch group on" }).font(ui_font(11.5)).color(ACCENT_TEXT)).sense(Sense::click()).selectable(false)).on_hover_cursor(CursorIcon::PointingHand);
                             if l.clicked() { app.tick_group(group, !some); }
                         });
                     });
@@ -498,8 +504,10 @@ impl App {
     }
 
     pub fn feature_card(&mut self, ui: &mut Ui, f: &'static Feature, indent: f32) {
-        let on = self.on(f.sw);
+        let on = self.lit(f);
+        let pending = self.pending(f);
         let enabled = self.enabled(f);
+        let locked = on && !pending && self.applied(f.sw) && !self.can_go(f);
         let detected = self.detected.get(f.sw).cloned().unwrap_or_default();
         let open = self.expanded.contains(f.sw);
         let changes = self.changes.get(&f.sw.to_lowercase()).or_else(|| if f.is_reg() { self.changes.get(&f.reg_id().to_lowercase()) } else { None });
@@ -515,7 +523,7 @@ impl App {
         let desc_g = p.layout(if open { f.desc.to_owned() } else { f.short().to_owned() }, ui_font(12.0), MUTED, text_w);
         let changes_g = if open && n_changes > 0 { Some(p.layout(changes.unwrap().join("\n"), mono(11.0), CHANGES, text_w)) } else { None };
         let more_text = if open { "Hide details".to_owned() } else if n_changes > 0 { format!("Details and changes ({n_changes})") } else { "Details".to_owned() };
-        let links = has_more || detected == "1";
+        let links = has_more;
         let mut h = pad_y + title_g.size().y + 4.0 + desc_g.size().y;
         if links { h += 8.0 + 16.0; }
         if let Some(g) = &changes_g { h += 8.0 + g.size().y; }
@@ -526,7 +534,7 @@ impl App {
         if !ui.is_rect_visible(rect) { ui.add_space(2.0); return; }
         let hot = ui.rect_contains_pointer(rect);
         p.rect_filled(rect, 10.0, if hot { CARD_HOT } else { CARD });
-        p.rect_stroke(rect, 10.0, Stroke::new(1.0_f32, if on && enabled { ACCENT_EDGE } else { BORDER }), StrokeKind::Inside);
+        p.rect_stroke(rect, 10.0, Stroke::new(1.0_f32, if pending { ACCENT_EDGE } else { BORDER }), StrokeKind::Inside);
         if indent > 0.0 { p.line_segment([Pos2::new(outer.left() + 12.0, rect.top() + 4.0), Pos2::new(outer.left() + 12.0, rect.bottom() - 4.0)], Stroke::new(1.0_f32, BORDER)); }
 
         let (x, mut y) = (rect.left() + pad_x, rect.top() + pad_y);
@@ -538,9 +546,9 @@ impl App {
         let mut word = |text: &str, col: Color32| { let r = p.text(Pos2::new(tx, ty), Align2::LEFT_CENTER, text, semi(10.0), col); tx = r.right() + 9.0; };
         if f.danger { word(if f.anticheat { "ANTI-CHEAT RISK" } else { "RISK" }, DANGER); } else if f.rec { word("COMPETITIVE", dim(ACCENT_TEXT)); }
         if let Some((note, col)) = self.notes.get(f.sw) { word(note, *col); }
-        match detected.as_str() { "1" if f.is_part() => word("NOT INSTALLED", GOOD), "1" => word("APPLIED", GOOD), "?" => word("CAN'T TELL", FAINT), _ => {} }
-        if on && enabled && catalog::RESTART.contains(&f.sw) { word("NEEDS RESTART", FAINT); }
-        if self.searching() && !enabled { if let Some(p) = catalog::feature(f.parent) { word(&format!("PART OF \u{201c}{}\u{201d}: TICK THAT FIRST", p.title.to_uppercase()), FAINT); } }
+        match detected.as_str() { "1" if pending => word(if f.is_part() { "GOES BACK IN" } else { "SWITCHES OFF" }, WARN), "1" if f.is_part() => word("NOT INSTALLED", GOOD), "1" => word("APPLIED", GOOD), _ if pending => word(if f.is_part() { "WILL BE REMOVED" } else { "SWITCHES ON" }, ACCENT_TEXT), "?" => word("CAN'T TELL", FAINT), _ => {} }
+        if pending && catalog::RESTART.contains(&f.sw) { word("NEEDS RESTART", FAINT); }
+        if self.searching() && !enabled { if let Some(p) = catalog::feature(f.parent) { word(&format!("PART OF \u{201c}{}\u{201d}: SWITCH THAT ON FIRST", p.title.to_uppercase()), FAINT); } }
         if !f.used_for.is_empty() {
             let first = f.used_for.chars().next().unwrap();
             let lower = if f.used_for.starts_with("DLSS") || f.used_for.starts_with("PC ") { f.used_for.to_owned() } else { format!("{}{}", first.to_lowercase(), &f.used_for[first.len_utf8()..]) };
@@ -571,14 +579,6 @@ impl App {
                 if resp.clicked() { self.dialog = Some(Dialog::Apps { keep: self.keep_apps.clone() }); }
                 lx = r.right() + 20.0;
             }
-            let back = if detected != "1" { None } else if f.is_part() { self.part_link(f) } else if f.sw == "Swap_sumatra" { Some("Stop using it") } else if f.is_swap() { Some("Put Windows' back") } else { Some("Revert to default") };
-            if let Some(back) = back {
-                let g = p.layout_no_wrap(back.to_owned(), ui_font(11.5), ACCENT_TEXT);
-                let r = Rect::from_min_size(Pos2::new(lx, y), Vec2::new(g.size().x, 16.0));
-                let resp = ui.interact(r.expand(3.0), Id::new((f.sw, "revert")), Sense::click()).on_hover_cursor(CursorIcon::PointingHand);
-                p.galley_with_override_text_color(r.min, g, if resp.hovered() { ACCENT_HOT } else { ACCENT_TEXT });
-                if resp.clicked() && !self.busy() { self.ask_revert_one(f); }
-            }
             y += 16.0;
         }
         if let Some(g) = changes_g { p.galley(Pos2::new(x, y + 8.0), g, CHANGES); }
@@ -586,7 +586,8 @@ impl App {
         let tr = Rect::from_center_size(Pos2::new(rect.right() - pad_x - 22.0, rect.center().y), Vec2::new(44.0, 24.0));
         let mut v = on;
         let mut child = ui.new_child(UiBuilder::new().max_rect(tr).id_salt((f.sw, "sw")));
-        let changed = theme::toggle(&mut child, &mut v, f.danger, enabled).changed();
+        let changed = theme::toggle(&mut child, &mut v, f.danger, enabled && !locked).changed();
+        if locked { child.interact(tr, Id::new((f.sw, "done")), Sense::hover()).on_hover_text("Done. This one can't be switched off from here."); }
         if changed { self.user_toggle(f, v); }
         else if title_resp.on_hover_cursor(CursorIcon::PointingHand).clicked() { self.user_toggle(f, !on); }
         ui.add_space(2.0);
@@ -620,6 +621,7 @@ impl App {
         let ticks: std::collections::HashMap<&'static str, bool> = self.sel.clone();
         let mut apps: Option<std::collections::HashSet<String>> = None;
         let mut setup: Option<(char, String)> = None;
+        let saveable = if matches!(dialog, Dialog::Setups { .. }) { self.shareable().len() } else { 0 };
         let setups = if matches!(dialog, Dialog::Setups { .. }) { crate::home::read_setups() } else { Vec::new() };
         let here: std::collections::HashSet<String> = if matches!(dialog, Dialog::Apps { .. }) { self.rows("BLOAT").iter().filter_map(|r| r.first().cloned()).collect() } else { Default::default() };
         let modal = egui::Modal::new(Id::new(("dialog", self.dialog_gen))).backdrop_color(Color32::from_black_alpha(150)).frame(frame).show(ctx, |ui| {
@@ -643,7 +645,7 @@ impl App {
                     egui::ScrollArea::vertical().max_height(380.0).auto_shrink([false, true]).show(ui, |ui| {
                         let title = |sw: &str| catalog::feature(sw).map(|f| (f.title, f.page)).unwrap_or(("", ""));
                         let left = apply.iter().filter(|s| ticks.get(**s).copied().unwrap_or(false)).count();
-                        ui.label(RichText::new(if left == apply.len() { format!("WILL BE APPLIED  \u{b7}  {left}  \u{b7}  untick what you do not want") } else { format!("WILL BE APPLIED  \u{b7}  {left} of {}", apply.len()) }).font(semi(10.0)).color(ACCENT_TEXT));
+                        ui.label(RichText::new(if left == apply.len() { format!("WILL BE APPLIED  \u{b7}  {left}  \u{b7}  switch off what you do not want") } else { format!("WILL BE APPLIED  \u{b7}  {left} of {}", apply.len()) }).font(semi(10.0)).color(ACCENT_TEXT));
                         for sw in apply.iter() {
                             let (t, pg) = title(sw);
                             let mut on = ticks.get(*sw).copied().unwrap_or(false);
@@ -764,9 +766,9 @@ impl App {
                 Dialog::Setups { name } => {
                     ui.set_width(560.0);
                     ui.label(RichText::new("My setups").font(semi(18.0)).color(TEXT));
-                    ui.add(egui::Label::new(RichText::new("Keep what is ticked now under a name and bring it back later. Loading one ticks it and changes nothing on the PC until you press Apply.").font(ui_font(12.0)).color(MUTED)).wrap());
+                    ui.add(egui::Label::new(RichText::new("Keep what you have switched on under a name and bring it back later. Loading one changes nothing on the PC until you press Apply.").font(ui_font(12.0)).color(MUTED)).wrap());
                     ui.add_space(10.0);
-                    let n = ticks.values().filter(|v| **v).count();
+                    let n = saveable;
                     ui.allocate_ui_with_layout(Vec2::new(ui.available_width(), 36.0), Layout::left_to_right(Align::Center), |ui| {
                         let (r, _) = ui.allocate_exact_size(Vec2::new(ui.available_width() - 150.0, 34.0), Sense::hover());
                         ui.painter().rect_filled(r, 8.0, Color32::from_rgb(12, 14, 19));
@@ -778,7 +780,7 @@ impl App {
                         let have = setups.iter().any(|s| s.0.eq_ignore_ascii_case(name.trim()));
                         if (theme::button(ui, if have { "Replace" } else { "Save" }, Btn::Primary, ok, 130.0).clicked() || enter) && ok { setup = Some(('s', name.trim().to_owned())); }
                     });
-                    ui.label(RichText::new(if n == 0 { "Nothing is ticked, so there is nothing to save yet.".to_owned() } else { format!("{n} option{} ticked now.", if n == 1 { "" } else { "s" }) }).font(ui_font(11.5)).color(FAINT));
+                    ui.label(RichText::new(if n == 0 { "Nothing is switched on yet, so there is nothing to save.".to_owned() } else { format!("{n} option{} switched on.", if n == 1 { "" } else { "s" }) }).font(ui_font(11.5)).color(FAINT));
                     ui.add_space(8.0);
                     egui::ScrollArea::vertical().max_height(300.0).auto_shrink([false, true]).show(ui, |ui| {
                         if setups.is_empty() { ui.label(RichText::new("No setups saved yet.").font(ui_font(12.5)).color(MUTED)); }

@@ -197,12 +197,11 @@ impl App {
     pub fn restore_page(&mut self, ui: &mut Ui) {
         let ctx = ui.ctx().clone();
         self.page_scroll(ui, "restore", |app, ui| {
-            blurb(ui, "Ways back, from smallest to biggest. Every Apply and every Revert writes its own undo journal.");
+            blurb(ui, "To take back one tweak, switch it off where it is and press Apply. For more than that, it's all here. Every run keeps its own undo journal.");
             let free = !app.busy();
             section_head(ui, "UNDO");
-            if action_card(ui, "r1", "Revert selected to Windows defaults", "Use it to take back individual tweaks, whenever they were applied.\nResets only the tweaks you have ticked and leaves everything else alone. The same button sits in the bar at the bottom. Removed apps and features cannot be reset this way and are listed in the output instead.", "Revert selected", free) { app.ask_revert_selected(); }
-            if action_card(ui, "r2", "Revert everything that is applied", "Use it to go back to stock Windows settings in one go.\nTakes every tweak the scan marks APPLIED that can be reset individually and puts it back to what Windows ships. Bundles that removed apps or changed whole sets of services are not included; Undo and System Restore cover those. This is undoable.", "Revert all", free) {
-                app.dialog = Some(Dialog::Confirm { title: "Revert everything that is applied".into(), text: "Put every tweak marked APPLIED back to the Windows default?\n\nThis is undoable with Undo last run.".into(), yes: "Revert all".into(), no: "Cancel".into(), danger: false, then: Pending::RevertAll });
+            if action_card(ui, "r2", "Switch everything off", "Use it to go back to stock Windows settings in one go.\nSwitches off every tweak that is on. Removed apps and parts of Windows stay gone. This is undoable.", "Switch all off", free) {
+                app.dialog = Some(Dialog::Confirm { title: "Switch everything off".into(), text: "Switch off every tweak that is on?\n\nRemoved apps and parts of Windows stay gone. Undo last run reverses this.".into(), yes: "Switch all off".into(), no: "Cancel".into(), danger: false, then: Pending::RevertAll });
             }
             if action_card(ui, "r3", "Undo last run", "Use it straight after an Apply or a Revert you regret.\nReplays the most recent undo journal backwards: registry values, services, power plan, network adapter, DNS and device power settings go back to what they were before that run. What the Strip Windows tab removed is downloaded again; apps from the bloat list are not reinstalled.", "Undo last run", free) {
                 app.ask("Undo last run", "Undo the registry, service, power plan, network and device changes from the last run?\n\nWhat the Strip Windows tab removed is downloaded again, so stay online. Apps from the bloat list are not reinstalled.", "Undo", false, "Undo", "-Undo");
