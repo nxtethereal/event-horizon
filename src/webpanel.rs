@@ -12,9 +12,9 @@ pub struct WebPanel {
 #[cfg(windows)]
 impl WebPanel {
     pub fn new(frame: &eframe::Frame, url: &str, rect: egui::Rect, scale: f32) -> Result<Self, String> {
-        // WebView2 keeps its profile here instead of next to the exe
-        let data = crate::sys::data_dir().join("webview");
-        let _ = std::fs::create_dir_all(&data);
+        // The browser process has no administrator rights even when the app does, so its profile cannot be in the app's
+        // own folder: only administrators can write there.
+        let data = profile_dir()?;
         let mut ctx = Box::new(wry::WebContext::new(Some(data)));
         let view = wry::WebViewBuilder::new_with_web_context(&mut ctx)
             .with_url(url)
@@ -22,7 +22,7 @@ impl WebPanel {
             .with_background_color((8, 10, 13, 255))
             .with_devtools(false)
             .build_as_child(frame)
-            .map_err(|e| e.to_string())?;
+            .map_err(|e| { crate::native::clear_panel_windows(hwnd_of(frame)); e.to_string() })?;
         Ok(Self { view, _ctx: ctx, last: None, visible: true })
     }
     pub fn place(&mut self, rect: egui::Rect, scale: f32, visible: bool) {
@@ -32,6 +32,19 @@ impl WebPanel {
     }
     pub fn show(&mut self, visible: bool) { if self.visible != visible { let _ = self.view.set_visible(visible); self.visible = visible; } }
     pub fn reload(&self, url: &str) { let _ = self.view.load_url(url); }
+}
+
+/// %LOCALAPPDATA%\EventHorizon\webview. Any program can write there, so a link in its place is refused.
+#[cfg(windows)]
+fn profile_dir() -> Result<std::path::PathBuf, String> {
+    use std::os::windows::fs::MetadataExt;
+    let top = crate::native::local_data().join("EventHorizon");
+    let dir = top.join("webview");
+    for d in [&top, &dir] {
+        if let Ok(m) = std::fs::symlink_metadata(d) { if m.file_attributes() & 0x400 != 0 { return Err(format!("{} is a link", d.display())); } }
+        else { std::fs::create_dir(d).map_err(|e| format!("{}: {e}", d.display()))?; }
+    }
+    Ok(dir)
 }
 
 #[cfg(windows)]

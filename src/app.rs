@@ -5,7 +5,7 @@ use eframe::egui::{self, Color32};
 use std::collections::{HashMap, HashSet};
 use std::time::Instant;
 
-pub const VERSION: &str = "2.3";
+pub const VERSION: &str = "2.3.1";
 pub const APP_NAME: &str = "Event Horizon";
 pub const PREVIEW: bool = false;
 

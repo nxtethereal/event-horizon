@@ -113,12 +113,13 @@ impl App {
 
     pub fn mouse_start(&mut self) {
         match omlink::start(panel::ASSETS) {
-            Ok(()) => { self.mouse_on = true; self.mouse_err.clear(); self.status = "OpenMouse is running. It stops when you leave this tab.".into(); }
+            Ok(()) => { self.mouse_on = true; self.mouse_err.clear(); self.web_err.clear(); self.status = "OpenMouse is running. It stops when you leave this tab.".into(); }
             Err(e) => { self.mouse_on = false; self.mouse_err = e.clone(); self.status = e; }
         }
     }
     pub fn mouse_stop(&mut self) {
         self.web = None;
+        crate::native::clear_panel_windows(self.hwnd);
         omlink::stop();
         self.mouse_on = false;
     }
@@ -175,8 +176,8 @@ impl App {
         let visible = self.dialog.is_none() && !self.intro && !ctx.memory(|m| m.any_popup_open());
         if self.web.is_none() && self.web_err.is_empty() {
             match crate::webpanel::WebPanel::new(frame, &omlink::url(), rect, scale) {
-                Ok(w) => self.web = Some(w),
-                Err(e) => self.web_err = e,
+                Ok(w) => { self.web = Some(w); let _ = std::fs::remove_file(crate::sys::data_dir().join("panel-note.txt")); }
+                Err(e) => { let _ = std::fs::write(crate::sys::data_dir().join("panel-note.txt"), format!("The OpenMouse panel did not open: {e}\r\n")); self.web_err = e; }
             }
         }
         if let Some(w) = &mut self.web { w.place(rect, scale, visible); }

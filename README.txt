@@ -1,4 +1,4 @@
-Event Horizon 2.3 - by EtherealAim (@EtherealAim)
+Event Horizon 2.3.1 - by EtherealAim (@EtherealAim)
 ===================================================
 Windows 11 debloat and latency tuning. Anti-cheat safe by default.
 

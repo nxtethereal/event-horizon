@@ -67,6 +67,8 @@ fn main() {
     // administrators only from here on: the engine script, undo journals and updates in this folder are used as
     // administrator
     if let Err(e) = native::lock_down(&sys::data_dir()) { let _ = std::fs::write(sys::data_dir().join("folder-note.txt"), format!("The folder could not be limited to administrators ({e}).\r\n")); } else { let _ = std::fs::remove_file(sys::data_dir().join("folder-note.txt")); }
+    // where the panel's browser profile was up to 2.3
+    std::thread::spawn(|| { let _ = std::fs::remove_dir_all(sys::data_dir().join("webview")); });
     home::prune_logs(60);
     updater::clear_downloads();
     if app::PREVIEW { std::thread::spawn(|| { let _ = std::fs::create_dir_all(sys::data_dir()); let _ = std::fs::write(sys::data_dir().join("preview-readout.txt"), app::App::native_report()); }); }

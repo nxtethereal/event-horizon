@@ -1,4 +1,4 @@
-; Event Horizon installer. Build:  makensis -DVERSION=2.3.0 installer/eventhorizon.nsi
+; Event Horizon installer. Build:  makensis -DVERSION=2.3.1 installer/eventhorizon.nsi
 ; Puts the program in Program Files with a Start Menu shortcut and an entry in Installed apps. Nothing else:
 ; no service, no start-up entry, no scheduled task. Settings, logs and undo journals live in ProgramData\EventHorizon
 ; and are left alone by an update.
@@ -9,7 +9,7 @@ Unicode true
 !include "x64.nsh"
 
 !ifndef VERSION
-  !define VERSION "2.3.0"
+  !define VERSION "2.3.1"
 !endif
 !define APP "Event Horizon"
 !define EXE "EventHorizon.exe"
@@ -147,6 +147,11 @@ Section "Uninstall"
   RMDir "$INSTDIR"
   Delete "$SMPROGRAMS\${APP}.lnk"
   DeleteRegKey HKLM "${UNKEY}"
+  ; the panel's browser cache. rd does not follow links, and this folder is one any program can write to
+  SetShellVarContext current
+  nsExec::Exec '"$SYSDIR\cmd.exe" /c rd /s /q "$LOCALAPPDATA\EventHorizon"'
+  Pop $0
+  SetShellVarContext all
   ; settings, logs and undo journals stay unless asked: the journals are what Undo needs
   MessageBox MB_YESNO|MB_ICONQUESTION|MB_DEFBUTTON2 "Also delete ${APP}'s settings, logs and undo journals?$\n$\nThey are in $APPDATA\EventHorizon. The undo journals are what lets ${APP} put its changes back later, so keep them unless you are done with it for good." /SD IDNO IDNO keep_data
     RMDir /r "$APPDATA\EventHorizon"

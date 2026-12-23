@@ -122,6 +122,7 @@ pub fn setups_text(list: &[(String, Vec<String>)]) -> String { list.iter().map(|
 pub fn setup_name(name: &str) -> String { name.chars().filter(|c| !c.is_control() && *c != '|').take(40).collect::<String>().trim().to_owned() }
 
 pub const WHATS_NEW: &[(&str, &str)] = &[
+    ("OpenMouse opens again", "Fixed in 2.3.1. In 2.2 and 2.3 the OpenMouse panel could not start, and its empty window stayed on top of every page until the app was closed. If the panel ever fails now, the page says why and offers it in your browser."),
     ("Strip Windows", "New in 2.3. A tab under Debloat that takes parts out of Windows itself, one by one: Xbox, Edge, Photos, Paint, the new Notepad, the Store, Windows Hello face, speech, handwriting, old components, drivers for hardware you don't have, WSL, Hyper-V and more, 42 in all. Nothing on it is ticked for you, and each card says what you lose."),
     ("What you use stays", "New in 2.3. A part this PC needs is held back and the card says why: Xbox parts with a Game Pass game or Minecraft installed, WSL with a Linux system in it, Hyper-V with a virtual machine, the network drivers for your own adapter, your own languages."),
     ("Put it back", "New in 2.3. Every removed part has a Put back link, and undoing the run that removed it works too. Windows downloads it again, so that needs a connection. Edge is the exception: undo, then install it from Microsoft."),

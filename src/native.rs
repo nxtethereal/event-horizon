@@ -30,6 +30,9 @@ pub fn desktop_dir() -> PathBuf { imp::desktop_dir() }
 /// C:\Windows, asked of Windows itself. The WINDIR variable can be changed by any program the user runs, and this app
 /// starts things as administrator from there.
 pub fn windows_dir() -> PathBuf { static D: std::sync::OnceLock<PathBuf> = std::sync::OnceLock::new(); D.get_or_init(imp::windows_dir).clone() }
+pub fn local_data() -> PathBuf { static D: std::sync::OnceLock<PathBuf> = std::sync::OnceLock::new(); D.get_or_init(imp::local_data).clone() }
+/// Removes what a web view left in the window. One that fails to start keeps its empty window on top of the page.
+pub fn clear_panel_windows(parent: isize) -> u32 { imp::clear_panel_windows(parent) }
 pub fn program_data() -> PathBuf { static D: std::sync::OnceLock<PathBuf> = std::sync::OnceLock::new(); D.get_or_init(imp::program_data).clone() }
 /// Makes a folder writable by administrators only (everyone may still read it). The app keeps the engine script, the
 /// undo journals and downloaded updates in one, and all three are used with administrator rights.
@@ -189,16 +192,35 @@ mod imp {
         let n = unsafe { GetSystemWindowsDirectoryW(b.as_mut_ptr(), b.len() as u32) } as usize;
         if n > 0 && n < b.len() { PathBuf::from(String::from_utf16_lossy(&b[..n])) } else { PathBuf::from("C:\\Windows") }
     }
-    pub fn program_data() -> PathBuf {
+    fn known_folder(id: &windows_sys::core::GUID) -> Option<PathBuf> {
         use windows_sys::Win32::System::Com::CoTaskMemFree;
-        use windows_sys::Win32::UI::Shell::{FOLDERID_ProgramData, SHGetKnownFolderPath};
+        use windows_sys::Win32::UI::Shell::SHGetKnownFolderPath;
         unsafe {
             let mut p: *mut u16 = null_mut();
-            let ok = SHGetKnownFolderPath(&FOLDERID_ProgramData, 0, null_mut(), &mut p) == 0;
+            let ok = SHGetKnownFolderPath(id, 0, null_mut(), &mut p) == 0;
             let s = if ok { from_wide(p) } else { String::new() };
             if !p.is_null() { CoTaskMemFree(p as _); }
-            if s.is_empty() { PathBuf::from("C:\\ProgramData") } else { PathBuf::from(s) }
+            if s.is_empty() { None } else { Some(PathBuf::from(s)) }
         }
+    }
+    pub fn program_data() -> PathBuf { known_folder(&windows_sys::Win32::UI::Shell::FOLDERID_ProgramData).unwrap_or_else(|| PathBuf::from("C:\\ProgramData")) }
+    pub fn local_data() -> PathBuf { known_folder(&windows_sys::Win32::UI::Shell::FOLDERID_LocalAppData).unwrap_or_else(std::env::temp_dir) }
+
+    pub fn clear_panel_windows(parent: isize) -> u32 {
+        use windows_sys::Win32::Graphics::Gdi::InvalidateRect;
+        use windows_sys::Win32::UI::WindowsAndMessaging::{DestroyWindow, FindWindowExW};
+        if parent == 0 { return 0; }
+        let class = wide("WRY_WEBVIEW");
+        let mut n = 0;
+        unsafe {
+            while n < 16 {
+                let w = FindWindowExW(parent as HWND, null_mut(), class.as_ptr(), null());
+                if w.is_null() || DestroyWindow(w) == 0 { break; }
+                n += 1;
+            }
+            if n > 0 { InvalidateRect(parent as HWND, null(), 0); }
+        }
+        n
     }
 
     const ADMIN_ONLY: &str = "O:BAD:P(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)(A;OICI;0x1200a9;;;BU)";
@@ -439,6 +461,8 @@ mod imp {
     pub fn desktop_dir() -> PathBuf { PathBuf::from(std::env::var("EVENTHORIZON_FAKE_DESKTOP").unwrap_or_else(|_| "/tmp".into())) }
     pub fn windows_dir() -> PathBuf { PathBuf::from("/tmp/fake-windows") }
     pub fn program_data() -> PathBuf { PathBuf::from("/usr/share") }
+    pub fn local_data() -> PathBuf { PathBuf::from("/tmp/eh-local") }
+    pub fn clear_panel_windows(_parent: isize) -> u32 { 0 }
     pub fn lock_down(dir: &std::path::Path) -> Result<bool, String> { std::fs::create_dir_all(dir).map_err(|e| e.to_string())?; Ok(false) }
     pub fn process_count() -> u32 { std::env::var("EVENTHORIZON_FAKE_COUNTS").ok().and_then(|v| v.split(',').next().and_then(|n| n.parse().ok())).unwrap_or(0) }
     pub fn services_running() -> u32 { std::env::var("EVENTHORIZON_FAKE_COUNTS").ok().and_then(|v| v.split(',').nth(1).and_then(|n| n.parse().ok())).unwrap_or(0) }
