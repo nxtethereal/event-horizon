@@ -1,13 +1,13 @@
 {
-  "version": "2.5",
-  "notes": "- Swap Windows' own apps for something better, on Strip Windows: VLC instead of Media Player, qView instead of Photos, SumatraPDF for PDFs. It installs the new one, moves your files over, then removes the Windows one. If the download fails, nothing gets removed.\n- You can put the Windows ones back.\n- Media Player can be taken out on its own too, once you have another player.\n\nNew in 2.4.2:\n\n- New opening. You fall into the black hole now instead of just zooming at it. Click or press Esc to skip.\n- On an old graphics card you get the simpler opening from before.\n\nStill on 1.x? It can't update itself to 2.x. Download EventHorizon.exe below, run it, then delete your old one. Your settings and undo history carry over.",
-  "sha256": "093f5c02b5faaea08a891ff0b89e2c0c041a57a6ccf6288571f03e216f2a496c",
-  "size": 5175104,
+  "version": "2.6",
+  "notes": "- Whatever is already applied now shows as on. Flip one switch, press Apply, and only that one runs. Settings that are already right get skipped.\n- Switch any tweak back off and it goes back to what you had before. That includes the big bundles, like Frame-time tweaks.\n- Small changes don't trigger a full scan afterwards, and a restore point is made once a day instead of on every run.\n- Scans and moving file types over should be a lot faster.\n- The PDF or picture card on Home names the right app and the right file types.\n\nNew in 2.5:\n\n- Swap Windows' own apps for something better, on Strip Windows: VLC instead of Media Player, qView instead of Photos, SumatraPDF for PDFs. It installs the new one, moves your files over, then removes the Windows one. If the download fails, nothing gets removed.\n- You can put the Windows ones back.\n- Media Player can be taken out on its own too, once you have another player.\n\nStill on 1.x? It can't update itself to 2.x. Download EventHorizon.exe below, run it, then delete your old one. Your settings and undo history carry over.",
+  "sha256": "d1a5874a8b401f0cb466255a7a67cd3c360d956408499adbce4835e8ef22b0c4",
+  "size": 5185432,
   "v2": {
-    "version": "2.5",
-    "notes": "- Swap Windows' own apps for something better, on Strip Windows: VLC instead of Media Player, qView instead of Photos, SumatraPDF for PDFs. It installs the new one, moves your files over, then removes the Windows one. If the download fails, nothing gets removed.\n- You can put the Windows ones back.\n- Media Player can be taken out on its own too, once you have another player.\n\nNew in 2.4.2:\n\n- New opening. You fall into the black hole now instead of just zooming at it. Click or press Esc to skip.\n- On an old graphics card you get the simpler opening from before.",
-    "sha256": "093f5c02b5faaea08a891ff0b89e2c0c041a57a6ccf6288571f03e216f2a496c",
-    "size": 5175104,
-    "url": "https://raw.githubusercontent.com/nxtethereal/event-horizon/6e8608262eecbe6fec71b8de78dfd810ed9c44a2ad2fee2f18f05d21d04e9232/EventHorizon.exe"
+    "version": "2.6",
+    "notes": "- Whatever is already applied now shows as on. Flip one switch, press Apply, and only that one runs. Settings that are already right get skipped.\n- Switch any tweak back off and it goes back to what you had before. That includes the big bundles, like Frame-time tweaks.\n- Small changes don't trigger a full scan afterwards, and a restore point is made once a day instead of on every run.\n- Scans and moving file types over should be a lot faster.\n- The PDF or picture card on Home names the right app and the right file types.\n\nNew in 2.5:\n\n- Swap Windows' own apps for something better, on Strip Windows: VLC instead of Media Player, qView instead of Photos, SumatraPDF for PDFs. It installs the new one, moves your files over, then removes the Windows one. If the download fails, nothing gets removed.\n- You can put the Windows ones back.\n- Media Player can be taken out on its own too, once you have another player.",
+    "sha256": "d1a5874a8b401f0cb466255a7a67cd3c360d956408499adbce4835e8ef22b0c4",
+    "size": 5185432,
+    "url": "https://raw.githubusercontent.com/nxtethereal/event-horizon/a3e0f7d84460ecfc5bb823e82668638e2e4193081c84933ba15ec9f55de3a230/EventHorizon.exe"
   }
 }
