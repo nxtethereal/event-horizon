@@ -62,6 +62,7 @@ param(
     [switch]$CloudflareDNS,
     [string]$RegTweaks = '',
     [string]$RemoveParts = '',
+    [string]$SwapApps = '',
     [string]$KeepBloat = '',
     [switch]$InstallFirefox,
     [switch]$InstallChrome,
@@ -1462,6 +1463,7 @@ $script:PartTable = [ordered]@{
     xboxtcui       = @{ title = 'Xbox friends windows';     app = @('Microsoft.Xbox.TCUI') }
     xboxsvc        = @{ title = 'Xbox services';            svc = @('XblAuthManager','XblGameSave','XboxNetApiSvc','XboxGipSvc') }
     photos         = @{ title = 'Photos';                   app = @('Microsoft.Windows.Photos') }
+    players        = @{ title = 'Media Player';             app = @('Microsoft.ZuneMusic','Microsoft.ZuneVideo'); cap = @('Media.WindowsMediaPlayer*'); feat = @('WindowsMediaPlayer') }
     paint          = @{ title = 'Paint';                    app = @('Microsoft.Paint') }
     notepad        = @{ title = 'New Notepad';              app = @('Microsoft.WindowsNotepad') }
     snip           = @{ title = 'Snipping Tool';            app = @('Microsoft.ScreenSketch') }
@@ -1502,6 +1504,7 @@ $script:PartTable = [ordered]@{
 $script:StoreIds = @{
     'Microsoft.GamingApp' = '9MV0B5HZVK9Z'; 'Microsoft.GamingServices' = '9MWPM2CQNLHN'; 'Microsoft.XboxIdentityProvider' = '9WZDNCRD1HKW'; 'Microsoft.Xbox.TCUI' = '9NKNC0LD5NN6'
     'Microsoft.Windows.Photos' = '9WZDNCRFJBH4'; 'Microsoft.Paint' = '9PCFS5B6T72H'; 'Microsoft.WindowsNotepad' = '9MSMLRH6LZF3'; 'Microsoft.ScreenSketch' = '9MZ95KL8MR0L'
+    'Microsoft.ZuneMusic' = '9WZDNCRFJ3PT'; 'Microsoft.ZuneVideo' = '9WZDNCRFJ3P2'
     'Microsoft.WindowsTerminal' = '9N0DX20HK701'; 'Microsoft.WindowsCalculator' = '9WZDNCRFHVN5'; 'Microsoft.HEIFImageExtension' = '9PMMSR1CGPWG'; 'Microsoft.HEVCVideoExtension' = '9N4WGH0Z6VHQ'
     'Microsoft.WebpImageExtension' = '9PG2DK419DRG'; 'Microsoft.VP9VideoExtensions' = '9N4D0MSMP0PT'; 'Microsoft.AV1VideoExtension' = '9MVZQVXJBQ9V'; 'Microsoft.WebMediaExtensions' = '9N5TDP8VCMHS'
     'Microsoft.RawImageExtension' = '9NCTDW2W1BH8'; 'Microsoft.MPEG2VideoExtension' = '9N95Q1ZZPMH4'; 'Microsoft.AVCEncoderVideoExtension' = '9PB0TRCNRHFX'; 'Microsoft.HEVCVideoExtensions' = '9NMZLZ57R3T7'; 'MicrosoftCorporationII.WindowsSubsystemForLinux' = '9P9TQF7MRM4R'
@@ -1661,6 +1664,12 @@ $script:OpenKinds = @(
 $script:BrowserReads = '.gif','.webp','.avif','.svg','.webm','.mp4','.m4v','.mp3','.wav','.flac','.m4a','.ogg','.opus','.pdf','.htm','.html','.xhtml'
 # Programs made to look at or play files, as opposed to editors that merely can.
 $script:KnownOpeners = '(?i)VLC|mpv|mpc-?(hc|be)|PotPlayer|KMPlayer|SMPlayer|foobar2000|AIMP|Winamp|MusicBee|IrfanView|ImageGlass|XnView|FastStone|Honeyview|BandiView|nomacs|qView|JPEGView|PicView|SumatraPDF|Acro(bat|Exch)|Foxit|PDFXEdit'
+function Get-CommandExe([string]$Cmd) { if ($Cmd -match '(?i)^\s*(?:"([^"]+\.exe)"|(\S+\.exe))') { return "$($Matches[1])$($Matches[2])" }; return '' }
+function Test-CommandThere([string]$Cmd) {
+    if (-not $Cmd) { return $false }
+    $exe = Get-CommandExe ([Environment]::ExpandEnvironmentVariables($Cmd))
+    return (-not ($exe -like '?:\*' -and -not (Test-Path $exe)))
+}
 # The command a file type's Open runs; $null when it has none or its program is gone, '' for a Store app.
 function Get-ProgIdCommand([string]$ProgId, [string]$Not = '') {
     if (-not $ProgId) { return $null }
@@ -1671,7 +1680,7 @@ function Get-ProgIdCommand([string]$ProgId, [string]$Not = '') {
         if ($null -eq $cmd) { continue }
         if ($Not -and "$(Read-DetValLive "$k\Application" 'AppUserModelID')" -like "${Not}_*") { continue }
         $cmd = [Environment]::ExpandEnvironmentVariables($cmd)
-        $exe = ''; if ($cmd -match '(?i)^\s*(?:"([^"]+\.exe)"|(\S+\.exe))') { $exe = "$($Matches[1])$($Matches[2])" }
+        $exe = Get-CommandExe $cmd
         if ($exe -like '?:\*' -and -not (Test-Path $exe)) { continue }
         return $cmd
     }
@@ -1696,7 +1705,7 @@ function Test-FileOpens([string]$Ext, [string]$Not = '') {
     if ($Not) { return $false }
     # a type that still names a missing program hides the actions below it
     if (Get-StaleProgId $Ext) { return $false }
-    foreach ($root in 'HKCU:\Software\Classes','HKLM:\SOFTWARE\Classes') { if ("$(Read-DetValLive "$root\SystemFileAssociations\$Ext\shell\open\command" '(default)')") { return $true } }
+    foreach ($root in 'HKCU:\Software\Classes','HKLM:\SOFTWARE\Classes') { if (Test-CommandThere "$(Read-DetValLive "$root\SystemFileAssociations\$Ext\shell\open\command" '(default)')") { return $true } }
     return $false
 }
 function Get-StaleProgId([string]$Ext) {
@@ -1767,11 +1776,24 @@ function Add-OldApp([string]$What, [string]$Name, [string]$Cap, [string]$Feature
     } catch { Write-Line "OPEN it could not be added ($(("$($_.Exception.Message)" -split "`n")[0].Trim())). Windows Update has to be on for this." 'WARN' }
 }
 function Test-PlayerLeft { return ((Find-KnownOpener '.mp4') -or @(Get-AppxAllOnce | Where-Object { "$($_.Name)" -eq 'Microsoft.ZuneMusic' }).Count -gt 0) }
+function Set-TypeAction([string]$Ext, [string]$Id, [string]$Mark = '1') {
+    $a = "$($script:TypeActions)\$Ext\shell"
+    Set-Reg -Path $a -Name '(Default)' -Value 'open' -Type String
+    Set-Reg -Path "$a\open" -Name 'EventHorizon' -Value $Mark -Type String
+    Set-Reg -Path "$a\open\command" -Name '(Default)' -Value (Get-ProgIdCommand $Id) -Type String
+    $stale = Get-StaleProgId $Ext
+    if (-not $stale) { $stale = @(Get-FileProgIds $Ext | Where-Object { Read-DetValLive "HKCU:\Software\Classes\$_\shell\open" 'EventHorizon' } | Select-Object -First 1) -join '' }
+    if ($stale) {
+        Set-Reg -Path "HKCU:\Software\Classes\$stale\shell\open" -Name 'EventHorizon' -Value '1' -Type String
+        Set-Reg -Path "HKCU:\Software\Classes\$stale\shell\open\command" -Name '(Default)' -Value (Get-ProgIdCommand $Id) -Type String
+    }
+}
 function Set-Openers([switch]$AddMissing) {
     $script:RegApps = $null; $script:BrowserId = $null
     if (@(Get-AppxAllOnce).Count -eq 0) { return }
     $gone = @($script:OpenKinds | Where-Object { Test-OpenerGone $_ })
-    Clear-OpenerKinds @($script:OpenKinds | Where-Object { $gone -notcontains $_ })
+    Clear-OpenerKinds @($script:OpenKinds | Where-Object { $gone -notcontains $_ }) -KeepSwaps
+    $gone = @($gone | Where-Object { $script:SwapDry -notcontains $_.id })
     if ($gone.Count -eq 0) { return }
     if ($AddMissing -and -not $DryRun) {
         $no = @(Get-BrokenKinds | ForEach-Object { $_.id })
@@ -1785,15 +1807,7 @@ function Set-Openers([switch]$AddMissing) {
             $id = Find-Opener $x $k.by
             if (-not $id) { continue }
             if (-not $DryRun) {
-                $a = "$($script:TypeActions)\$x\shell"
-                Set-Reg -Path $a -Name '(Default)' -Value 'open' -Type String
-                Set-Reg -Path "$a\open" -Name 'EventHorizon' -Value '1' -Type String
-                Set-Reg -Path "$a\open\command" -Name '(Default)' -Value (Get-ProgIdCommand $id) -Type String
-                $stale = Get-StaleProgId $x
-                if ($stale) {
-                    Set-Reg -Path "HKCU:\Software\Classes\$stale\shell\open" -Name 'EventHorizon' -Value '1' -Type String
-                    Set-Reg -Path "HKCU:\Software\Classes\$stale\shell\open\command" -Name '(Default)' -Value (Get-ProgIdCommand $id) -Type String
-                }
+                Set-TypeAction $x $id
             }
             $did[$id] = $true
         }
@@ -1808,9 +1822,14 @@ function Set-Openers([switch]$AddMissing) {
     foreach ($k in @(Get-BrokenKinds)) { Write-Line "OPEN nothing on this PC opens $($k.what) any more. $(if ($k.id -in 'videos','music') { 'Fix it on Home brings back a small player, or install VLC' } elseif ($k.id -eq 'text') { 'Fix it on Home brings back the classic Notepad' } else { 'Install a program for them' })." 'WARN' }
 }
 # The app is back, so its file types go back to it. Only what this app set: the mark says which.
-function Clear-OpenerKinds($Kinds) {
+function Clear-OpenerKinds($Kinds, [switch]$KeepSwaps) {
     $have = @(Get-RegSubKeyNames $script:TypeActions)
     foreach ($x in @($Kinds | ForEach-Object { $_.ext } | Where-Object { $have -contains $_ })) {
+        $mark = "$(Read-DetValLive "$($script:TypeActions)\$x\shell\open" 'EventHorizon')"
+        if ($mark -and $mark -ne '1') {
+            if ($KeepSwaps -and (Get-ProgIdCommand $mark)) { continue }
+            if ("$(Read-DetValLive "HKCU:\Software\Classes\$x" '(default)')" -eq $mark) { Remove-RegValue "HKCU:\Software\Classes\$x" '(Default)' }
+        }
         foreach ($id in (Get-FileProgIds $x)) {
             $o = "HKCU:\Software\Classes\$id\shell\open"
             if (-not (Read-DetValLive $o 'EventHorizon')) { continue }
@@ -1827,10 +1846,113 @@ function Clear-Openers([string]$AppName) {
     if ($AppName -eq 'Microsoft.ScreenSketch' -and "$(Read-DetValLive $script:PartMark 'prtsc')") { Remove-RegValue $script:PrtScKey 'PrintScreenKeyForSnippingEnabled'; Remove-RegValue $script:PartMark 'prtsc' }
     Clear-OpenerKinds @($script:OpenKinds | Where-Object { $_.app -contains $AppName })
 }
+# A better program goes in, its files go to it, and then Windows' own goes. In that order: if the download fails,
+# nothing is taken away.
+$script:SwapMark = 'HKLM:\SOFTWARE\EventHorizon\Swaps'
+$script:SwapDry = @()
+$script:SwapTable = [ordered]@{
+    vlc     = @{ title = 'VLC';        from = 'videolan.org';          winget = 'VideoLAN.VLC';          reg = 'VLC';        exe = 'VideoLAN\VLC\vlc.exe';        part = 'players'; kinds = @('videos','webvideo','music','webmusic') }
+    qview   = @{ title = 'qView';      from = 'interversehq.com/qview'; winget = 'jurplel.qView';         reg = 'qView';      exe = 'qView\qView.exe';             part = 'photos';  kinds = @('pictures','webpics','heic') }
+    sumatra = @{ title = 'SumatraPDF'; from = 'sumatrapdfreader.org';  winget = 'SumatraPDF.SumatraPDF'; reg = 'SumatraPDF'; exe = 'SumatraPDF\SumatraPDF.exe';   part = '';        kinds = @('pdf') }
+}
+function Get-SwapExe($S) {
+    foreach ($b in $env:ProgramFiles,${env:ProgramFiles(x86)},$env:LOCALAPPDATA,"$env:LOCALAPPDATA\Programs") { if ($b -and (Test-Path "$b\$($S.exe)")) { return "$b\$($S.exe)" } }
+    return ''
+}
+function Get-SwapHive($S) { foreach ($h in 'HKLM:','HKCU:') { if ("$(Read-DetValLive "$h\SOFTWARE\RegisteredApplications" $S.reg)") { return $h } }; return '' }
+function Get-SwapProgId($S, [string]$Ext) {
+    $h = Get-SwapHive $S; if (-not $h) { return '' }
+    $id = "$(Read-DetValLive "$h\$("$(Read-DetValLive "$h\SOFTWARE\RegisteredApplications" $S.reg)".Trim('\'))\FileAssociations" $Ext)"
+    if ($id -and (Get-ProgIdCommand $id)) { return $id }
+    return ''
+}
+# A default you picked yourself, still working and not this program. Windows signs those so that no program can change them.
+function Get-OtherPick([string]$Ext, [string]$Mine) {
+    $pick = Get-PickedProgId "HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\FileExts\$Ext"
+    if (-not $pick -or $pick -eq $Mine -or -not (Test-ProgIdOpens $pick)) { return '' }
+    if (Read-DetValLive "HKCU:\Software\Classes\$pick\shell\open" 'EventHorizon') { return '' }
+    return $pick
+}
+function Get-ProgIdName([string]$ProgId) {
+    $exe = Get-CommandExe "$(Get-ProgIdCommand $ProgId)"
+    if (-not $exe) { return 'the app you picked' }
+    $n = ''; try { $n = "$((Get-Item -LiteralPath $exe -ErrorAction Stop).VersionInfo.FileDescription)".Trim() } catch {}
+    if ($n -and $n.Length -le 40) { return $n }
+    return [IO.Path]::GetFileNameWithoutExtension(($exe -split '\\')[-1])
+}
+function Test-SwapDone([string]$Id) {
+    $s = $script:SwapTable[$Id]
+    if (-not (Get-SwapExe $s)) { return $false }
+    if (-not $s.part) { return $true }
+    return (Test-PartGone $s.part)
+}
+function Get-SwapAsks {
+    foreach ($id in $script:SwapTable.Keys) {
+        if (-not "$(Read-DetValLive $script:SwapMark $id)") { continue }
+        $s = $script:SwapTable[$id]; if (-not (Get-SwapExe $s)) { continue }
+        $what = @(); $who = ''; $ext = @()
+        foreach ($k in @($script:OpenKinds | Where-Object { $s.kinds -contains $_.id -and $_.test })) {
+            $mine = @($k.test | Where-Object { Get-OtherPick $_ (Get-SwapProgId $s $_) })
+            if ($mine.Count -gt 0) { $what += $k.what; $ext += $mine; if (-not $who) { $who = Get-ProgIdName (Get-OtherPick $mine[0] '') } }
+        }
+        if ($what.Count -gt 0) { "$id|$($s.title)|$(if ((Get-SwapHive $s) -eq 'HKCU:') { 'registeredAppUser' } else { 'registeredAppMachine' })|$($s.reg)|$($what -join ' and ')|$($who -replace '\|','')|$($ext -join ' ')" }
+    }
+}
+function Install-Swap([string]$Id) {
+    $s = $script:SwapTable[$Id]
+    if (Get-SwapExe $s) { Write-Line "$($s.title) is already installed" 'OK' }
+    elseif ($DryRun) {
+        Write-Line "would install $($s.title) from $($s.from) (winget $($s.winget))" 'DRY'
+        if ($s.part) { Write-Line "would then remove $($script:PartTable[$s.part].title)" 'DRY' }
+        $script:SwapDry += $s.kinds
+        return
+    }
+    else {
+        if (-not (Get-Command winget -ErrorAction SilentlyContinue)) { Write-Line "winget isn't on this PC, so $($s.title) was skipped and Windows' own app stays. Install App Installer from the Microsoft Store and try again, or get $($s.title) from $($s.from)." 'WARN'; return }
+        Write-Line "Downloading $($s.title). This can take a few minutes..." 'INFO'
+        $said = @(winget install --id $s.winget -e --source winget --scope machine --silent --accept-source-agreements --accept-package-agreements)
+        $code = $LASTEXITCODE
+        if (-not (Get-SwapExe $s)) {
+            $last = @($said | ForEach-Object { "$_".Trim() } | Where-Object { $_ -match '[A-Za-z]{3}' } | Select-Object -Last 1) -join ''
+            Write-Line "$($s.title) was not installed (winget said: $(if ($last) { $last } else { $code })). Windows' own app stays." 'WARN'
+            return
+        }
+        Write-Line "$($s.title) installed" 'OK'
+    }
+    $script:RegApps = $null
+    if ($s.part) { Remove-Part $s.part; $script:AppxAll = $null; $script:CapAll = $null; $script:FeatAll = $null }
+    Set-Reg -Path $script:SwapMark -Name $Id -Value '1' -Type String
+    $n = 0
+    foreach ($x in @($script:OpenKinds | Where-Object { $s.kinds -contains $_.id } | ForEach-Object { $_.ext })) {
+        $to = Get-SwapProgId $s $x
+        if (-not $to -or (Get-OtherPick $x $to)) { continue }
+        $n++
+        if ($DryRun) { continue }
+        $pick = Get-PickedProgId "HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\FileExts\$x"
+        if ($pick -eq $to) { continue }
+        Set-TypeAction $x $to $to
+        if ($pick) { continue }
+        # nothing picked: name the default, or Windows asks as soon as two programs offer to open it
+        $def = "$(Read-DetValLive "HKCU:\Software\Classes\$x" '(default)')"; if (-not $def) { $def = "$(Read-DetValLive "HKLM:\SOFTWARE\Classes\$x" '(default)')" }
+        if ($def -ne $to) { Set-Reg -Path "HKCU:\Software\Classes\$x" -Name '(Default)' -Value $to -Type String }
+    }
+    if ($n -gt 0) { Write-Line "OPEN $n file type$(if ($n -ne 1) { 's' }) $(if ($DryRun) { 'would ' })open in $($s.title)" $(if ($DryRun) { 'DRY' } else { 'OK' }) }
+}
+function Restore-Swap([string]$Id) {
+    $s = $script:SwapTable[$Id]
+    if ($s.part) { Restore-Part $s.part }
+    if (-not $DryRun) {
+        Clear-OpenerKinds @($script:OpenKinds | Where-Object { $s.kinds -contains $_.id })
+        Remove-RegValue $script:SwapMark $Id
+        Set-Openers
+    }
+    Write-Line "$($s.title) stays installed. Tools > Uninstaller takes it off." 'INFO'
+}
 function Get-PartHold([string]$Id) {
     switch -Regex ($Id) {
         '^xbox|^gamingservices$' { return (Get-XboxHold) }
         '^photos$' { if (-not (Test-OldViewer) -and -not (Find-KnownOpener '.jpg') -and -not (Test-FileOpens '.jpg' 'Microsoft.Windows.Photos')) { return 'nothing else on this PC opens pictures: install a viewer first' } }
+        '^players$' { if (-not (Find-KnownOpener '.mp4')) { return 'nothing else on this PC plays videos: install VLC first' } }
         '^notepad$' { if (-not (Test-Path "$env:SystemRoot\System32\notepad.exe") -and -not (Test-Path "$env:SystemRoot\notepad.exe")) { return 'the classic Notepad is not on this PC, so there would be none left' } }
         '^(wifidrivers|landrivers)$' { if ($null -eq (Get-NetMakersOnce)) { return "the maker of a network adapter in this PC was not recognised" } }
         '^otherlang$' { if ((Get-LangKeepOnce).Count -eq 0) { return 'the languages in use could not be read' } }
@@ -2031,6 +2153,10 @@ if ($RevertTweaks) {
         elseif ($id -like 'Part_*') {
             $pid2 = $id.Substring(5)
             if ($script:PartTable.Contains($pid2)) { Restore-Part $pid2 } else { Write-Line "unknown part $id" 'WARN' }
+        }
+        elseif ($id -like 'Swap_*') {
+            $sid2 = $id.Substring(5)
+            if ($script:SwapTable.Contains($sid2)) { Restore-Swap $sid2 } else { Write-Line "unknown swap $id" 'WARN' }
         }
         elseif ($script:RevertMap.Contains($id)) {
             foreach ($pair in $script:RevertMap[$id]) {
@@ -3659,6 +3785,10 @@ function Get-DetectState { param([string[]]$Want)
         if (-not $all -and $Want -notcontains "Part_$partId") { continue }
         try { $d["Part_$partId"] = Test-PartGone $partId } catch { $d["Part_$partId"] = '?' }
     }
+    foreach ($swapId in $script:SwapTable.Keys) {
+        if (-not $all -and $Want -notcontains "Swap_$swapId") { continue }
+        try { $d["Swap_$swapId"] = Test-SwapDone $swapId } catch { $d["Swap_$swapId"] = '?' }
+    }
     try {
         $gp = @(Get-CimOnce Win32_VideoController -Stop | Where-Object { $_.PNPDeviceID -like 'PCI\*' })
         if ($gp.Count -eq 0) { $d.MsiMode = '?' }
@@ -3704,6 +3834,7 @@ if ($Detect) {
     # parts this app took out (the mark stays until they are put back), as opposed to ones this Windows never had
     foreach ($partId in $script:PartTable.Keys) { if ($d["Part_$partId"] -eq $true -and "$(Read-DetValLive $script:PartMark $partId)") { Write-Output "@@PARTMARK@@Part_$partId" } }
     try { foreach ($k in @(Get-BrokenKinds)) { Write-Output "@@NOOPEN@@$($k.id)|$($k.what)|$($k.test -join ' ')" } } catch {}
+    try { foreach ($k in @(Get-SwapAsks)) { Write-Output "@@SWAPASK@@$k" } } catch {}
     foreach ($partId in $script:PartTable.Keys) { if ($d["Part_$partId"] -eq $false) { try { $why = Get-PartHold $partId; if ($why) { Write-Output "@@PARTHOLD@@Part_$partId|$why" } } catch {} } }
     $hwLaptop = Test-IsLaptop
     $hwRam = 0; try { $hwRam = [math]::Round((Get-CimOnce Win32_ComputerSystem).TotalPhysicalMemory / 1GB, 1) } catch {}
@@ -5728,6 +5859,15 @@ if ($Aggressive) {
 
 } else { Write-Line "Skipped: optional feature removal (-KeepFeatures)" 'INFO' }
 
+# Better programs in place of Windows' own
+if ($SwapApps) {
+    foreach ($swapId in @($SwapApps -split '[,;\s]+' | Where-Object { $_ } | Select-Object -Unique)) {
+        if (-not $script:SwapTable.Contains($swapId)) { Write-Line "unknown program '$swapId' (skipped)" 'WARN'; continue }
+        Write-Line "Replacing with $($script:SwapTable[$swapId].title)" 'STEP'
+        Install-Swap $swapId
+    }
+}
+
 # Parts of Windows
 $script:RdcAsked = $false
 if ($RemoveParts) {
@@ -6472,6 +6612,7 @@ if (-not $DryRun) {
             if ($pv -is [System.Management.Automation.SwitchParameter] -and $pv.IsPresent -and $k -notlike 'Keep*') { $asked.Add($k) }
         }
         if ($RemoveParts) { foreach ($rp in @($RemoveParts -split '[,;\s]+' | Where-Object { $_ -and $_ -ne 'rdc' })) { if ($script:PartTable.Contains($rp) -and -not (Get-PartHold $rp)) { $asked.Add("Part_$rp") } } }
+        if ($SwapApps) { foreach ($sw in @($SwapApps -split '[,;\s]+' | Where-Object { $_ })) { $asked.Add("Swap_$sw") } }
         if ($RegTweaks) { foreach ($rid in @($RegTweaks -split '[,;\s]+' | Where-Object { $_ })) { $asked.Add("Reg_$rid") } }
         switch ("$DnsProvider".ToLowerInvariant()) { 'cloudflare' { $asked.Add('DnsCloudflare') } 'google' { $asked.Add('DnsGoogle') } 'quad9' { $asked.Add('DnsQuad9') } 'adguard' { $asked.Add('DnsAdguard') } }
         if ($cpu.DualCcd) { [void]$asked.Remove('NoGameBar') }

@@ -5,7 +5,7 @@ use eframe::egui::{self, Color32};
 use std::collections::{HashMap, HashSet};
 use std::time::Instant;
 
-pub const VERSION: &str = "2.4.2";
+pub const VERSION: &str = "2.5";
 pub const APP_NAME: &str = "Event Horizon";
 pub const PREVIEW: bool = false;
 
@@ -276,12 +276,14 @@ impl App {
         let mut a: Vec<String> = Vec::new();
         let mut reg: Vec<&str> = Vec::new();
         let mut parts: Vec<&str> = Vec::new();
+        let mut swaps: Vec<&str> = Vec::new();
         for f in FEATURES {
             if self.hidden(f) { continue; }
             let on = self.on(f.sw);
             if f.sw.starts_with("Dns") { continue; }
             if f.is_reg() { if on { reg.push(f.reg_id()); } continue; }
             if f.is_part() { if on { parts.push(&f.sw[5..]); } continue; }
+            if f.is_swap() { if on { swaps.push(&f.sw[5..]); } continue; }
             if !f.parent.is_empty() {
                 if !self.on(f.parent) { continue; }
                 if f.inverted { if !on { a.push(format!("-{}", f.sw)); } }
@@ -297,6 +299,7 @@ impl App {
         }
         if !reg.is_empty() { a.push(format!("-RegTweaks '{}'", reg.join(","))); }
         if !parts.is_empty() { a.push(format!("-RemoveParts '{}'", parts.join(","))); }
+        if !swaps.is_empty() { a.push(format!("-SwapApps '{}'", swaps.join(","))); }
         for (sw, name) in [("DnsCloudflare", "cloudflare"), ("DnsGoogle", "google"), ("DnsQuad9", "quad9"), ("DnsAdguard", "adguard")] {
             if self.on(sw) { a.push(format!("-DnsProvider {name}")); break; }
         }
@@ -320,7 +323,7 @@ impl App {
         self.push("", theme::FAINT);
         self.status = format!("{mode}...");
         let stale: &[&str] = match mode { "Process list" => &["PROC", "PROCSUM"], "Hardware read-out" => &["SPEC"], "Update info" => &["UPD"], "Service list" => &["SVC", "SVCSUM"],
-            "Startup tasks" => &["STASK"], "Leftover scan" => &["CLEAN"], "Biggest files" => &["BIG"], "Program list" => &["APP", "QUAR"], "Uninstall" => &["APPDONE"], "Leftover search" => &["LEFT"], "Undo" => &["UNDONE"], "Scan" => &["PARTHOLD", "PARTMARK", "BLOAT", "NOOPEN"], "Apply" => &["REDO"], _ => &[] };
+            "Startup tasks" => &["STASK"], "Leftover scan" => &["CLEAN"], "Biggest files" => &["BIG"], "Program list" => &["APP", "QUAR"], "Uninstall" => &["APPDONE"], "Leftover search" => &["LEFT"], "Undo" => &["UNDONE"], "Scan" => &["PARTHOLD", "PARTMARK", "BLOAT", "NOOPEN", "SWAPASK"], "Apply" => &["REDO"], _ => &[] };
         for k in stale { self.rows.remove(*k); }
         match engine::start(ctx, mode, args) {
             Ok(run) => self.run = Some(run),
@@ -431,8 +434,8 @@ impl App {
                 self.ever_scanned = true;
                 if let Some(list) = self.rows.get_mut("NOOPEN") { list.retain(|r| r.get(2).is_some_and(|t| t.split(' ').any(|e| !crate::native::file_opens(e)))); }
                 self.apply_hardware_rules();
-                let checkable = FEATURES.iter().filter(|f| !f.is_part() && !self.hidden(f) && self.detected.get(f.sw).map(|d| d != "?").unwrap_or(false)).count();
-                let applied = FEATURES.iter().filter(|f| !f.is_part() && !self.hidden(f) && self.detected.get(f.sw).map(|d| d == "1").unwrap_or(false)).count();
+                let checkable = FEATURES.iter().filter(|f| !f.is_part() && !f.is_swap() && !self.hidden(f) && self.detected.get(f.sw).map(|d| d != "?").unwrap_or(false)).count();
+                let applied = FEATURES.iter().filter(|f| !f.is_part() && !f.is_swap() && !self.hidden(f) && self.detected.get(f.sw).map(|d| d == "1").unwrap_or(false)).count();
                 self.status = format!("{applied} of {checkable} checkable tweaks already applied (marked APPLIED). Use the Show filter on any tab, or press \"Recommend for my PC\" on Home.");
                 if self.errors > 0 && self.detected.is_empty() { self.status = "The scan could not run (see Output). Press Scan this PC to try again.".into(); self.console_open = true; }
                 if !self.drift_checked { self.check_drift(); }
@@ -479,9 +482,11 @@ impl App {
         if n == 0 { self.status = "Nothing is ticked, so there is nothing to apply. Pick options, open Profile, or Scan and press Recommend for my PC.".into(); return; }
         let mut text = format!("{APP_NAME} will now change Windows with the {n} options you selected.\n\nA restore point is created first. Registry, service, power, network and device changes can be undone from Home > Restore; apps from the bloat list have to be reinstalled from the Store.");
         if self.ticked().iter().any(|f| f.is_part()) { text.push_str("\n\nRemoving parts of Windows can take several minutes: Windows does it one at a time. Leave the app open."); }
+        if self.ticked().iter().any(|f| f.is_swap()) { text.push_str("\n\nThe new programs are downloaded from their makers through winget, so stay online."); }
         let ticked = self.ticked();
         let (gone, rest): (Vec<&Feature>, Vec<&Feature>) = ticked.iter().copied().partition(|f| f.is_part() || f.sw == "RemoveEdge");
-        for (head, list) in [("Removed from Windows", gone), ("Tweaks", rest)] { if !list.is_empty() { text.push_str(&format!("\n\n{head} ({}): {}.", list.len(), list.iter().map(|f| f.title).collect::<Vec<_>>().join(", "))); } }
+        let (swapped, rest): (Vec<&Feature>, Vec<&Feature>) = rest.into_iter().partition(|f| f.is_swap());
+        for (head, list) in [("Swapped", swapped), ("Removed from Windows", gone), ("Tweaks", rest)] { if !list.is_empty() { text.push_str(&format!("\n\n{head} ({}): {}.", list.len(), list.iter().map(|f| f.title).collect::<Vec<_>>().join(", "))); } }
         if self.on("RemoveDefender") { text = format!("Defender antivirus is set to OFF.\n\n{text}"); }
         self.dialog = Some(Dialog::Confirm { title: "Apply".into(), text, yes: "Apply".into(), no: "Cancel".into(), danger: false, then: Pending::Apply });
     }
@@ -495,7 +500,7 @@ impl App {
     }
 
     pub fn ask_revert_one(&mut self, f: &'static Feature) {
-        self.dialog = Some(Dialog::Confirm { title: f.title.to_owned(), text: if f.is_part() { "Add this part of Windows to this PC?\n\nWindows downloads it from Windows Update or the Microsoft Store, so this PC has to be online and it can take a few minutes.".into() } else { "Put this one back to the Windows default?\n\nUndo last run reverses it.".into() },
+        self.dialog = Some(Dialog::Confirm { title: f.title.to_owned(), text: if f.is_part() { "Add this part of Windows to this PC?\n\nWindows downloads it from Windows Update or the Microsoft Store, so this PC has to be online and it can take a few minutes.".into() } else if f.sw == "Swap_sumatra" { "Stop using SumatraPDF for PDF files?\n\nSumatraPDF stays installed. Tools > Uninstaller takes it off.".into() } else if f.is_swap() { "Put Windows' own app back?\n\nIt comes from the Microsoft Store, so stay online. The program you swapped to stays installed: Tools > Uninstaller takes it off.".into() } else { "Put this one back to the Windows default?\n\nUndo last run reverses it.".into() },
             yes: "Revert".into(), no: "Cancel".into(), danger: false, then: Pending::RevertOne(f.sw) });
     }
 
@@ -522,7 +527,7 @@ impl App {
                 self.run_engine(ctx, "Revert", &format!("-RevertTweaks '{sw}'"), false, false);
             }
             Pending::RevertAll => {
-                let sel: Vec<&str> = FEATURES.iter().filter(|f| !f.is_part() && !self.hidden(f) && self.detected.get(f.sw).map(|d| d == "1").unwrap_or(false)).map(|f| f.sw).collect();
+                let sel: Vec<&str> = FEATURES.iter().filter(|f| !f.is_part() && !f.is_swap() && !self.hidden(f) && self.detected.get(f.sw).map(|d| d == "1").unwrap_or(false)).map(|f| f.sw).collect();
                 if sel.is_empty() { self.status = "Nothing is marked as applied. Scan first.".into(); return; }
                 self.needs_restart = sel.iter().any(|s| catalog::RESTART.contains(s));
                 self.run_switches = sel.iter().map(|s| s.to_string()).collect();
@@ -553,7 +558,7 @@ impl App {
         let used: Vec<&'static str> = self.part_holds().into_iter().map(|h| h.0).collect();
         for f in FEATURES {
             if let Some(p) = page { if f.page != p { continue; } }
-            let plain = !f.danger && f.confirm.is_empty() && f.sw != "XboxAchievements" && !f.sw.starts_with("Install") && f.group.is_empty();
+            let plain = !f.danger && f.confirm.is_empty() && f.sw != "XboxAchievements" && !f.sw.starts_with("Install") && !f.is_swap() && f.group.is_empty();
             let mut v = match name {
                 "Competitive" => f.rec,
                 "Lowest process count" => (f.rec || catalog::LOW_COUNT.contains(&f.sw)) && !f.danger,
@@ -650,7 +655,7 @@ impl App {
     /// "Put back" for a part this app removed, "Install" for one Windows can still supply, nothing for one it never had.
     pub fn part_link(&self, f: &Feature) -> Option<&'static str> {
         if self.rows("PARTMARK").iter().any(|r| r.first().map(|s| s == f.sw).unwrap_or(false)) { return Some("Put back"); }
-        const CAN_ADD: &[&str] = &["xboxapp", "gamingservices", "xboxid", "xboxtcui", "photos", "paint", "notepad", "snip", "terminal", "calc", "codecs", "hevc", "store", "openssh", "wmic", "helloface", "handwriting", "ocr", "speech", "tts", "pdfprinter", "netfx3"];
+        const CAN_ADD: &[&str] = &["xboxapp", "gamingservices", "xboxid", "xboxtcui", "photos", "players", "paint", "notepad", "snip", "terminal", "calc", "codecs", "hevc", "store", "openssh", "wmic", "helloface", "handwriting", "ocr", "speech", "tts", "pdfprinter", "netfx3"];
         match f.sw.trim_start_matches("Part_") { "xboxsvc" => Some("Switch on"), id if CAN_ADD.contains(&id) => Some("Install"), _ => None }
     }
 
@@ -675,7 +680,7 @@ impl App {
             let Some(f) = catalog::feature(sw) else { continue };
             if self.hidden(f) || !self.shown(f) { continue; }
             if !on { self.sel.insert(f.sw, false); for c in FEATURES.iter().filter(|c| c.parent == f.sw) { self.sel.insert(c.sw, false); } continue; }
-            if f.is_part() && self.detected.get(f.sw).map(|d| d == "1").unwrap_or(false) { continue; }
+            if (f.is_part() || f.is_swap()) && self.detected.get(f.sw).map(|d| d == "1").unwrap_or(false) { continue; }
             if f.danger || !f.confirm.is_empty() || used.contains(&f.sw) { left.push(f.title); continue; }
             self.sel.insert(f.sw, true); n += 1;
         }

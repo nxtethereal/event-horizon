@@ -398,8 +398,8 @@ impl App {
             let col_w = (ui.available_width() * 0.5).clamp(380.0, 560.0);
             ui.allocate_ui_with_layout(Vec2::new(col_w, 0.0), Layout::top_down(Align::Min), |ui| {
                 ui.add_space(26.0);
-                let applied = FEATURES.iter().filter(|f| !f.is_part() && !app.hidden(f) && app.detected.get(f.sw).map(|d| d == "1").unwrap_or(false)).count();
-                let checkable = FEATURES.iter().filter(|f| !f.is_part() && !app.hidden(f) && app.detected.get(f.sw).map(|d| d != "?").unwrap_or(false)).count();
+                let applied = FEATURES.iter().filter(|f| !f.is_part() && !f.is_swap() && !app.hidden(f) && app.detected.get(f.sw).map(|d| d == "1").unwrap_or(false)).count();
+                let checkable = FEATURES.iter().filter(|f| !f.is_part() && !f.is_swap() && !app.hidden(f) && app.detected.get(f.sw).map(|d| d != "?").unwrap_or(false)).count();
                 let head = if app.busy() && app.mode == "Scan" { "Reading this PC".to_owned() } else if !app.ever_scanned { "Not scanned yet".to_owned() } else { format!("{applied} of {checkable} tweaks applied") };
                 ui.label(RichText::new(head).font(semi(28.0)).color(TEXT));
                 ui.add_space(4.0);
@@ -571,7 +571,7 @@ impl App {
                 if resp.clicked() { self.dialog = Some(Dialog::Apps { keep: self.keep_apps.clone() }); }
                 lx = r.right() + 20.0;
             }
-            let back = if detected != "1" { None } else if f.is_part() { self.part_link(f) } else { Some("Revert to default") };
+            let back = if detected != "1" { None } else if f.is_part() { self.part_link(f) } else if f.sw == "Swap_sumatra" { Some("Stop using it") } else if f.is_swap() { Some("Put Windows' back") } else { Some("Revert to default") };
             if let Some(back) = back {
                 let g = p.layout_no_wrap(back.to_owned(), ui_font(11.5), ACCENT_TEXT);
                 let r = Rect::from_min_size(Pos2::new(lx, y), Vec2::new(g.size().x, 16.0));

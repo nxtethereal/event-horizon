@@ -122,6 +122,7 @@ pub fn setups_text(list: &[(String, Vec<String>)]) -> String { list.iter().map(|
 pub fn setup_name(name: &str) -> String { name.chars().filter(|c| !c.is_control() && *c != '|').take(40).collect::<String>().trim().to_owned() }
 
 pub const WHATS_NEW: &[(&str, &str)] = &[
+    ("Swap for something better", "2.5. VLC instead of Media Player, qView instead of Photos, SumatraPDF for PDFs. It installs the new one, moves your files over, then removes Windows' one. On Strip Windows."),
     ("New opening", "2.4.2. You fall into the black hole now instead of just zooming at it. Click or press Esc to skip."),
     ("Fix it is quicker", "2.4.1. It used to spend about two seconds on every file type. If you reinstall Photos yourself, it gets your pictures back on the next Apply."),
     ("Text files too", "2.4.1. If the classic Notepad is missing, Fix it uses the copy that's left or brings it back."),
@@ -349,6 +350,17 @@ impl App {
                 "Fix it", !self.busy(), "Leave it");
             if pressed == 1 { self.run_engine(ui.ctx(), "File types", "-FixOpeners", false, false); }
             if pressed == 2 { self.noopen_leave(&ask); }
+        }
+        // one card per program: the page it opens is that program's own
+        let left = self.noopen_left();
+        let asks: Vec<Vec<String>> = self.rows("SWAPASK").iter().filter(|r| r.len() >= 7 && !left.contains(&format!("swap-{}", r[0]))).cloned().collect();
+        for r in asks {
+            let mut what = r[4].clone();
+            if let Some(c) = what.get(..1) { what = format!("{}{}", c.to_uppercase(), &what[1..]); }
+            let pressed = crate::pages::action_card2(ui, &format!("swap-{}", r[0]), &format!("{what} still open in {}", r[5]),
+                &format!("{} is ready, but Windows only lets you change this one yourself. On the page that opens, click {} and pick {}. The card goes after the next scan.", r[1], r[6].replace(' ', " and "), r[1]), "Open the page", true, "Leave it");
+            if pressed == 1 && !crate::native::open_url(&format!("ms-settings:defaultapps?{}={}", r[2], r[3])) { self.status = "Open Settings > Apps > Default apps and look for it there.".into(); }
+            if pressed == 2 { self.noopen_leave(&[(format!("swap-{}", r[0]), String::new())]); }
         }
         if let Some(r) = self.restart_result {
             let (procs, svcs) = self.live();

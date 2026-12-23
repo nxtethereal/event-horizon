@@ -28,6 +28,8 @@ Don't like a change? Go to Home > Restore and undo it.
 
 If you want Windows even lighter, **Strip Windows** can take out Edge, Xbox, Photos, WSL, Hyper-V and a lot more. Read what each one does before you tick it. Most of it can be put back, but don't tick the lot on day one.
 
+It can also swap Media Player, Photos and the browser's PDF viewer for VLC, qView and SumatraPDF. They come from their own makers through winget.
+
 ## Anti-cheat
 
 It never touches Secure Boot, TPM, IOMMU, Exploit Protection or any anti-cheat service.
@@ -48,7 +50,7 @@ cargo build --release --target x86_64-pc-windows-gnu
 python3 tools/gen_notices.py
 cp ~/.cargo/registry/src/*/webview2-com-sys-*/x64/WebView2Loader.dll dist/
 cp LICENSE dist/LICENSE.txt
-makensis -DVERSION=2.4.2 installer/eventhorizon.nsi
+makensis -DVERSION=2.5 installer/eventhorizon.nsi
 ```
 
 `WebView2Loader.dll` has to be next to `EventHorizon.exe`. `panel/` is OpenMouse's control panel, built from its source. `tools/pack_panel.py` makes it again from an OpenMouse checkout.

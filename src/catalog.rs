@@ -22,11 +22,12 @@ pub struct Feature {
 
 impl Feature {
     pub fn is_part(&self) -> bool { self.sw.starts_with("Part_") }
+    pub fn is_swap(&self) -> bool { self.sw.starts_with("Swap_") }
     pub fn is_reg(&self) -> bool { self.sw.starts_with("Reg_") }
     pub fn reg_id(&self) -> &'static str { &self.sw[4..] }
     pub fn short(&self) -> &'static str {
         let first = self.desc.split('\n').next().unwrap_or("");
-        if self.is_part() { if let Some(at) = self.desc.find("\nCost:").or_else(|| self.desc.find("\nCareful:")) { let end = self.desc[at + 1..].find('\n').map(|e| at + 1 + e).unwrap_or(self.desc.len()); return &self.desc[..end]; } }
+        if self.is_part() || self.is_swap() { if let Some(at) = self.desc.find("\nCost:").or_else(|| self.desc.find("\nCareful:")) { let end = self.desc[at + 1..].find('\n').map(|e| at + 1 + e).unwrap_or(self.desc.len()); return &self.desc[..end]; } }
         first
     }
 }
@@ -64,7 +65,7 @@ pub const SECTIONS: &[Section] = &[
     ] },
     Section { name: "Debloat", tabs: &[
         tweaks("Privacy & apps", "Telemetry, advertising, Windows AI, preinstalled apps, OneDrive and Edge."),
-        tweaks("Strip Windows", "Takes parts out of Windows itself, one by one. Nothing here is ticked for you. Anything this PC uses stays, and each removal can be put back."),
+        tweaks("Strip Windows", "Takes parts out of Windows itself, one by one, or swaps them for something better. Nothing here is ticked for you. Anything this PC uses stays, and each removal can be put back."),
         tweaks("Services & memory", "Background services, start-up behaviour and memory management."),
         tweaks("Desktop", "Appearance and shell behaviour. No effect on frame rate."),
         tweaks("Updates & drivers", "What Windows Update installs, and when."),
@@ -105,8 +106,9 @@ pub const RESTART: &[&str] = &["HagsOn", "MsiMode", "MsiNic", "NoMPO", "NvPstate
     "Part_xboxsvc", "Part_rdc", "Part_vbscript", "Part_iemode", "Part_smb1", "Part_smbdirect", "Part_pdfprinter", "Part_webprint", "Part_wcf", "Part_recall", "Part_wsl", "Part_hyperv", "Part_netfx3"];
 
 pub const GROUPS: &[(&str, &str, &[&str])] = &[
+    ("Strip Windows", "SWAP FOR SOMETHING BETTER", &["Swap_vlc", "Swap_qview", "Swap_sumatra"]),
     ("Strip Windows", "XBOX", &["Part_xboxapp", "Part_gamingservices", "Part_xboxid", "Part_xboxtcui", "Part_xboxsvc"]),
-    ("Strip Windows", "APPS THAT COME WITH WINDOWS", &["RemoveEdge", "Part_photos", "Part_paint", "Part_notepad", "Part_snip", "Part_terminal", "Part_calc", "Part_codecs", "Part_hevc", "Part_promos", "Part_store", "Part_healthtools", "Part_rdc"]),
+    ("Strip Windows", "APPS THAT COME WITH WINDOWS", &["RemoveEdge", "Part_photos", "Part_players", "Part_paint", "Part_notepad", "Part_snip", "Part_terminal", "Part_calc", "Part_codecs", "Part_hevc", "Part_promos", "Part_store", "Part_healthtools", "Part_rdc"]),
     ("Strip Windows", "OLD AND RARELY USED COMPONENTS", &["Part_openssh", "Part_printmgmt", "Part_vbscript", "Part_iemode", "Part_onesync", "Part_wordpad", "Part_wmic", "Part_xpsviewer"]),
     ("Strip Windows", "FACE, PEN, SPEECH AND READING", &["Part_helloface", "Part_handwriting", "Part_ocr", "Part_speech", "Part_tts"]),
     ("Strip Windows", "DRIVERS AND LANGUAGES FOR OTHER PCS", &["Part_wifidrivers", "Part_landrivers", "Part_otherlang"]),
